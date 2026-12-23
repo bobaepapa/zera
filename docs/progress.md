@@ -336,6 +336,8 @@ Every run is in [results.jsonl](../experiments/stage3/repeat/results.jsonl), inc
   **조건 C**에서는 `ctx` 대신 CodeGraph 1.6.7(MIT)을 쓴다. 먼저 조회하라는 지시는 같고, CodeGraph가 에이전트에 제공하는 사용 안내를 넣는다. 나머지는 재시험과 같다. 같은 과제 8개와 숨긴 테스트로 3번씩, 모두 24번 실행한다.
 - C uses the command line, because these sessions do not load MCP servers. The index is built before a session starts and updated before each lookup, as its file watcher would do. The time to build it is reported separately.<br>
   이 세션에서는 MCP 서버를 쓸 수 없어 명령줄로 실행한다. 색인은 세션을 시작하기 전에 만들고, 파일 감시 기능을 대신해 조회할 때마다 갱신한다. 색인을 만드는 시간은 따로 적는다.
+- The [prompt, scripts and hashes](../experiments/stage3/codegraph/) were committed before the first of the 24 runs. After two of the four practice runs, C got the same hint as B: long output may be cut off, so do not join many commands into one.<br>
+  [지시문, 실행 스크립트, 해시](../experiments/stage3/codegraph/)는 24번 중 첫 실행 전에 커밋했다. 연습 4번 중 2번을 실행한 뒤, 긴 출력은 잘릴 수 있으니 여러 명령을 묶지 말라는 안내를 B와 똑같이 C에도 넣었다.
 - A and B are not run again. Their results from the repeat, made on the same day, are used.<br>
   A와 B는 다시 실행하지 않고, 같은 날 실행한 재시험 결과를 쓴다.
 

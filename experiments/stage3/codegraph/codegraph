@@ -1,0 +1,6 @@
+#!/bin/bash
+# Updates the index first, as CodeGraph's file watcher would do.
+export CODEGRAPH_TELEMETRY=0 DO_NOT_TRACK=1 CODEGRAPH_NO_DOWNLOAD=1 CODEGRAPH_NO_DAEMON=1
+CG="$(cd "$(dirname "$0")/../../cg" && pwd)/node_modules/.bin/codegraph"
+case "$1" in init|sync|--version) ;; *) "$CG" sync >/dev/null 2>&1 ;; esac
+exec "$CG" "$@"
