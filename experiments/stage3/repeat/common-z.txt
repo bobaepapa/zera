@@ -1,0 +1,8 @@
+You are in a checkout of zigbee2mqtt, a TypeScript project. Make the change described below in the source under lib. Keep everything else working.
+
+- Type check: node_modules/.bin/tsc --noEmit
+- Tests: node_modules/.bin/vitest run --config ./test/vitest.config.mts
+- Packages are installed. Work only in this directory, and do not use the network.
+- Put temporary files in $TMPDIR, not in /tmp.
+- Hidden tests will check the behaviour described below. You do not have to write tests.
+

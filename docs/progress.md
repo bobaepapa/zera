@@ -264,6 +264,10 @@ The lookup is improved and tested once more with new changes. Anything not liste
 | Size / 과제 크기 | The last two kinds need edits in at least 4 places in at least 3 files. No agent tries a change before it is chosen.<br>뒤의 두 종류는 파일 3개 이상에서 4곳 이상을 고쳐야 한다. 에이전트로 먼저 풀어 보고 고르지 않는다. |
 | Runs / 실행 | 3 for each change and condition, 48 in all<br>과제와 조건마다 3번씩 모두 48번 |
 
+The [tool, prompts, scripts and hashes](../experiments/stage3/repeat/) were committed before the first of the 48 runs. Two agents that had not seen the tool wrote the changes, one for each codebase.
+
+[도구, 지시문, 실행 스크립트, 해시](../experiments/stage3/repeat/)는 48번 중 첫 실행 전에 커밋했다. 과제는 도구를 보지 않은 에이전트 둘이 프로젝트를 하나씩 맡아 만들었다.
+
 **Changes to the tool.** They come from the records of the first 48 runs. homebridge is included because those records cover only zigbee2mqtt, and nothing made for one project is added.
 
 **도구에서 고칠 점.** 첫 48번의 기록을 보고 정했다. 기록에는 zigbee2mqtt만 있으므로 homebridge에서도 효과가 있는지 확인한다. 특정 프로젝트에만 맞춘 기능은 넣지 않는다.
