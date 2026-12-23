@@ -326,6 +326,28 @@ Every run is in [results.jsonl](../experiments/stage3/repeat/results.jsonl), inc
 - **Limits.** The agent that built the tool saw the file names of some homebridge patches after the tool was final, but not their content. Two codebases and one model do not stand for all software.<br>
   **한계.** 도구를 만든 에이전트가 homebridge 과제의 일부 patch 파일 이름을 보았다. 도구를 확정한 뒤였고 내용은 보지 않았다. 프로젝트 두 개와 모델 하나의 결과를 모든 소프트웨어에 적용할 수는 없다.
 
+#### Comparison with CodeGraph / CodeGraph 비교
+
+**Question.** Is it worth developing our lookup tool `ctx` further, or does an existing tool do the same job? This does not test Zera again, and the decision above stands. This section was committed before the first run with CodeGraph.
+
+**질문.** 조회 도구 `ctx`를 계속 개발할 가치가 있는가, 아니면 이미 있는 도구로 충분한가? Zera를 다시 평가하는 시험이 아니며 위의 결정은 바뀌지 않는다. 이 내용은 CodeGraph로 처음 실행하기 전에 커밋했다.
+
+- **Condition C** has [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 (MIT) instead of `ctx`, with the same instruction to look code up first and the usage guide that CodeGraph gives to agents. Everything else is as in the repeat: the same eight changes and hidden tests, 3 runs each, 24 in all.<br>
+  **조건 C**에서는 `ctx` 대신 CodeGraph 1.6.7(MIT)을 쓴다. 먼저 조회하라는 지시는 같고, CodeGraph가 에이전트에 제공하는 사용 안내를 넣는다. 나머지는 재시험과 같다. 같은 과제 8개와 숨긴 테스트로 3번씩, 모두 24번 실행한다.
+- C uses the command line, because these sessions do not load MCP servers. The index is built before a session starts and updated before each lookup, as its file watcher would do. The time to build it is reported separately.<br>
+  이 세션에서는 MCP 서버를 쓸 수 없어 명령줄로 실행한다. 색인은 세션을 시작하기 전에 만들고, 파일 감시 기능을 대신해 조회할 때마다 갱신한다. 색인을 만드는 시간은 따로 적는다.
+- A and B are not run again. Their results from the repeat, made on the same day, are used.<br>
+  A와 B는 다시 실행하지 않고, 같은 날 실행한 재시험 결과를 쓴다.
+
+| Median of the eight C/B cost ratios / 8개 C/B 비용 비율의 중앙값 | Decision / 결정 |
+|---|---|
+| 1.15 or less, and C has at most 2 fewer correct runs than B<br>1.15 이하이고, C의 정답이 B보다 적더라도 2개까지 | Stop developing `ctx` and use CodeGraph<br>`ctx` 개발을 멈추고 CodeGraph를 쓴다 |
+| Anything else / 그 밖의 모든 결과 | There is a reason to develop `ctx` further<br>`ctx`를 계속 개발할 이유가 있다 |
+
+The limit is above 1 because our own tool also has to be built and maintained. It is our choice, not a standard. We also report C/A, time and correct runs.
+
+직접 만드는 도구에는 개발과 유지보수 비용도 들기 때문에 기준을 1보다 높게 잡았다. 표준이 아니라 우리가 정한 값이다. C/A 비율, 시간, 정답 수도 함께 적는다.
+
 **Stages 4 to 8 are on hold until the goal is reviewed. / 목표를 다시 정할 때까지 4~8단계는 보류한다.**
 
 **4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
