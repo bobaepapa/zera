@@ -350,6 +350,39 @@ The limit is above 1 because our own tool also has to be built and maintained. I
 
 직접 만드는 도구에는 개발과 유지보수 비용도 들기 때문에 기준을 1보다 높게 잡았다. 표준이 아니라 우리가 정한 값이다. C/A 비율, 시간, 정답 수도 함께 적는다.
 
+#### CodeGraph comparison results / CodeGraph 비교 결과
+
+**`ctx` cost less than CodeGraph, but only just enough to pass the limit.** The median C/B ratio is 1.158, and the limit was 1.15. By the rule, there is a reason to develop `ctx` further. The result is too close to call it a clear win. The 24 runs were made on 2026-12-23. All were correct, none was stopped or repeated, and the audit found no broken rule.
+
+**`ctx`의 비용이 CodeGraph보다 낮았지만, 기준을 아주 근소하게 넘었다.** C/B 비율의 중앙값은 1.158이고 기준은 1.15였다. 기준에 따르면 `ctx`를 계속 개발할 이유가 있다. 다만 차이가 작아 확실히 낫다고 하기는 어렵다. 2026-12-23에 24번을 실행했고 모두 정답이었다. 중단되거나 다시 실행한 세션은 없고, 규칙을 어긴 세션도 없었다.
+
+| Change / 과제 | A, ordinary tools / 일반 도구 | B, `ctx` | C, CodeGraph | C/B | C/A |
+|---|---:|---:|---:|---:|---:|
+| local-3 | $0.636 | $0.588 | $0.639 | 1.09 | 1.00 |
+| local-4 | $0.326 | $0.250 | $0.318 | 1.27 | 0.97 |
+| cross-3 | $0.985 | $0.771 | $0.929 | 1.21 | 0.94 |
+| cross-4 | $0.916 | $0.767 | $0.746 | 0.97 | 0.81 |
+| cross-5 | $1.423 | $0.906 | $1.008 | 1.11 | 0.71 |
+| hidden-3 | $0.850 | $0.646 | $0.780 | 1.21 | 0.92 |
+| hidden-4 | $1.475 | $1.145 | $1.446 | 1.26 | 0.98 |
+| hidden-5 | $1.016 | $0.728 | $0.795 | 1.09 | 0.78 |
+| Median ratio / 비율의 중앙값 | | | | **1.16** | **0.93** |
+| Average time / 평균 시간 | 158 s | 146 s | 144 s | | |
+| Text read before the first edit / 첫 수정 전까지 읽은 양 | 139 KB | 99 KB | 119 KB | | |
+
+- **Chance.** Resampling the runs puts the median C/B between 1.08 and 1.27 in 95% of cases. In 33% it was 1.15 or less, which would have led to the other decision. It was never 1 or less.<br>
+  **우연의 영향.** 실행을 다시 뽑아 계산하면 95%가 1.08~1.27에 들어간다. 33%는 1.15 이하여서 반대 결정이 나왔을 것이다. 1 이하는 한 번도 없었다.
+- **CodeGraph saved about 7% compared with ordinary tools**, and `ctx` about 23%.<br>
+  **일반 도구와 비교하면** CodeGraph는 비용을 약 7%, `ctx`는 약 23% 줄였다.
+- **CodeGraph is faster to query and supports more languages.** A lookup took about 0.2 seconds, after 1.7 seconds to build the index. `ctx` needs 0.8 to 1.6 seconds and supports only TypeScript.<br>
+  **조회 속도와 지원 언어는 CodeGraph가 낫다.** 조회 한 번에 약 0.2초가 걸리고 색인을 만드는 데 1.7초가 걸렸다. `ctx`는 0.8~1.6초가 걸리고 TypeScript만 지원한다.
+- **Limits.** C ran about an hour after A and B, not in turn with them. It used the command line, not the MCP server that CodeGraph recommends. `ctx` was improved from records of earlier sessions on zigbee2mqtt, while CodeGraph was used as it comes.<br>
+  **한계.** C는 A, B와 번갈아 실행하지 않고 약 한 시간 뒤에 실행했다. CodeGraph가 권장하는 MCP 서버 대신 명령줄을 썼다. `ctx`는 이전 zigbee2mqtt 세션의 기록을 보고 고친 도구이고, CodeGraph는 받은 그대로 썼다.
+
+Every run is in [results.jsonl](../experiments/stage3/codegraph/results.jsonl), including four practice runs.
+
+연습 4번을 포함한 모든 실행은 [results.jsonl](../experiments/stage3/codegraph/results.jsonl)에 있다.
+
 **Stages 4 to 8 are on hold until the goal is reviewed. / 목표를 다시 정할 때까지 4~8단계는 보류한다.**
 
 **4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
