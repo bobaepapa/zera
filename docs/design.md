@@ -104,7 +104,7 @@ The cheapest question comes first, and each stage can end the plan. No language 
 | Runs / 실행 | 4 for each part, 32 in all, each in a new session<br>과제마다 4번, 모두 32번. 매번 새 세션 |
 | Model and tools / 모델과 도구 | Claude Opus 5.6 with ordinary tools, and no user or project instructions. The agent may write and run its own tests<br>Claude Opus 5.6과 일반 도구. 사용자·프로젝트 지침은 없다. 에이전트가 직접 테스트를 만들어 실행할 수 있다 |
 | Correct / 정답 | Every hidden test and the type check pass<br>숨긴 테스트와 타입 검사를 모두 통과 |
-| Limit for one run / 실행당 제한 | Fixed after the practice runs<br>연습 실행 뒤에 정한다 |
+| Limit for one run / 실행당 제한 | $5 and 30 minutes; a run that reaches either counts as a failure<br>$5와 30분. 둘 중 하나에 걸리면 실패로 본다 |
 
 The parts are:
 
@@ -127,6 +127,14 @@ The parts are:
   이 목표를 보지 않은 에이전트가 요구 조건, 정답 코드, 숨긴 테스트를 만든다. 다른 에이전트는 다르게 작성한 올바른 코드도 테스트를 통과하는지 확인한다. 첫 본 실행 전에 해시를 커밋한다.
 - Each failure is put into one group by rules written in advance: **left out** (something in [the table in the goals](#goals--목표) is missing), **wrong value or condition**, **misread requirement**, or **other**. Two agents do this separately, and disagreements are reported.<br>
   실패마다 미리 적은 기준으로 원인을 하나 정한다. **빠뜨림**([목표의 표](#goals--목표)에 있는 내용이 없음), **값이나 조건이 틀림**, **요구 조건을 잘못 이해함**, **기타**로 나눈다. 에이전트 두 개가 따로 분류하고, 서로 다르면 그 사실도 적는다.
+
+**Before the first counted run.** The hashes of the requests, tests and reference solutions are in [SHA256SUMS](../experiments/stage4/SHA256SUMS), and the rules for sorting failures are in [classify.md](../experiments/stage4/classify.md). Two other agents solved all eight parts from the requests alone, and every first solution passed. They found four checks that would have rejected a correct design, and these were fixed. Three practice runs on an easier part were correct and showed that the setup works.
+
+**첫 본 실행 전에 한 일.** 요구 조건, 테스트, 정답 코드의 해시는 [SHA256SUMS](../experiments/stage4/SHA256SUMS)에, 실패를 분류하는 기준은 [classify.md](../experiments/stage4/classify.md)에 있다. 다른 에이전트 두 개가 요구 조건만 보고 과제 8개를 풀었고, 모두 첫 풀이가 통과했다. 올바른 코드를 틀렸다고 할 수 있는 검사 네 곳을 찾아내 고쳤다. 쉬운 과제로 한 연습 실행 3번은 모두 정답이었고, 실험 환경이 제대로 동작하는 것을 확인했다.
+
+**A likely weakness.** To be fair, the requests give the time limits and sizes that the tests rely on. That leaves an agent less to leave out than a real request would, so few failures here would not show that agents never leave things out.
+
+**예상되는 약점.** 공정하게 채점하려고 테스트에 필요한 대기 시간과 크기를 요구 조건에 적었다. 그래서 실제 요청보다 에이전트가 빠뜨릴 내용이 적다. 실패가 적게 나오더라도 에이전트가 내용을 빠뜨리지 않는다는 뜻은 아니다.
 
 | Result of stage 4 / 4단계 결과 | Decision / 결정 |
 |---|---|
