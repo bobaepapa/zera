@@ -7,7 +7,7 @@
 
 A Zera program is a typed graph stored as JSON. An agent looks up any part by ID together with the definitions it uses, changes it, and gets the edit checked before the file is saved. The same program compiles to a native binary.
 
-> **Work on the language is paused.** Its goal changed on 2026-12-23, and the compiler does not enforce the new one yet. We are first testing whether existing languages are enough. See the [roadmap](#roadmap).
+> **Work on the language has stopped.** The first test of its new goal found no mistakes for a stricter language to prevent, so the gateway will be built in TypeScript. See the [roadmap](#roadmap).
 
 ## Background
 
@@ -126,7 +126,7 @@ watch.h (log parser and runtime) ────┘
 
 Each stage has an exit condition. The next stage starts only when it is met.
 
-**Stages 4 to 6 test the new goal before any more work on the language.** The [test plan](docs/design.md#test-plan--시험-계획) gives the limits that decide whether to go on, and any of these stages can end the work on Zera.
+**Stage 4 ended the test of the new goal.** Agents wrote eight difficult gateway parts in TypeScript, and [all 32 runs were correct](docs/progress.md#new-goal-and-stages--새-목표와-단계). By the [limits set in advance](docs/design.md#test-plan--시험-계획), stages 5 and 6 are not run and work on Zera stays stopped.
 
 | Stage | Build | Done when |
 |---|---|---|
@@ -134,13 +134,13 @@ Each stage has an exit condition. The next stage starts only when it is met.
 | **1. Editable language** ✅ | Keyed tables, and adding, removing and editing every part of a program by ID | Per-device statistics can be added to `analyzer.zr` with the edit commands alone, with no compiler or runtime change |
 | **2. Complete context** ✅ | A wider `context` and a `help` command ([design](docs/design.md#context--맥락-조회)) | An agent in a new session makes three changes chosen in advance correctly, using only `zera` commands and without reading `.zr` files, documentation or compiler and runtime source |
 | **3. Context experiment** ✅ limit not met | [`find`](docs/design.md#find--부분-찾기) ✅, then the same changes to a TypeScript backend by agents with and without a lookup tool like `find` and `context` | Results are published, including failures, and the [limits set in advance](docs/progress.md#stage-3-experiment--3단계-실험) decide whether to continue, redesign or stop |
-| **4. Find the mistakes** | Eight difficult gateway parts, written in TypeScript by agents | We know how often they fail, and whether the cause is something left out |
-| **5. Strict TypeScript** | The same kind of work with ordinary TypeScript, a checklist, and rules that reject incomplete code | We know whether strict rules in an existing language are enough |
-| **6. What only a language can do** | A list of the failures that are left, and what would prevent each one | Work on Zera resumes only if at least half need something existing languages cannot enforce in practice |
+| **4. Find the mistakes** ✅ none found | Eight difficult gateway parts, written in TypeScript by agents | We know how often they fail, and whether the cause is something left out |
+| **5. Strict TypeScript** (not run) | The same kind of work with ordinary TypeScript, a checklist, and rules that reject incomplete code | We know whether strict rules in an existing language are enough |
+| **6. What only a language can do** (not run) | A list of the failures that are left, and what would prevent each one | Work on Zera resumes only if at least half need something existing languages cannot enforce in practice |
 | **7. Linux gateway client** | Reads virtual devices over Modbus RTU and TCP and sends their values unchanged through MQTT over TLS | Every value arrives unchanged, the client recovers from lost connections, and memory stays bounded in a long run |
 | **8. Gateway server** | Registers clients, then receives, stores and returns their values | Stored values match what the clients sent, including after reconnects and overload |
 
-**The gateway is the first real program.** It needs byte-level protocol code, timers, device state, TLS and a server, so it covers both systems and backend work. The devices and their data are virtual, and the message format is our own. Stages 4 to 6 decide whether it is written in Zera or in an existing language. Either way, an existing library handles TLS. Running the client on a microcontroller such as the ESP32 is a later option.
+**The gateway is the first real program.** It needs byte-level protocol code, timers, device state, TLS and a server, so it covers both systems and backend work. The devices and their data are virtual, and the message format is our own. It is written in TypeScript, and we record the mistakes agents make while building it. An existing library handles TLS. Running the client on a microcontroller such as the ESP32 is a later option.
 
 **A new language feature also keeps context cheap.** It is finished only when its parts have IDs, `context` reports their references, and tests cover both. The [context rules](docs/design.md#context--맥락-조회) give the details.
 

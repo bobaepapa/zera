@@ -393,21 +393,47 @@ Every run is in [results.jsonl](../experiments/stage3/codegraph/results.jsonl), 
 
 에이전트가 어려운 게이트웨이 과제 8개를 TypeScript로 만든다. 얼마나 자주 실패하는지, 내용을 빠뜨린 것이 원인인지 확인한다.
 
-**5. Strict rules in an existing language / 기존 언어에 엄격한 규칙 추가** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
+**Stage 4 results.** All 32 runs were correct, so there was no mistake to prevent. By the rule set in advance, the test ends here: stages 5 and 6 are not run, work on Zera stays stopped, and the gateway is built in TypeScript.
+
+**4단계 결과.** 32번 모두 정답이어서 막을 실수가 없었다. 미리 정한 기준에 따라 시험을 여기서 끝낸다. 5단계와 6단계는 실행하지 않고, Zera 개발은 멈춘 채로 두며, 게이트웨이는 TypeScript로 만든다.
+
+| Part / 과제 | Correct / 정답 | Average cost / 평균 비용 | Average time / 평균 시간 |
+|---|---:|---:|---:|
+| frames | 4/4 | $0.22 | 54 s |
+| master | 4/4 | $0.37 | 96 s |
+| poller | 4/4 | $0.30 | 79 s |
+| link | 4/4 | $0.30 | 85 s |
+| buffer | 4/4 | $0.22 | 56 s |
+| publisher | 4/4 | $0.27 | 72 s |
+| ingest | 4/4 | $0.24 | 61 s |
+| shutdown | 4/4 | $0.27 | 72 s |
+
+- The runs were made on 2026-12-23 in about 10 minutes and cost $8.72 at list prices. None was stopped or repeated, and no session read the tasks or used the network.<br>
+  2026-12-23에 약 10분 동안 실행했고 정가 환산으로 $8.72가 들었다. 중단되거나 다시 실행한 세션은 없다. 과제를 읽거나 네트워크를 쓴 세션도 없었다.
+- **What it shows.** When a small part is described with its limits, this model does not leave out the handling of timeouts, failures and full queues.<br>
+  **알 수 있는 것.** 작은 부분을 한계값까지 적어 설명하면, 이 모델은 timeout, 실패, 가득 찬 큐의 처리를 빠뜨리지 않는다.
+- **What it does not show.** The requests stated the limits, so they did not test whether an agent notices that one is missing. Parts were written separately and from nothing, so mistakes between parts of a larger program could not appear. Even with no failure in 32 runs, a real failure rate of up to about 9% is possible.<br>
+  **알 수 없는 것.** 요구 조건에 한계값을 적었으므로, 빠진 한계값을 에이전트가 알아차리는지는 시험하지 못했다. 부분마다 따로 새로 만들었으므로, 큰 프로그램에서 여러 부분이 맞지 않아 생기는 실수도 나올 수 없었다. 32번 중 실패가 없어도 실제 실패율은 약 9%까지일 수 있다.
+
+The [tasks](../experiments/stage4/tasks) and [every run](../experiments/stage4/results.jsonl), including three practice runs, are in the repository.
+
+[과제](../experiments/stage4/tasks)와 연습 3번을 포함한 [모든 실행 결과](../experiments/stage4/results.jsonl)를 저장소에 넣었다.
+
+**5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
 일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
 
-**6. What only a language can do / 언어만 할 수 있는 일** — Check whether existing languages can prevent the failures that are left. Work on Zera resumes only if they cannot.
+**6. What only a language can do (not run) / 언어만 할 수 있는 일 (실행하지 않음)** — Check whether existing languages can prevent the failures that are left. Work on Zera resumes only if they cannot.
 
 남은 실패를 기존 언어로 막을 수 있는지 확인한다. 막을 수 없을 때만 Zera 개발을 다시 시작한다.
 
-**7. Linux gateway client / Linux 게이트웨이 클라이언트** — Read virtual devices over Modbus RTU and TCP, and send the values as they are through MQTT over TLS with certificates on both sides. The topics and message format are our own. Stages 4 to 6 decide the language. Existing libraries handle TLS. Test lost connections, silent devices and a long run with bounded memory.
+**7. Linux gateway client / Linux 게이트웨이 클라이언트** — Read virtual devices over Modbus RTU and TCP, and send the values as they are through MQTT over TLS with certificates on both sides. The topics and message format are our own. It is written in TypeScript. Existing libraries handle TLS. Test lost connections, silent devices and a long run with bounded memory.
 
-가상 장비를 Modbus RTU와 TCP로 읽고, 값을 변환하지 않은 채 MQTT over TLS로 보낸다. 클라이언트와 서버가 서로 인증서를 확인한다. 토픽과 메시지 형식은 직접 정한다. 언어는 4~6단계 결과로 정한다. TLS는 기존 라이브러리를 쓴다. 연결 끊김, 응답 없는 장비, 장시간 실행 시 메모리 사용량을 시험한다.
+가상 장비를 Modbus RTU와 TCP로 읽고, 값을 변환하지 않은 채 MQTT over TLS로 보낸다. 클라이언트와 서버가 서로 인증서를 확인한다. 토픽과 메시지 형식은 직접 정한다. TypeScript로 만든다. TLS는 기존 라이브러리를 쓴다. 연결 끊김, 응답 없는 장비, 장시간 실행 시 메모리 사용량을 시험한다.
 
-Running on a microcontroller such as the ESP32 is a later option, not part of this stage. If the gateway is built in Zera, the language has no garbage collector, buffers have fixed sizes, and Zera code reaches the operating system only through a small interface, to keep this open.
+Running on a microcontroller such as the ESP32 is a later option, not part of this stage. It would need a client in another language, such as C.
 
-ESP32 같은 마이크로컨트롤러에서 실행하는 것은 이번 단계에 넣지 않고 나중에 검토한다. Zera로 만든다면 그 가능성을 남겨 두기 위해 GC를 쓰지 않고, 버퍼 크기를 정해 두며, Zera 코드는 작은 인터페이스를 통해서만 운영체제 기능을 쓴다.
+ESP32 같은 마이크로컨트롤러에서 실행하는 것은 이번 단계에 넣지 않고 나중에 검토한다. 그때는 C 같은 다른 언어로 클라이언트를 만들어야 한다.
 
 **8. Gateway server / 게이트웨이 서버** — Register clients, then receive, store and return their values. An existing MQTT broker carries the messages. Check that stored values match what the clients sent, including after reconnects and overload.
 

@@ -4,9 +4,9 @@
 
 **Zera는 중요한 내용을 빠뜨릴 수 없는 언어를 목표로 한다.** 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
 
-This goal was set on 2026-12-23. The current compiler was built for the earlier one, instant context, and does not enforce the new one yet. Whether a language is needed for it is [being tested](#test-plan--시험-계획).
+This goal was set on 2026-12-23. The current compiler was built for the earlier one, instant context, and does not enforce the new one yet. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language has stopped.
 
-이 목표는 2026-12-23에 정했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 아직 강제하지 않는다. 이 목표에 새 언어가 필요한지는 [시험하는 중이다](#test-plan--시험-계획).
+이 목표는 2026-12-23에 정했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 아직 강제하지 않는다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발은 멈췄다.
 
 ## Motivation · 취지
 
@@ -65,9 +65,9 @@ The other goals support the first one:
 - **Same behavior on every target.** Generating code per target is safe only if the results agree, so define shared checks once and run them everywhere.<br>
   **모든 타깃에서 같은 동작을 확인한다.** 타깃별로 코드를 생성하려면 결과가 같아야 하므로, 공통 검사를 한 곳에 적고 모든 타깃에서 실행한다.
 
-**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** The first real program is a gateway. Its Linux client reads virtual devices over Modbus RTU and TCP and sends the values through MQTT over TLS, and its server registers clients and stores what they send. The [roadmap](progress.md#roadmap-for-review--검토할-개발-계획) decides whether it is built in Zera or in an existing language.
+**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** The first real program is a gateway. Its Linux client reads virtual devices over Modbus RTU and TCP and sends the values through MQTT over TLS, and its server registers clients and stores what they send. After the [stage 4 results](progress.md#new-goal-and-stages--새-목표와-단계), it is built in TypeScript.
 
-**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 처음 만들 실제 프로그램은 게이트웨이다. Linux 클라이언트는 가상 장비를 Modbus RTU와 TCP로 읽어 MQTT over TLS로 값을 보내고, 서버는 클라이언트를 등록하고 받은 값을 저장한다. Zera로 만들지 기존 언어로 만들지는 [개발 계획](progress.md#roadmap-for-review--검토할-개발-계획)에 따라 정한다.
+**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 처음 만들 실제 프로그램은 게이트웨이다. Linux 클라이언트는 가상 장비를 Modbus RTU와 TCP로 읽어 MQTT over TLS로 값을 보내고, 서버는 클라이언트를 등록하고 받은 값을 저장한다. [4단계 결과](progress.md#new-goal-and-stages--새-목표와-단계)에 따라 TypeScript로 만든다.
 
 ## Goal review and test plan · 목표 재검토와 시험 계획
 
@@ -91,6 +91,10 @@ The idea is not new, so a new language has to do something these do not. Checked
   **TypeScript에 엄격한 규칙을 더하는 것**으로 충분할 수도 있다. 작은 라이브러리와 lint 규칙으로 목표의 표에 있는 내용 상당 부분을 강제할 수 있고, 기존 패키지와 도구도 그대로 쓴다.
 
 ### Test plan · 시험 계획
+
+**The plan ended at stage 4.** All 32 runs were correct. The [results](progress.md#new-goal-and-stages--새-목표와-단계) are in the roadmap.
+
+**계획은 4단계에서 끝났다.** 32번 모두 정답이었다. [결과](progress.md#new-goal-and-stages--새-목표와-단계)는 개발 계획에 있다.
 
 The cheapest question comes first, and each stage can end the plan. No language work is needed before stage 6 ends.
 
