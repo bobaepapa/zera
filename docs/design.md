@@ -136,10 +136,14 @@ The parts are:
 
 **예상되는 약점.** 공정하게 채점하려고 테스트에 필요한 대기 시간과 크기를 요구 조건에 적었다. 그래서 실제 요청보다 에이전트가 빠뜨릴 내용이 적다. 실패가 적게 나오더라도 에이전트가 내용을 빠뜨리지 않는다는 뜻은 아니다.
 
+**Changed before the first counted run.** The second row below first said to repeat once with harder parts. Since every part had already been solved at the first try, that would have meant making the parts harder until agents failed.
+
+**첫 본 실행 전에 바꾼 점.** 아래 두 번째 행은 원래 더 어려운 과제로 한 번 다시 시험하는 것이었다. 이미 모든 과제를 첫 풀이에 맞혔으므로, 그렇게 하면 에이전트가 틀릴 때까지 과제를 어렵게 만드는 셈이 된다.
+
 | Result of stage 4 / 4단계 결과 | Decision / 결정 |
 |---|---|
 | At least 8 of 32 runs fail, in at least 3 parts, and at least half of the failures are "left out"<br>32번 중 8번 이상 실패하고, 실패가 과제 3개 이상에서 나오며, 그중 절반 이상이 "빠뜨림" | Go on to stage 5<br>5단계로 진행한다 |
-| Fewer than 8 fail, or they are in fewer than 3 parts<br>실패가 8번 미만이거나 과제 3개 미만에서만 나옴 | Repeat once with harder parts. If the result is the same, stop and use TypeScript as it is<br>더 어려운 과제로 한 번만 다시 한다. 그래도 같으면 멈추고 TypeScript를 그대로 쓴다 |
+| Fewer than 8 fail, or they are in fewer than 3 parts<br>실패가 8번 미만이거나 과제 3개 미만에서만 나옴 | Stop the test. Build the gateway in TypeScript, and record the mistakes agents make while building it<br>시험을 끝낸다. TypeScript로 게이트웨이를 만들면서 에이전트가 하는 실수를 기록한다 |
 | Enough fail, but fewer than half are "left out"<br>실패는 충분하지만 "빠뜨림"이 절반 미만 | Stop. A stricter compiler would not catch most of them<br>멈춘다. 컴파일러가 엄격해져도 대부분은 잡지 못한다 |
 
 **Stage 5. Are strict rules in TypeScript enough? · 5단계. TypeScript에 엄격한 규칙을 더하면 충분한가?**
