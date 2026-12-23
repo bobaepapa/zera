@@ -100,9 +100,9 @@ The `context` command returns a part, what it uses and what uses it. Stage 2 wid
 
 **2. Complete context (done) / 맥락 조회 완성 (완료)**
 
-Extend `context` and add a `help` command, following the [design](design.md#context--맥락-조회). The stage is done when an agent in a new session makes three changes correctly with `zera` commands alone, without reading `.zr` files, documentation or compiler and runtime source. The changes below were chosen before the work started and differ from the stage 3 tasks.
+Extend `context` and add a `help` command, following the [design](design.md#context--맥락-조회). The stage is done when an agent in a new session makes three changes correctly with `zera` commands alone, without reading `.zr` files, documentation or compiler and runtime source. The changes below were chosen before the work started and differ from the tasks then planned for stage 3.
 
-[설계 문서](design.md#context--맥락-조회)에 따라 `context`를 확장하고 `help` 명령을 추가한다. 새 세션의 에이전트가 `.zr` 파일, 문서, 컴파일러와 런타임 소스를 읽지 않고 `zera` 명령만으로 수정 3건을 정확히 끝내면 완료다. 아래 수정 3건은 작업을 시작하기 전에 정했고 3단계 과제와 겹치지 않는다.
+[설계 문서](design.md#context--맥락-조회)에 따라 `context`를 확장하고 `help` 명령을 추가한다. 새 세션의 에이전트가 `.zr` 파일, 문서, 컴파일러와 런타임 소스를 읽지 않고 `zera` 명령만으로 수정 3건을 정확히 끝내면 완료다. 아래 수정 3건은 작업을 시작하기 전에 정했고 당시 계획한 3단계 과제와 겹치지 않는다.
 
 | Change / 수정 | Request / 요구사항 |
 |---|---|
@@ -149,52 +149,86 @@ The text returned includes the output of `ls`, `head`, `wc` and `grep`. Commands
 - A could not test its change, because the session was not allowed to write a new log. B and C passed one through stdin.<br>
   A는 새 로그를 만들 권한이 없어 수정한 동작을 시험하지 못했다. B와 C는 stdin으로 로그를 넣어 시험했다.
 
-Stage 3 should show whether `context` replaces reading whole sections when the program is too large to read.
+Whether `context` replaces reading whole sections when a program is too large to read is still open. Stage 3 tests the idea on a large TypeScript codebase, and stage 5 tests it on Zera code.
 
-프로그램이 커서 통째로 읽기 어려울 때 `context`가 섹션 전체를 읽는 일을 대신하는지는 3단계에서 확인한다.
+프로그램이 커서 통째로 읽기 어려울 때 `context`가 섹션 전체를 읽는 일을 대신하는지는 아직 모른다. 3단계에서는 큰 TypeScript 코드로, 5단계에서는 Zera 코드로 확인한다.
 
-**3. Editing cost experiment (next) / 수정 비용 비교 (다음 단계)**
+**3. Context experiment (next) / 맥락 조회 실험 (다음 단계)**
 
 The first task is done: [`find`](design.md#find--부분-찾기) prints the parts that match every given word, so an agent that does not know an ID no longer has to read a whole section. A Zera program stays [one file](design.md#one-program-one-file--프로그램-하나는-파일-하나).
 
 첫 작업인 [`find`](design.md#find--부분-찾기)는 끝났다. 입력한 단어가 모두 맞는 부분만 출력하므로, ID를 모르는 에이전트가 섹션 전체를 읽지 않아도 된다. Zera 프로그램은 [파일 하나](design.md#one-program-one-file--프로그램-하나는-파일-하나)로 유지한다.
 
-Give the same change requests on two programs. The small one stays as a baseline, because a small file can simply be read whole. The large one is a log analyzer with the same behavior and more than 100 rules. Compare three forms:
+The earlier plan was to compare Zera and TypeScript on a log analyzer with more than 100 rules. We dropped it. Zera can only build `watch` log analyzers today, so the result would say little about backend or systems work. The experiment below tests the idea behind Zera on a real codebase before the language grows.
 
-같은 변경을 두 프로그램에 요청한다. 작은 파일은 통째로 읽으면 되므로 작은 프로그램은 기준값으로 그대로 둔다. 큰 프로그램은 규칙이 100개가 넘는 같은 기능의 로그 분석기다. 비교 대상은 세 가지다.
+원래는 규칙이 100개가 넘는 로그 분석기로 Zera와 TypeScript를 비교하려고 했지만 하지 않기로 했다. 지금 Zera로는 `watch` 로그 분석기만 만들 수 있어서, 그 결과로는 백엔드나 시스템 프로그래밍에 대해 알 수 있는 것이 적다. 언어를 확장하기 전에 아래 실험으로 Zera의 핵심 가정부터 실제 코드에서 확인한다.
 
-- One Zera file.<br>
-  Zera 파일 하나.
-- TypeScript split into several files the usual way.<br>
-  일반적인 방식으로 나눈 TypeScript 여러 파일.
-- One TypeScript file. This shows whether a difference comes from the language or from putting everything in one file. If it does as well as Zera, the case for a new language is weaker.<br>
-  TypeScript 파일 하나. 차이가 언어 때문인지 파일을 합쳤기 때문인지 구분하려고 넣는다. 결과가 Zera만큼 좋으면 새 언어가 필요한 이유가 약해진다.
+#### Stage 3 experiment / 3단계 실험
 
-**Limit.** Zera can only build `watch` log analyzers today, so the results cannot be taken as results for backend programs in general.
+**Question.** Can an agent change a large codebase correctly at a lower cost when it has a lookup tool like `find` and `context`?
 
-**한계.** 지금은 `watch` 로그 분석기만 만들 수 있으므로 일반 백엔드에 대한 결과로 볼 수 없다.
+**질문.** `find`, `context` 같은 조회 도구가 있으면 에이전트가 큰 코드를 더 적은 비용으로 정확하게 고칠 수 있는가?
 
-Leave the repository history and tests out of the copies used in the experiment. An earlier test had a table similar to one of the tasks. If the decision after the experiment is to continue, build [merging by ID](design.md#one-program-one-file--프로그램-하나는-파일-하나).
+| Condition / 조건 | Value / 값 |
+|---|---|
+| Codebase / 대상 코드 | [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt) at `11eb3b11ecf942e1668ffefa250dc039734e30c6`: 40 TypeScript source files, about 13,000 lines<br>TypeScript 소스 파일 40개, 약 1만 3천 줄 |
+| A | Search, read, edit, type check and run the existing tests<br>검색, 읽기, 수정, 타입 검사, 기존 테스트 실행 |
+| B | The same as A, plus `find` and `context` for TypeScript<br>A와 같고, TypeScript용 `find`와 `context`를 추가 |
+| Changes / 과제 | 6: two in one place, two across files, and two that depend on links the code does not show directly, such as event names or setting names in strings<br>6개: 한 곳만 고치는 것 2개, 여러 파일을 고치는 것 2개, 이벤트 이름이나 설정 이름을 담은 문자열처럼 코드에 바로 드러나지 않는 연결에 의존하는 것 2개 |
+| Runs / 실행 | 4 for each change and condition, 48 in all, each in a new session, alternating A and B<br>과제와 조건마다 4번씩 모두 48번. 매번 새 세션에서 A와 B를 번갈아 실행 |
+| Model / 모델 | Claude Opus 5.6 without user or project instructions<br>사용자·프로젝트 지침 없이 Claude Opus 5.6 |
+| Limit for one run / 실행당 제한 | $5 and 30 minutes; a run that reaches either is counted as incorrect<br>$5와 30분. 둘 중 하나에 걸리면 오답으로 본다 |
 
-실험용 사본에서는 저장소 이력과 테스트를 뺀다. 예전 테스트에 과제와 비슷한 표가 있었기 때문이다. 실험 뒤 계속하기로 하면 [ID 단위 병합](design.md#one-program-one-file--프로그램-하나는-파일-하나)을 만든다.
+- An agent that has not seen the lookup tool writes the changes and the hidden tests. The tool is not adjusted to them. Their SHA-256 hashes are committed here before the first of the 48 runs.<br>
+  조회 도구를 보지 않은 에이전트가 과제와 숨긴 테스트를 만든다. 도구를 과제에 맞춰 고치지 않는다. 48번 중 첫 실행 전에 과제와 테스트의 SHA-256 값을 이 문서에 커밋한다.
+- A run is correct if the hidden tests, the existing tests and the type check all pass.<br>
+  숨긴 테스트, 기존 테스트, 타입 검사를 모두 통과하면 정답이다.
+- Four practice runs on a separate change come first. They check the setup and the cost and are not counted.<br>
+  먼저 별도의 연습 과제로 4번 시험 실행해 실험 환경과 비용을 확인한다. 이 결과는 집계에 넣지 않는다.
+- A run stopped by a service or setup error is repeated and reported.<br>
+  서비스나 실험 환경의 오류로 중단된 실행은 다시 하고, 그 사실을 기록한다.
 
-Add statistics by channel and device address. Merge slots with the same address within a channel, keep channels separate and preserve global totals. Prepare hidden tests first. Give independent sessions the same requirement, model, tool access and time budget. Start from the same tag. Record input/output tokens, retries, elapsed time, missed cases and changes to the compiler or runtime. Include tooling work in the cost. Record the tokens and lookups spent on gathering context separately. Repeat with reversed order and compare only correct outputs. Add change requests that stage 1 was not designed around, and fix the decision thresholds before the first run.
+**Measurements.** The main measure is the cost of one correct result: the total cost of the four runs, as reported by Claude Code, divided by the number of correct ones. The ratio B/A is taken for each change, and the median of the six ratios decides. If only B has no correct run, the ratio counts as infinitely high. If only A has none, it counts as 0. A change with no correct run in either condition is left out and reported. We also record correct runs, text read before the first edit, time, missed places, and the errors in B caused by links the tool could not show. That last count suggests how much a new language could add beyond a tool.
 
-채널·장비 주소별 통계를 추가한다. 같은 채널에서 주소가 같으면 슬롯이 달라도 합산하고, 채널이 다르면 분리한다. 기존 전체 통계는 유지한다. 독립 검증용 테스트를 먼저 준비한다. 같은 태그에서 시작한 별도 세션에 같은 요구사항과 모델, 도구 권한, 제한 시간을 적용한다. 입출력 토큰, 재시도, 소요 시간, 놓친 사례와 컴파일러·런타임 변경량을 기록한다. 도구 수정 비용도 포함한다. 맥락을 파악하는 데 쓴 토큰과 조회 횟수는 따로 기록한다. 순서를 바꿔 반복하고 정확한 결과끼리 비교한다. 1단계에서 염두에 두지 않은 변경 과제도 넣고, 판단 기준 수치는 첫 실행 전에 정한다.
+**측정.** 주 지표는 정답 하나를 얻는 데 든 비용이다. Claude Code가 보고한 4번의 비용 합계를 정답 수로 나눈다. 과제마다 B/A 비율을 구하고 6개 비율의 중앙값으로 판단한다. B만 정답이 없으면 비율을 무한대로, A만 정답이 없으면 0으로 본다. 둘 다 정답이 없는 과제는 계산에서 빼고 그 사실을 적는다. 정답 수, 첫 수정 전까지 읽은 양, 시간, 놓친 곳도 기록한다. B에서 도구가 보여 주지 못한 연결 때문에 틀린 횟수도 센다. 이 횟수로 새 언어가 도구보다 무엇을 더 줄 수 있는지 짐작할 수 있다.
 
-**Decision / 판단 기준** — If tool changes dominate, review the missing language operations first. If editing the graph dominates, compare node-level edits with whole-file edits. Initial implementation token counts are unavailable.
+**Limits set in advance / 미리 정한 판단 수치**
 
-도구 수정에 비용이 집중되면 부족한 언어 기능을 먼저 검토한다. 그래프 편집 비용이 크면 노드 단위 수정과 파일 전체 수정을 비교한다. 최초 구현의 토큰 기록은 없다.
+| Median cost ratio B/A / 비용 비율의 중앙값 | Decision / 결정 |
+|---|---|
+| 0.7 or less / 0.7 이하 | Go on to stage 4<br>4단계로 진행한다 |
+| Above 0.7, up to 0.9 / 0.7 초과 0.9 이하 | Improve the lookup and repeat once with new changes<br>조회 방식을 고쳐 새 과제로 한 번만 다시 시험한다 |
+| Above 0.9 / 0.9 초과 | Stop adding to the language and review its goal<br>언어 확장을 멈추고 목표부터 다시 검토한다 |
 
-**4. Systems programming / 시스템 프로그래밍** — Replay sanitized field captures locally, benchmark Linux and test long-running input with bounded memory. Compare error locations and request outcomes against independently labeled cases.
+If B has more than 2 fewer correct runs than A out of 24, the last row applies whatever the cost. The limits 0.7 and 0.9 are our own choice, not a standard: learning and building a new language also costs something, so a small gain is not enough. They do not change after the first run.
 
-민감한 정보를 제거한 실장비 로그를 로컬에서 재생하고 Linux 성능과 장시간 입력 시 메모리 사용량을 측정한다. 별도로 판정한 오류 위치와 요청 결과를 대조한다.
+24번 중 B의 정답이 A보다 2개 넘게 적으면 비용과 관계없이 마지막 행을 따른다. 0.7과 0.9는 표준이 아니라 우리가 정한 값이다. 새 언어를 만들고 배우는 데도 비용이 들기 때문에 조금 나아지는 것으로는 부족하다고 봤다. 첫 실행 뒤에는 바꾸지 않는다.
 
-**5. Backend development / 백엔드 개발** — Prototype a live monitoring service that reuses the same rules. Compare replay and live results, then evaluate reconnects, backpressure and per-device state cleanup.
+**Limits of the result.** One project, one model and six changes cannot stand for all software. The model may have seen this public code in training, and four runs per condition leave some noise. zigbee2mqtt is licensed under GPL-3.0, so its code and changes to it stay out of this repository.
 
-같은 규칙을 사용하는 실시간 모니터링 서비스를 시범 구현한다. 파일 재생 결과와 실시간 결과가 일치하는지 확인하고 재연결, 처리량 초과, 장비별 상태 정리를 검토한다.
+**결과의 한계.** 프로젝트 하나, 모델 하나, 과제 6개의 결과를 모든 소프트웨어에 적용할 수는 없다. 모델이 이 공개 코드를 학습했을 수 있고, 조건마다 4번 실행하는 것으로는 우연한 차이가 남는다. zigbee2mqtt는 GPL-3.0 라이선스이므로 코드와 수정 내용은 이 저장소에 넣지 않는다.
 
-**6. Compiler independence / 컴파일러 독립** — Identify which parts of the TypeScript compiler Zera can express, then test a self-hosted build. Evaluate a dedicated machine-code backend separately.
+**4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
+
+바이트, 구조체, 함수를 추가하며, 다음 프로그램에 필요한 기능만 넣는다. 어떤 C 컴파일러로도 빌드할 수 있도록 C 코드를 생성한다. `watch.h`의 로그 파서를 Zera로 다시 작성하고, 공개 규격을 보고 Modbus RTU와 TCP 코덱을 만든다. `channel`, `slot` 같은 이름은 언어에서 없앤다. 로그 분석기는 회귀 테스트로 남긴다. CI에서는 생성한 C 코드를 32비트 Arm용으로도 컴파일하되 실행하지는 않는다.
+
+**5. Early comparison / 이른 비교** — Give the same changes to the Modbus code in Zera, in TypeScript, and in TypeScript with the lookup tool from stage 3. Count compiler and runtime changes as part of the cost of Zera. Fix the changes, hidden tests and limits before the first run. This comes before the gateway so that a poor result is known early.
+
+Modbus 코드에 대한 같은 과제를 Zera, TypeScript, 3단계의 조회 도구를 붙인 TypeScript에서 비교한다. 컴파일러와 런타임을 고친 비용도 Zera의 비용에 넣는다. 과제, 숨긴 테스트, 판단 수치는 첫 실행 전에 정한다. 결과가 나쁘면 일찍 알 수 있도록 게이트웨이를 만들기 전에 비교한다.
+
+**6. Linux gateway client / Linux 게이트웨이 클라이언트** — Read virtual devices over Modbus RTU and TCP, and send the values as they are through MQTT over TLS with certificates on both sides. The topics and message format are our own. Existing C libraries handle TLS. Test lost connections, silent devices and a long run with bounded memory.
+
+가상 장비를 Modbus RTU와 TCP로 읽고, 값을 변환하지 않은 채 MQTT over TLS로 보낸다. 클라이언트와 서버가 서로 인증서를 확인한다. 토픽과 메시지 형식은 직접 정한다. TLS는 기존 C 라이브러리를 쓴다. 연결 끊김, 응답 없는 장비, 장시간 실행 시 메모리 사용량을 시험한다.
+
+Running on a microcontroller such as the ESP32 is a later option, not part of this stage. To keep it open, the language has no garbage collector, buffers have fixed sizes, and Zera code reaches the operating system only through a small interface.
+
+ESP32 같은 마이크로컨트롤러에서 실행하는 것은 이번 단계에 넣지 않고 나중에 검토한다. 그 가능성을 남겨 두기 위해 GC를 쓰지 않고, 버퍼 크기를 정해 두며, Zera 코드는 작은 인터페이스를 통해서만 운영체제 기능을 쓴다.
+
+**7. Gateway server / 게이트웨이 서버** — Register clients, then receive, store and return their values. An existing MQTT broker carries the messages. Check that stored values match what the clients sent, including after reconnects and overload.
+
+클라이언트를 등록하고, 값을 받아 저장하고 조회할 수 있게 한다. 메시지 전달은 기존 MQTT 브로커에 맡긴다. 재연결이나 과부하 뒤에도 저장된 값이 클라이언트가 보낸 값과 같은지 확인한다.
+
+**8. Compiler independence / 컴파일러 독립** — Identify which parts of the TypeScript compiler Zera can express, then test a self-hosted build. Evaluate a dedicated machine-code backend separately.
 
 현재 TypeScript 컴파일러 중 Zera로 표현할 수 있는 부분부터 파악하고 Zera로 컴파일러 자체를 빌드하는 실험을 한다. 자체 기계어 생성 backend는 별도로 검토한다.
 

@@ -37,9 +37,9 @@ The other goals follow from it. When one conflicts with instant context, instant
 - **Same behavior on every target.** Generating code per target is safe only if the results agree, so define shared checks once and run them everywhere.<br>
   **모든 타깃에서 같은 동작을 확인한다.** 타깃별로 코드를 생성하려면 결과가 같아야 하므로, 공통 검사를 한 곳에 적고 모든 타깃에서 실행한다.
 
-**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** We evaluate systems programming with a Linux CLI that processes captured traffic, then backend development with a service that analyzes traffic in real time. Each is compared with an implementation in an existing language.
+**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** The first real program is a gateway. Its Linux client reads virtual devices over Modbus RTU and TCP and sends the values through MQTT over TLS, and its server registers clients and stores what they send. The [roadmap](progress.md#roadmap-for-review--검토할-개발-계획) compares Zera with TypeScript before the gateway is built.
 
-**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 시스템 프로그래밍은 저장된 통신 로그를 처리하는 Linux CLI로, 백엔드 개발은 통신 데이터를 실시간으로 분석하는 서비스로 평가한다. 두 과제 모두 기존 언어로 만든 구현과 비교한다.
+**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 처음 만들 실제 프로그램은 게이트웨이다. Linux 클라이언트는 가상 장비를 Modbus RTU와 TCP로 읽어 MQTT over TLS로 값을 보내고, 서버는 클라이언트를 등록하고 받은 값을 저장한다. 게이트웨이를 만들기 전에 [개발 계획](progress.md#roadmap-for-review--검토할-개발-계획)에 따라 Zera와 TypeScript를 비교한다.
 
 ## Zera v0.1
 
@@ -163,8 +163,8 @@ With these entries added to the analyzer, the [sample log](../examples/sample.lo
 
 **Not covered yet · 아직 정하지 않은 것**
 
-- Removing rows before the end of the file. The live monitoring service in stage 5 will need it.<br>
-  파일이 끝나기 전에 행을 지우는 방법. 5단계의 실시간 모니터링 서비스에서 필요하다.
+- Removing rows before the end of the file. A program that runs for a long time, such as the gateway, will need it.<br>
+  파일이 끝나기 전에 행을 지우는 방법. 게이트웨이처럼 오래 실행하는 프로그램에서 필요하다.
 
 ### One program, one file · 프로그램 하나는 파일 하나
 
@@ -192,9 +192,9 @@ For the three stage 2 pairs, each program merged by ID passed the tests of both 
 
 2단계 결과물 3쌍은 ID 단위로 합친 프로그램이 양쪽 수정의 시험을 모두 통과했다. 임의로 만든 수정은 종류를 우리가 골랐으므로 실제 충돌 비율이 아니다. 시험 코드는 규칙 순서도 확인하지 않는다. 순서까지 확인하면 충돌은 더 많아진다.
 
-If the stage 3 experiment leads to a decision to continue, `zera merge` will be built along these lines:
+If the stage 5 comparison leads to a decision to continue, `zera merge` will be built along these lines:
 
-3단계 실험 뒤 계속하기로 하면 `zera merge`를 다음 방향으로 만든다.
+5단계에서 비교한 뒤 계속하기로 하면 `zera merge`를 다음 방향으로 만든다.
 
 - Report a real conflict by ID, and run every check on the merged program.<br>
   진짜 충돌은 ID로 알리고, 합친 프로그램은 전체 검사를 한다.
@@ -475,9 +475,9 @@ These tables cover stream programs only. Names in graph programs, such as `acc`,
 
 **Size and limits · 크기와 한계**
 
-`rules.request` prints 1.7 KB and `rules.response` 2.7 KB, compared with 471 B and 382 B when `context` had only `uses` and `usedBy`. The median over the 52 parts of `state`, `totals`, `nodes`, `rules` and `report` is 204 B. All of `analyzer.zr` is 3.2 KB, so for a small program the gain over reading the whole file is small. Stage 3 measures the effect on a larger one.
+`rules.request` prints 1.7 KB and `rules.response` 2.7 KB, compared with 471 B and 382 B when `context` had only `uses` and `usedBy`. The median over the 52 parts of `state`, `totals`, `nodes`, `rules` and `report` is 204 B. All of `analyzer.zr` is 3.2 KB, so for a small program the gain over reading the whole file is small. The effect on a larger Zera program has not been measured.
 
-`rules.request`는 1.7 KB, `rules.response`는 2.7 KB를 출력한다. `uses`와 `usedBy`만 있을 때는 각각 471 B, 382 B였다. `state`, `totals`, `nodes`, `rules`, `report`에 있는 52개 부분의 중앙값은 204 B다. `analyzer.zr` 전체가 3.2 KB이므로 작은 프로그램에서는 파일을 통째로 읽는 것과 차이가 작다. 큰 프로그램에서의 효과는 3단계에서 확인한다.
+`rules.request`는 1.7 KB, `rules.response`는 2.7 KB를 출력한다. `uses`와 `usedBy`만 있을 때는 각각 471 B, 382 B였다. `state`, `totals`, `nodes`, `rules`, `report`에 있는 52개 부분의 중앙값은 204 B다. `analyzer.zr` 전체가 3.2 KB이므로 작은 프로그램에서는 파일을 통째로 읽는 것과 차이가 작다. 큰 Zera 프로그램에서의 효과는 아직 재지 않았다.
 
 **Rules for later work · 이후 작업에 적용할 규칙**
 
@@ -492,8 +492,8 @@ These tables cover stream programs only. Names in graph programs, such as `acc`,
 
 **Not covered yet · 아직 정하지 않은 것**
 
-- A description field that states the intent of each part. Names and `terms` were enough for the three stage 2 changes. Stage 3 will show whether that holds for a larger program.<br>
-  부분마다 의도를 적는 설명 필드. 2단계의 수정 3건에는 이름과 `terms`만으로 충분했다. 큰 프로그램에서도 그런지는 3단계에서 확인한다.
+- A description field that states the intent of each part. Names and `terms` were enough for the three stage 2 changes. Whether that holds for a larger program is not known yet.<br>
+  부분마다 의도를 적는 설명 필드. 2단계의 수정 3건에는 이름과 `terms`만으로 충분했다. 큰 프로그램에서도 그런지는 아직 모른다.
 
 ### Edit commands · 수정 명령
 

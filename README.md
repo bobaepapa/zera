@@ -69,7 +69,7 @@ The aim is practical: replace existing languages early, one real workload at a t
 - [`context`](docs/design.md#context--맥락-조회) shows what a part does, but not why it was written that way. A program has no place for descriptions.
 - A program is [one file](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나). Only the `checksum` graph is separate. Two versions of a program cannot be merged by ID yet.
 - If two commands `set` the same ID, the later one wins.
-- On a small program, one `context` result can be close to the size of the whole file. Larger programs have not been measured.
+- On a small program, one `context` result can be close to the size of the whole file. Larger Zera programs have not been measured.
 - [Keyed tables](docs/design.md#keyed-tables--키별-표) hold only u64 values, and their rows cannot be removed before the end of the file.
 - The log parser is handwritten C, and the compiler is written in TypeScript.
 - Tests use synthetic logs. Field captures and Linux performance have not been measured.
@@ -126,10 +126,14 @@ Each stage has an exit condition. The next stage starts only when it is met.
 | **0. Alpha** ✅ | Graph checks, interpreter, native build, log analyzer | Native and TypeScript analyzers agree on the test suite |
 | **1. Editable language** ✅ | Keyed tables, and adding, removing and editing every part of a program by ID | Per-device statistics can be added to `analyzer.zr` with the edit commands alone, with no compiler or runtime change |
 | **2. Complete context** ✅ | A wider `context` and a `help` command ([design](docs/design.md#context--맥락-조회)) | An agent in a new session makes three changes chosen in advance correctly, using only `zera` commands and without reading `.zr` files, documentation or compiler and runtime source |
-| **3. Edit-cost experiment** ← next | [`find`](docs/design.md#find--부분-찾기) ✅, then the same change requests given to agents in one Zera file, TypeScript split into files the usual way and one TypeScript file, on a small program as a baseline and on one with more than 100 rules | Results are published, including failures, and we decide whether to continue, redesign or stop |
-| **4. Systems programming** | Replay of sanitized field logs, Linux benchmarks, long-running input | Results match independently labeled logs and memory stays bounded |
-| **5. Backend development** | A live monitoring service using the same rules | Live and replayed results match, including after reconnects and overload |
-| **6. Self-hosting** | The Zera compiler written in Zera | The compiler builds itself and passes the same tests |
+| **3. Context experiment** ← next | [`find`](docs/design.md#find--부분-찾기) ✅, then the same changes to a TypeScript backend by agents with and without a lookup tool like `find` and `context` | Results are published, including failures, and the [limits set in advance](docs/progress.md#stage-3-experiment--3단계-실험) decide whether to continue, redesign or stop |
+| **4. Language core** | Bytes, records, functions and generated C | The log parser and Modbus RTU and TCP codecs are written in Zera, no name in the language is specific to the `watch` log, and the generated C also compiles for 32-bit Arm |
+| **5. Early comparison** | The same changes to the Modbus code in Zera, in TypeScript, and in TypeScript with the lookup tool | Results are published, and we decide whether to continue before building the gateway |
+| **6. Linux gateway client** | Reads virtual devices over Modbus RTU and TCP and sends their values unchanged through MQTT over TLS | Every value arrives unchanged, the client recovers from lost connections, and memory stays bounded in a long run |
+| **7. Gateway server** | Registers clients, then receives, stores and returns their values | Stored values match what the clients sent, including after reconnects and overload |
+| **8. Self-hosting** | The Zera compiler written in Zera | The compiler builds itself and passes the same tests |
+
+**The gateway is the first real program.** It needs byte-level protocol code, timers, device state, TLS and a server, so it covers both systems and backend work. The devices and their data are virtual, and the message format is our own. Zera calls existing C libraries for TLS and does not implement cryptography. Running the client on a microcontroller such as the ESP32 is a later option. To keep it open, the language has no garbage collector, buffers have fixed sizes, and programs reach the operating system only through a small interface.
 
 **Every stage keeps context cheap.** A new language feature is finished only when its parts have IDs, `context` reports their references, and tests cover both. The [context rules](docs/design.md#context--맥락-조회) give the details.
 
@@ -140,10 +144,10 @@ Each stage has an exit condition. The next stage starts only when it is met.
 3. **Complete `context`.** ✅ Show rule order, indirect references, references between files and the meaning of built-in names. Add `zera help` for the vocabulary and the format of each part.
 4. **Check it in a new session.** ✅ Three changes chosen before the work started were all made correctly, but each session read every rule and more text than the program holds. They also read the sample log outside `zera`, which the test rule did not allow. The [results](docs/progress.md#stage-2-results--2단계-결과) give the details.
 5. **Find parts without an ID.** ✅ In stage 2, every session read the whole `rules` section because no command could find the parts it needed. `find` prints only the parts that match every word. A program stays [one file](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나).
-6. **Prepare the programs.** Keep the small program as a baseline and build a log analyzer with the same behavior and more than 100 rules in three forms: one Zera file, TypeScript split into several files the usual way, and one TypeScript file. The third shows whether a difference comes from the language or from having one file. If it does as well as Zera, the case for a new language is weaker. Zera can only build `watch` log analyzers today, so the results will not apply to backend programs in general.
-7. **Write the experiment down first.** Fix the change requests, hidden tests, token accounting and decision thresholds before any run. Count the tokens and lookups spent on gathering context separately from the edit. Include changes that stage 1 was not designed around.
-8. **Run it fairly.** Use the same model, tools, time limit and starting commit. Leave the repository history and tests out of the copies agents work on, because an earlier test had a table similar to one of the tasks. Use a fresh session for each run, alternate the order and repeat.
-9. **Decide.** Count compiler and runtime changes as part of Zera's cost, and compare only correct results. If the decision is to continue, build [merging by ID](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나).
+6. **Test the idea on a large codebase first.** Zera can only build `watch` log analyzers today, so a larger one would say little about backend or systems work. Instead, agents change an existing TypeScript gateway, [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt), with ordinary tools and with an added lookup tool. If lookup does not help there, the main goal of Zera needs another look. If it does, the next question is what a language adds that a tool cannot.
+7. **Write the experiment down first.** The [conditions, measurements and limits](docs/progress.md#stage-3-experiment--3단계-실험) are fixed before the first run. Someone who has not seen the lookup tool writes the changes and hidden tests.
+8. **Run it fairly.** Use the same model, budget and starting commit, a fresh session for each run and an alternating order.
+9. **Decide.** Publish every result and follow the limits.
 
 ## Learn more
 
