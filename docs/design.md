@@ -41,6 +41,156 @@ The other goals follow from it. When one conflicts with instant context, instant
 
 **첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 처음 만들 실제 프로그램은 게이트웨이다. Linux 클라이언트는 가상 장비를 Modbus RTU와 TCP로 읽어 MQTT over TLS로 값을 보내고, 서버는 클라이언트를 등록하고 받은 값을 저장한다. 게이트웨이를 만들기 전에 [개발 계획](progress.md#roadmap-for-review--검토할-개발-계획)에 따라 Zera와 TypeScript를 비교한다.
 
+## Proposed goal and test plan (draft) · 새 목표와 시험 계획 (초안)
+
+**This is a draft for review. The [current goals](#goals--목표) stay in force until it is accepted, and nothing here has been built or run.**
+
+**검토용 초안이다. 확정하기 전까지는 [지금 목표](#goals--목표)를 유지한다. 여기 적은 것은 아직 만들거나 실행하지 않았다.**
+
+### Why change the goal · 목표를 바꾸려는 이유
+
+Instant context mainly saves tokens, so it matters less as tokens get cheaper. In the [stage 3 repeat](progress.md#stage-3-repeat-results--3단계-재시험-결과), a lookup tool for TypeScript saved about 23%, and agents with ordinary tools were still correct in all 48 of their runs over both experiments. Those changes could not show whether a language prevents mistakes, because there were none to prevent.
+
+맥락을 즉시 파악하게 하는 것은 주로 토큰을 아끼는 일이라, 토큰이 싸질수록 가치가 줄어든다. [3단계 재시험](progress.md#stage-3-repeat-results--3단계-재시험-결과)에서 TypeScript용 조회 도구는 비용을 약 23% 줄였다. 하지만 일반 도구만 쓴 에이전트도 두 실험의 48번을 모두 맞혔다. 막을 실수가 없었으므로 언어가 실수를 막아 주는지는 알 수 없었다.
+
+### Proposed goal · 새 목표
+
+**A person approves only the requirements. The agent writes down everything the program depends on, including what people find too tedious to write, and the compiler rejects a program that leaves any of it out.**
+
+**사람은 요구 조건만 확인한다. 에이전트는 사람이 쓰기에는 번거로운 것까지 프로그램에 필요한 내용을 모두 적고, 컴파일러는 빠진 것이 있는 프로그램을 거부한다.**
+
+The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler would require:
+
+첫 대상은 게이트웨이처럼 오래 실행하면서 장비나 네트워크와 통신하는 프로그램이다. 컴파일러가 반드시 적게 할 내용은 다음과 같다.
+
+| When a program has / 프로그램에 있는 것 | It must also say / 함께 적어야 하는 것 |
+|---|---|
+| A wait for a device, a connection or a lock / 장비, 연결, lock을 기다리는 곳 | The longest wait and what happens after it / 최대 대기 시간과 그 뒤의 처리 |
+| An operation that can fail / 실패할 수 있는 동작 | What happens on each kind of failure / 실패 종류마다 할 처리 |
+| A queue, buffer or table / 큐, 버퍼, 표 | Its largest size and what happens when it is full / 최대 크기와 가득 찼을 때의 처리 |
+| A protocol state / 프로토콜 상태 | What each possible event does in that state / 그 상태에서 일어날 수 있는 이벤트마다 할 처리 |
+| A number from outside / 외부에서 들어온 숫자 | Its unit and valid range / 단위와 유효 범위 |
+| A connection, timer or file / 연결, 타이머, 파일 | Where it is closed on every path / 모든 실행 경로에서 닫는 곳 |
+
+- **Longer code is acceptable.** It costs more tokens, so this goal gets easier to reach as tokens get cheaper.<br>
+  **코드가 길어져도 된다.** 토큰은 더 들지만, 토큰이 싸질수록 이 목표는 이루기 쉬워진다.
+- **People need not read the code, but they must be able to read the requirements.** Requirements are short sentences in plain language, kept with the program, and each one names the tests or checks that cover it.<br>
+  **사람이 코드를 읽을 필요는 없지만 요구 조건은 읽을 수 있어야 한다.** 요구 조건은 쉬운 말로 짧게 써서 프로그램과 함께 보관하고, 조건마다 그것을 확인하는 테스트나 검사를 적는다.
+- **Instant context becomes a supporting goal.** IDs, `find` and `context` stay, but they no longer win every conflict.<br>
+  **맥락 파악은 보조 목표가 된다.** ID, `find`, `context`는 유지하지만 다른 목표와 충돌할 때 항상 우선하지는 않는다.
+
+**What a compiler cannot catch.** It can require a timeout, but it cannot know that the chosen value is wrong. If the agent misreads a requirement, the code and its conditions can agree and both be wrong. In a [report on agents writing Ada/SPARK](https://arxiv.org/abs/2607.14340), an SSH key derivation with two fields swapped passed every proof. A test against OpenSSH found it. Tests written independently are therefore still needed.
+
+**컴파일러가 잡을 수 없는 것.** timeout을 적게 할 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
+
+### What already exists · 이미 있는 것
+
+The idea is not new, so a new language has to do something these do not. Checked on 2026-12-23:
+
+새로운 생각은 아니다. 새 언어를 만들려면 아래 도구들이 하지 못하는 것을 해야 한다. 2026-12-23에 확인한 내용이다.
+
+- [**Vera**](https://github.com/aallan/vera) is the closest. It is made for models to write, and every function must state its conditions and effects. In [its own benchmark](https://github.com/aallan/vera-bench) of 60 problems, models averaged 98.7% in Vera, 96.7% in Python and 99.7% in TypeScript. The authors say the problems have become too easy to separate the languages. Its [known issues](https://github.com/aallan/vera/blob/main/KNOWN_ISSUES.md) include no timeout setting for each HTTP request and no memory limit, so long-running communication programs are still open.<br>
+  [**Vera**](https://github.com/aallan/vera)가 가장 비슷하다. 모델이 쓰도록 만든 언어이고 함수마다 조건과 effect를 반드시 적어야 한다. 60문제로 된 [자체 벤치마크](https://github.com/aallan/vera-bench)의 평균 정답률은 Vera 98.7%, Python 96.7%, TypeScript 99.7%다. 만든 사람들도 문제가 너무 쉬워져 언어의 차이를 보기 어렵다고 적었다. [알려진 문제](https://github.com/aallan/vera/blob/main/KNOWN_ISSUES.md)에는 HTTP 요청마다 timeout을 정할 수 없고 메모리 상한도 없다고 나온다. 오래 실행하는 통신 프로그램은 아직 해결되지 않은 영역이다.
+- **Dafny, Verus and SPARK** prove conditions written by the author. In [one benchmark](https://arxiv.org/abs/2509.22908), models produced verified code for 82% of the Dafny problems and 44% of the Verus ones.<br>
+  **Dafny, Verus, SPARK**는 작성자가 적은 조건을 증명한다. [한 벤치마크](https://arxiv.org/abs/2509.22908)에서 모델이 검증을 통과한 코드를 만든 비율은 Dafny 82%, Verus 44%였다.
+- **TypeScript with strict rules** may be enough. A small library and lint rules can require much of the table above while keeping existing packages and tools.<br>
+  **TypeScript에 엄격한 규칙을 더하는 것**으로 충분할 수도 있다. 작은 라이브러리와 lint 규칙으로 위 표의 상당 부분을 강제할 수 있고, 기존 패키지와 도구도 그대로 쓴다.
+
+### Test plan · 시험 계획
+
+The cheapest question comes first, and each step can end the plan. No language work is needed before step 3.
+
+비용이 가장 적게 드는 질문부터 확인하며, 어느 단계에서든 끝낼 수 있다. 3단계 전에는 언어를 개발하지 않는다.
+
+**Step 1. Do agents make these mistakes? · 1단계. 에이전트가 이런 실수를 하는가?**
+
+| Condition / 조건 | Value / 값 |
+|---|---|
+| Work / 과제 | 8 small gateway parts in TypeScript, written from a request<br>요구 조건을 받아 TypeScript로 만드는 게이트웨이의 작은 부분 8개 |
+| Runs / 실행 | 4 for each part, 32 in all, each in a new session<br>과제마다 4번, 모두 32번. 매번 새 세션 |
+| Model and tools / 모델과 도구 | Claude Opus 5.6 with ordinary tools, and no user or project instructions. The agent may write and run its own tests<br>Claude Opus 5.6과 일반 도구. 사용자·프로젝트 지침은 없다. 에이전트가 직접 테스트를 만들어 실행할 수 있다 |
+| Correct / 정답 | Every hidden test and the type check pass<br>숨긴 테스트와 타입 검사를 모두 통과 |
+| Limit for one run / 실행당 제한 | Fixed after the practice runs<br>연습 실행 뒤에 정한다 |
+
+The parts are:
+
+과제는 다음과 같다.
+
+1. Modbus TCP frames that arrive split or joined / 나뉘거나 붙어서 도착하는 Modbus TCP 프레임
+2. A Modbus RTU master with late, missing and damaged responses / 응답이 늦거나 없거나 깨지는 Modbus RTU 마스터
+3. Polling many devices when some stay silent / 일부가 응답하지 않는 여러 장비의 주기적 읽기
+4. Reconnecting after a connection is lost at any point / 아무 때나 끊긴 연결을 다시 맺기
+5. Keeping values while offline, within a memory limit / 연결이 끊긴 동안 정해진 메모리 안에서 값 보관
+6. Publishing with acknowledgements across a reconnect / 재연결이 끼어도 확인 응답을 받으며 전송
+7. A server that stores each value once when clients resend / 클라이언트가 다시 보내도 값을 한 번만 저장하는 서버
+8. Shutting down while requests are in progress / 요청을 처리하는 중에 종료
+
+- Devices, data and message formats are virtual. Tests use a fake clock and fake connections, so faults happen at the same moment in every run.<br>
+  장비, 데이터, 메시지 형식은 모두 가상이다. 테스트는 가짜 시계와 가짜 연결을 써서 매번 같은 순간에 오류를 일으킨다.
+- The request states general conditions, such as "no request waits forever" and "memory stays bounded", but does not list the fault cases. Every hidden test must point to a sentence in the request. A test without one is removed.<br>
+  요구 조건에는 "끝없이 기다리는 요청이 없어야 한다", "메모리 사용량에 상한이 있어야 한다" 같은 일반 조건을 적고, 오류 상황을 하나하나 알려 주지는 않는다. 숨긴 테스트마다 근거가 되는 요구 조건 문장이 있어야 한다. 근거가 없는 테스트는 뺀다.
+- An agent that has not seen this goal writes the requests, a correct solution and the hidden tests. Another agent checks that the tests accept a different correct solution. Their hashes are committed before the first counted run.<br>
+  이 목표를 보지 않은 에이전트가 요구 조건, 정답 코드, 숨긴 테스트를 만든다. 다른 에이전트는 다르게 작성한 올바른 코드도 테스트를 통과하는지 확인한다. 첫 본 실행 전에 해시를 커밋한다.
+- Each failure is put into one group by rules written in advance: **left out** (something in the table above is missing), **wrong value or condition**, **misread requirement**, or **other**. Two agents do this separately, and disagreements are reported.<br>
+  실패마다 미리 적은 기준으로 원인을 하나 정한다. **빠뜨림**(위 표의 내용이 없음), **값이나 조건이 틀림**, **요구 조건을 잘못 이해함**, **기타**로 나눈다. 에이전트 두 개가 따로 분류하고, 서로 다르면 그 사실도 적는다.
+
+| Result of step 1 / 1단계 결과 | Decision / 결정 |
+|---|---|
+| At least 8 of 32 runs fail, in at least 3 parts, and at least half of the failures are "left out"<br>32번 중 8번 이상 실패하고, 실패가 과제 3개 이상에서 나오며, 그중 절반 이상이 "빠뜨림" | Go on to step 2<br>2단계로 진행한다 |
+| Fewer than 8 fail, or they are in fewer than 3 parts<br>실패가 8번 미만이거나 과제 3개 미만에서만 나옴 | Repeat once with harder parts. If the result is the same, stop and use TypeScript as it is<br>더 어려운 과제로 한 번만 다시 한다. 그래도 같으면 멈추고 TypeScript를 그대로 쓴다 |
+| Enough fail, but fewer than half are "left out"<br>실패는 충분하지만 "빠뜨림"이 절반 미만 | Stop. A stricter compiler would not catch most of them<br>멈춘다. 컴파일러가 엄격해져도 대부분은 잡지 못한다 |
+
+**Step 2. Are strict rules in TypeScript enough? · 2단계. TypeScript에 엄격한 규칙을 더하면 충분한가?**
+
+Eight new parts, written by an agent that has not seen the rules, run 4 times in each condition, 96 runs in all, with the conditions taking turns.
+
+규칙을 보지 않은 에이전트가 새 과제 8개를 만든다. 조건마다 4번씩, 세 조건을 번갈아 모두 96번 실행한다.
+
+| Condition / 조건 | What the agent gets / 에이전트가 받는 것 |
+|---|---|
+| A | Ordinary TypeScript / 일반 TypeScript |
+| B | A, plus the table above as a written checklist / A에 위 표를 글로 적은 점검 목록 추가 |
+| C | B, plus a library and lint rules that reject code that leaves an item out / B에 빠진 내용이 있으면 거부하는 라이브러리와 lint 규칙 추가 |
+
+B is needed because the improvement may come from the reminder and not from the enforcement. Failed runs are counted as in step 1. Cost and time are recorded too.
+
+B를 두는 이유는 강제해서가 아니라 알려 준 것만으로 나아질 수 있기 때문이다. 실패는 1단계와 같은 방법으로 세고, 비용과 시간도 기록한다.
+
+The first row that applies decides:
+
+위에서부터 처음으로 맞는 행을 따른다.
+
+| Result of step 2 / 2단계 결과 | Decision / 결정 |
+|---|---|
+| A fails in fewer than 8 of 32 runs<br>A의 실패가 32번 중 8번 미만 | No decision, because there is too little to improve. Report it and stop<br>나아질 여지가 작아 판단할 수 없다. 결과를 적고 멈춘다 |
+| B fails in no more than half as many runs as A, and C is not at least 3 runs better than B<br>B의 실패가 A의 절반 이하이고, C가 B보다 3번 이상 적지 않음 | Use the checklist. No tool or language is needed<br>점검 목록을 쓴다. 도구나 언어는 필요 없다 |
+| C fails in no more than half as many runs as A, and in 3 runs or fewer<br>C의 실패가 A의 절반 이하이고 3번 이하 | Use strict TypeScript for the gateway. No new language is needed<br>게이트웨이를 엄격한 TypeScript로 만든다. 새 언어는 필요 없다 |
+| C fails in no more than half as many runs as A, but in more than 3<br>C의 실패가 A의 절반 이하지만 3번보다 많음 | Go on to step 3<br>3단계로 진행한다 |
+| Anything else / 그 밖의 경우 | Stop. Requiring more information did not help enough<br>멈춘다. 정보를 더 적게 한 효과가 부족하다 |
+
+**Step 3. Is there something only a language can do? · 3단계. 언어만 할 수 있는 일이 있는가?**
+
+Take every failure left in C and write down the rule that would have rejected it. Then check whether TypeScript, Rust, SPARK or Vera can already enforce that rule. Work on Zera resumes only if at least half of the remaining failures need a rule that none of them can enforce in practice. The first version would cover those rules alone and run the same kind of comparison against C. Its design, cost and limits are written separately.
+
+C에 남은 실패마다 그것을 막을 수 있는 규칙을 적는다. 그 규칙을 TypeScript, Rust, SPARK, Vera로 이미 강제할 수 있는지 확인한다. 남은 실패의 절반 이상이 이들로는 현실적으로 강제할 수 없는 규칙을 필요로 할 때만 Zera 개발을 다시 시작한다. 첫 버전은 그 규칙만 다루고 같은 방식으로 C와 비교한다. 설계, 비용, 판단 수치는 그때 따로 정한다.
+
+**The limits are our own choice, not a standard.** They can change while this is a draft and after the practice runs, but not after the first counted run of a step.
+
+**판단 수치는 표준이 아니라 우리가 정한 값이다.** 초안을 검토하는 동안과 연습 실행 뒤에는 바꿀 수 있지만, 각 단계의 첫 본 실행 뒤에는 바꾸지 않는다.
+
+**Limits of the result.** With 32 runs in each condition, a difference of a few runs can be chance, so a result close to a limit is reported as close. The parts are chosen to be difficult, so the failure rate does not describe ordinary work. The result covers one model and TypeScript. It says nothing about memory errors in C.
+
+**결과의 한계.** 조건마다 32번이면 몇 번의 차이는 우연일 수 있으므로, 기준에 가까운 결과는 그렇다고 적는다. 일부러 어려운 과제를 고르므로 실패율은 평소 작업의 실패율이 아니다. 모델 하나와 TypeScript에 대한 결과이며, C의 메모리 오류에 대해서는 알 수 없다.
+
+### If this is accepted · 확정하면 바꿀 것
+
+- Replace the goals in this document, the README and `CLAUDE.md`, where instant context is now the first goal.<br>
+  맥락 파악을 첫째 목표로 적은 이 문서, README, `CLAUDE.md`의 목표를 바꾼다.
+- Replace stages 4 to 8 in the [roadmap](progress.md#roadmap-for-review--검토할-개발-계획) with these three steps. The gateway is built with whatever the steps select.<br>
+  [개발 계획](progress.md#roadmap-for-review--검토할-개발-계획)의 4~8단계를 이 세 단계로 바꾼다. 게이트웨이는 시험 결과로 정한 방법으로 만든다.
+- Leave `ctx` as it is and do not develop it further.<br>
+  `ctx`는 지금 상태로 두고 더 개발하지 않는다.
+
 ## Zera v0.1
 
 The first target is a Linux CLI. We have a TypeScript reference and synthetic inputs for the [log analyzer](analyzer.md). Field captures and Linux benchmarks are still pending.

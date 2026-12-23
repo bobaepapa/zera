@@ -385,6 +385,10 @@ Every run is in [results.jsonl](../experiments/stage3/codegraph/results.jsonl), 
 
 **Stages 4 to 8 are on hold until the goal is reviewed. / 목표를 다시 정할 때까지 4~8단계는 보류한다.**
 
+A [draft of the new goal and its test plan](design.md#proposed-goal-and-test-plan-draft--새-목표와-시험-계획-초안) is ready for review.
+
+[새 목표와 시험 계획의 초안](design.md#proposed-goal-and-test-plan-draft--새-목표와-시험-계획-초안)을 검토하고 있다.
+
 **4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
 
 바이트, 구조체, 함수를 추가하며, 다음 프로그램에 필요한 기능만 넣는다. 어떤 C 컴파일러로도 빌드할 수 있도록 C 코드를 생성한다. `watch.h`의 로그 파서를 Zera로 다시 작성하고, 공개 규격을 보고 Modbus RTU와 TCP 코덱을 만든다. `channel`, `slot` 같은 이름은 언어에서 없앤다. 로그 분석기는 회귀 테스트로 남긴다. CI에서는 생성한 C 코드를 32비트 Arm용으로도 컴파일하되 실행하지는 않는다.
