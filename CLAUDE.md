@@ -1,6 +1,8 @@
 # Zera
 
-Only AI agents write and edit Zera programs. The main goal is instant context: one small query shows what a part does, when it runs, what it uses and what a change affects, without parsing other files. When another goal conflicts with it, instant context wins unless measurements show otherwise.
+Only AI agents write and edit Zera programs. The main goal is that nothing important is left unsaid: a person approves the requirements, the agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out. Instant context, where one small query shows what a part does, is a supporting goal.
+
+Do not extend the language, compiler or CLI until stage 6 in the roadmap ends with a decision to resume. Fixing bugs is fine. The test plan and its limits are in `docs/design.md`.
 
 Apply this to every change to the language, compiler or CLI:
 

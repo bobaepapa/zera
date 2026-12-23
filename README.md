@@ -1,11 +1,13 @@
 # Zera
 
-**A programming language designed for AI agents to understand instantly.**
-(AI 에이전트가 맥락을 즉시 파악하도록 설계한 프로그래밍 언어)
+**A programming language for AI agents, in which nothing important may be left unsaid.**
+(중요한 내용을 빠뜨릴 수 없게 하는 것을 목표로 하는 AI 에이전트용 프로그래밍 언어)
 
 [![Linux](https://github.com/bobaepapa/zera/actions/workflows/linux.yml/badge.svg)](https://github.com/bobaepapa/zera/actions/workflows/linux.yml) · Alpha · [MIT](LICENSE)
 
 A Zera program is a typed graph stored as JSON. An agent looks up any part by ID together with the definitions it uses, changes it, and gets the edit checked before the file is saved. The same program compiles to a native binary.
+
+> **Work on the language is paused.** Its goal changed on 2026-12-23, and the compiler does not enforce the new one yet. We are first testing whether existing languages are enough. See the [roadmap](#roadmap).
 
 ## Background
 
@@ -15,7 +17,9 @@ Programming languages today are like the first AlphaGo: built on human experienc
 
 ## Why Zera
 
-Existing languages evolved for people. Portability, protection from human mistakes and reuse save human effort, often at some cost in productivity or performance. Agents have a different strength: they take in context far faster than people, as long as it reaches them directly. **Zera is designed to deliver that context instantly.**
+Existing languages evolved for people. Portability, protection from human mistakes and reuse save human effort, often at some cost in productivity or performance. They also let people leave out what is tedious to write, such as how long each wait may last or how large each queue may grow. For an agent, writing it down is a small burden. **Zera asks how much a language can require when no person has to write it.**
+
+The first version of Zera had a different aim: giving agents the context for a change at once. That is what the rest of this section and the current compiler are about.
 
 | When people write code | When agents write code |
 |---|---|
@@ -37,13 +41,14 @@ Zera tests whether a language designed for the right-hand column is actually bet
 
 ## Goals
 
-**The main goal is instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects, without parsing the rest of the program. The other goals follow from this one, and every later stage has to keep it true.
+**A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** That includes the longest wait and what follows it, how each failure is handled, the largest size of every queue, and what each event does in each state. The [design](docs/design.md#goals--목표) has the full list and explains what a compiler cannot catch.
 
 The first adoption goal is to replace existing languages with Zera in two areas: **systems programming** and **backend development**.
 
 | Goal | How we measure it |
 |---|---|
-| **Instant context** | Tokens and lookups needed before the first correct edit, including documentation |
+| **Nothing left unsaid** | How often finished programs still fail tests written independently |
+| Instant context | Tokens and lookups needed before the first correct edit, including documentation |
 | Cheaper edits | Tokens, retries and time to finish one verified change |
 | Cheaper fixes | Whether an error gives the location and, where possible, a failing input |
 | Fast programs | Run time and peak memory on the real target |
@@ -121,7 +126,7 @@ watch.h (log parser and runtime) ────┘
 
 Each stage has an exit condition. The next stage starts only when it is met.
 
-**Stages 4 to 8 are on hold.** The stage 3 experiments did not reach the limit set in advance, so work on the language has stopped while its goal is reviewed.
+**Stages 4 to 6 test the new goal before any more work on the language.** The [test plan](docs/design.md#test-plan--시험-계획) gives the limits that decide whether to go on, and any of these stages can end the work on Zera.
 
 | Stage | Build | Done when |
 |---|---|---|
@@ -129,15 +134,15 @@ Each stage has an exit condition. The next stage starts only when it is met.
 | **1. Editable language** ✅ | Keyed tables, and adding, removing and editing every part of a program by ID | Per-device statistics can be added to `analyzer.zr` with the edit commands alone, with no compiler or runtime change |
 | **2. Complete context** ✅ | A wider `context` and a `help` command ([design](docs/design.md#context--맥락-조회)) | An agent in a new session makes three changes chosen in advance correctly, using only `zera` commands and without reading `.zr` files, documentation or compiler and runtime source |
 | **3. Context experiment** ✅ limit not met | [`find`](docs/design.md#find--부분-찾기) ✅, then the same changes to a TypeScript backend by agents with and without a lookup tool like `find` and `context` | Results are published, including failures, and the [limits set in advance](docs/progress.md#stage-3-experiment--3단계-실험) decide whether to continue, redesign or stop |
-| **4. Language core** | Bytes, records, functions and generated C | The log parser and Modbus RTU and TCP codecs are written in Zera, no name in the language is specific to the `watch` log, and the generated C also compiles for 32-bit Arm |
-| **5. Early comparison** | The same changes to the Modbus code in Zera, in TypeScript, and in TypeScript with the lookup tool | Results are published, and we decide whether to continue before building the gateway |
-| **6. Linux gateway client** | Reads virtual devices over Modbus RTU and TCP and sends their values unchanged through MQTT over TLS | Every value arrives unchanged, the client recovers from lost connections, and memory stays bounded in a long run |
-| **7. Gateway server** | Registers clients, then receives, stores and returns their values | Stored values match what the clients sent, including after reconnects and overload |
-| **8. Self-hosting** | The Zera compiler written in Zera | The compiler builds itself and passes the same tests |
+| **4. Find the mistakes** | Eight difficult gateway parts, written in TypeScript by agents | We know how often they fail, and whether the cause is something left out |
+| **5. Strict TypeScript** | The same kind of work with ordinary TypeScript, a checklist, and rules that reject incomplete code | We know whether strict rules in an existing language are enough |
+| **6. What only a language can do** | A list of the failures that are left, and what would prevent each one | Work on Zera resumes only if at least half need something existing languages cannot enforce in practice |
+| **7. Linux gateway client** | Reads virtual devices over Modbus RTU and TCP and sends their values unchanged through MQTT over TLS | Every value arrives unchanged, the client recovers from lost connections, and memory stays bounded in a long run |
+| **8. Gateway server** | Registers clients, then receives, stores and returns their values | Stored values match what the clients sent, including after reconnects and overload |
 
-**The gateway is the first real program.** It needs byte-level protocol code, timers, device state, TLS and a server, so it covers both systems and backend work. The devices and their data are virtual, and the message format is our own. Zera calls existing C libraries for TLS and does not implement cryptography. Running the client on a microcontroller such as the ESP32 is a later option. To keep it open, the language has no garbage collector, buffers have fixed sizes, and programs reach the operating system only through a small interface.
+**The gateway is the first real program.** It needs byte-level protocol code, timers, device state, TLS and a server, so it covers both systems and backend work. The devices and their data are virtual, and the message format is our own. Stages 4 to 6 decide whether it is written in Zera or in an existing language. Either way, an existing library handles TLS. Running the client on a microcontroller such as the ESP32 is a later option.
 
-**Every stage keeps context cheap.** A new language feature is finished only when its parts have IDs, `context` reports their references, and tests cover both. The [context rules](docs/design.md#context--맥락-조회) give the details.
+**A new language feature also keeps context cheap.** It is finished only when its parts have IDs, `context` reports their references, and tests cover both. The [context rules](docs/design.md#context--맥락-조회) give the details.
 
 ### Stages 1 to 3, step by step
 
@@ -149,7 +154,7 @@ Each stage has an exit condition. The next stage starts only when it is met.
 6. **Test the idea on a large codebase first.** Zera can only build `watch` log analyzers today, so a larger one would say little about backend or systems work. Instead, agents change an existing TypeScript gateway, [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt), with ordinary tools and with an added lookup tool. If lookup does not help there, the main goal of Zera needs another look. If it does, the next question is what a language adds that a tool cannot.
 7. **Write the experiment down first.** The [conditions, measurements and limits](docs/progress.md#stage-3-experiment--3단계-실험) are fixed before the first run. Someone who has not seen the lookup tool writes the changes and hidden tests.
 8. **Run it fairly.** Use the same model, budget and starting commit, a fresh session for each run and an alternating order.
-9. **Decide.** Publish every result and follow the limits. In the first 48 runs every change was correct, and lookup lowered the cost by about 15%. That is less than the 30% needed to go on, so the lookup was improved and [tested once more](docs/progress.md#stage-3-repeat--3단계-재시험) with new changes. It then [saved about 23%](docs/progress.md#stage-3-repeat-results--3단계-재시험-결과), still less than 30%, and again every change was correct with ordinary tools too. The rule for that result is to stop adding to the language and review its goal.
+9. **Decide.** Publish every result and follow the limits. In the first 48 runs every change was correct, and lookup lowered the cost by about 15%. That is less than the 30% needed to go on, so the lookup was improved and [tested once more](docs/progress.md#stage-3-repeat--3단계-재시험) with new changes. It then [saved about 23%](docs/progress.md#stage-3-repeat-results--3단계-재시험-결과), still less than 30%, and again every change was correct with ordinary tools too. The rule for that result was to stop adding to the language and review its goal, which led to the new one.
 
 ## Learn more
 

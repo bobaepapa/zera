@@ -1,8 +1,12 @@
 # A programming language for AI agents · AI 에이전트를 위한 프로그래밍 언어
 
-**Zera is designed for AI agents to understand instantly.** Agents write and edit every program. One small query should give an agent the context it needs for a correct change, without parsing the files around it.
+**Zera aims to be a language in which nothing important may be left unsaid.** A person approves the requirements. Agents write every program, including the details people find too tedious to write, and the compiler rejects a program that leaves any of them out.
 
-**Zera는 AI 에이전트가 맥락을 즉시 파악하도록 설계한 언어다.** 프로그램은 모두 에이전트가 작성하고 수정한다. 작은 조회 한 번으로 올바른 수정에 필요한 맥락을 얻고, 주변 파일을 파싱하지 않아도 되게 하는 것이 목적이다.
+**Zera는 중요한 내용을 빠뜨릴 수 없는 언어를 목표로 한다.** 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
+
+This goal was set on 2026-12-23. The current compiler was built for the earlier one, instant context, and does not enforce the new one yet. Whether a language is needed for it is [being tested](#test-plan--시험-계획).
+
+이 목표는 2026-12-23에 정했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 아직 강제하지 않는다. 이 목표에 새 언어가 필요한지는 [시험하는 중이다](#test-plan--시험-계획).
 
 ## Motivation · 취지
 
@@ -14,50 +18,15 @@
 
 **기존 언어는 사람에게 맞춰 발전했다.** 이식성, 실수 방지, 재사용성은 사람의 수고를 줄여 주지만 생산성이나 성능을 희생할 수 있다. 이식성을 위한 런타임은 시작 시간과 메모리를 더 쓴다. 재사용을 위해 나눈 계층은 동작 하나를 여러 파일에 흩어 놓는다.
 
-**Agents have a different strength.** They take in context far faster than people, as long as it reaches them directly. Zera is therefore designed around delivering that context, and reconsiders each human-oriented feature by what it costs an agent and the running program.
+**They also leave out what people find tedious.** Few languages make a program state how long each wait may last, how large each queue may grow or what happens to every event in every state, because writing it all down is a burden. For an agent that burden is small. Zera therefore reconsiders what a language may require, along with each feature that exists for human convenience.
 
-**에이전트의 강점은 다르다.** 필요한 정보가 바로 주어지면 사람보다 훨씬 빠르게 맥락을 파악한다. 그래서 Zera는 맥락을 바로 전달하는 것을 중심으로 설계하고, 사람을 위해 만든 기능은 에이전트의 작업 비용과 실행 성능을 기준으로 다시 검토한다.
+**사람에게 번거로운 내용은 적지 않아도 되게 했다.** 최대 대기 시간, 큐의 최대 크기, 상태마다 이벤트를 처리하는 방법을 모두 적게 하는 언어는 드물다. 사람이 쓰기에는 부담스럽기 때문이다. 에이전트에게는 그 부담이 작다. 그래서 Zera는 언어가 무엇까지 적게 할 수 있는지, 사람의 편의를 위한 기능이 필요한지 다시 검토한다.
 
 ## Goals · 목표
 
-**The main goal is instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects. We measure the tokens and lookups needed before the first correct edit, including any documentation the agent has to read.
+**A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** We measure how often finished programs still fail tests written independently, and what they cost.
 
-**주요 목표는 맥락을 즉시 파악하게 하는 것이다.** 작은 조회 한 번으로 그 부분이 무엇을 하는지, 언제 실행되는지, 무엇을 참조하는지, 바꾸면 어디에 영향이 가는지 알 수 있어야 한다. 첫 번째 올바른 수정을 하기 전까지 쓴 토큰 수와 조회 횟수를 측정하며, 에이전트가 읽어야 하는 문서도 포함한다.
-
-The other goals follow from it. When one conflicts with instant context, instant context wins unless measurements show otherwise.
-
-나머지 목표는 여기에서 나온다. 맥락 파악과 충돌하면 측정 결과가 다르게 나오지 않는 한 맥락 파악을 우선한다.
-
-- **Cheaper changes.** Measure tokens read and written, retries and time to finish one verified change.<br>
-  **수정 비용을 줄인다.** 변경 한 건을 검증까지 마치는 데 든 토큰 수, 재시도 횟수, 시간을 측정한다.
-- **Cheaper fixes.** An error is context too. It names the failed rule and location, plus a reproducing input or path when possible.<br>
-  **오류를 고치는 비용을 줄인다.** 오류 메시지도 맥락이다. 위반한 규칙과 위치를 알려 주고, 가능하면 오류가 발생하는 입력이나 실행 경로도 보여 준다.
-- **No runtime cost for human convenience.** Generate code for each target instead of paying for a portable runtime. Measure run time and memory on the real target.<br>
-  **사람의 편의를 위해 실행 성능을 희생하지 않는다.** 이식성을 위한 런타임을 두는 대신 타깃별 코드를 생성한다. 실행 시간과 메모리 사용량은 실제 타깃에서 측정한다.
-- **Same behavior on every target.** Generating code per target is safe only if the results agree, so define shared checks once and run them everywhere.<br>
-  **모든 타깃에서 같은 동작을 확인한다.** 타깃별로 코드를 생성하려면 결과가 같아야 하므로, 공통 검사를 한 곳에 적고 모든 타깃에서 실행한다.
-
-**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** The first real program is a gateway. Its Linux client reads virtual devices over Modbus RTU and TCP and sends the values through MQTT over TLS, and its server registers clients and stores what they send. The [roadmap](progress.md#roadmap-for-review--검토할-개발-계획) compares Zera with TypeScript before the gateway is built.
-
-**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 처음 만들 실제 프로그램은 게이트웨이다. Linux 클라이언트는 가상 장비를 Modbus RTU와 TCP로 읽어 MQTT over TLS로 값을 보내고, 서버는 클라이언트를 등록하고 받은 값을 저장한다. 게이트웨이를 만들기 전에 [개발 계획](progress.md#roadmap-for-review--검토할-개발-계획)에 따라 Zera와 TypeScript를 비교한다.
-
-## Proposed goal and test plan (draft) · 새 목표와 시험 계획 (초안)
-
-**This is a draft for review. The [current goals](#goals--목표) stay in force until it is accepted, and nothing here has been built or run.**
-
-**검토용 초안이다. 확정하기 전까지는 [지금 목표](#goals--목표)를 유지한다. 여기 적은 것은 아직 만들거나 실행하지 않았다.**
-
-### Why change the goal · 목표를 바꾸려는 이유
-
-Instant context mainly saves tokens, so it matters less as tokens get cheaper. In the [stage 3 repeat](progress.md#stage-3-repeat-results--3단계-재시험-결과), a lookup tool for TypeScript saved about 23%, and agents with ordinary tools were still correct in all 48 of their runs over both experiments. Those changes could not show whether a language prevents mistakes, because there were none to prevent.
-
-맥락을 즉시 파악하게 하는 것은 주로 토큰을 아끼는 일이라, 토큰이 싸질수록 가치가 줄어든다. [3단계 재시험](progress.md#stage-3-repeat-results--3단계-재시험-결과)에서 TypeScript용 조회 도구는 비용을 약 23% 줄였다. 하지만 일반 도구만 쓴 에이전트도 두 실험의 48번을 모두 맞혔다. 막을 실수가 없었으므로 언어가 실수를 막아 주는지는 알 수 없었다.
-
-### Proposed goal · 새 목표
-
-**A person approves only the requirements. The agent writes down everything the program depends on, including what people find too tedious to write, and the compiler rejects a program that leaves any of it out.**
-
-**사람은 요구 조건만 확인한다. 에이전트는 사람이 쓰기에는 번거로운 것까지 프로그램에 필요한 내용을 모두 적고, 컴파일러는 빠진 것이 있는 프로그램을 거부한다.**
+**사람은 요구 조건만 확인한다. 에이전트는 프로그램에 필요한 내용을 모두 적고, 컴파일러는 빠진 것이 있는 프로그램을 거부한다.** 완성한 프로그램이 따로 만든 테스트에서 얼마나 자주 실패하는지와 그 비용을 측정한다.
 
 The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler would require:
 
@@ -76,12 +45,37 @@ The first area is programs that run for a long time and talk to devices and netw
   **코드가 길어져도 된다.** 토큰은 더 들지만, 토큰이 싸질수록 이 목표는 이루기 쉬워진다.
 - **People need not read the code, but they must be able to read the requirements.** Requirements are short sentences in plain language, kept with the program, and each one names the tests or checks that cover it.<br>
   **사람이 코드를 읽을 필요는 없지만 요구 조건은 읽을 수 있어야 한다.** 요구 조건은 쉬운 말로 짧게 써서 프로그램과 함께 보관하고, 조건마다 그것을 확인하는 테스트나 검사를 적는다.
-- **Instant context becomes a supporting goal.** IDs, `find` and `context` stay, but they no longer win every conflict.<br>
-  **맥락 파악은 보조 목표가 된다.** ID, `find`, `context`는 유지하지만 다른 목표와 충돌할 때 항상 우선하지는 않는다.
 
 **What a compiler cannot catch.** It can require a timeout, but it cannot know that the chosen value is wrong. If the agent misreads a requirement, the code and its conditions can agree and both be wrong. In a [report on agents writing Ada/SPARK](https://arxiv.org/abs/2607.14340), an SSH key derivation with two fields swapped passed every proof. A test against OpenSSH found it. Tests written independently are therefore still needed.
 
 **컴파일러가 잡을 수 없는 것.** timeout을 적게 할 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
+
+The other goals support the first one:
+
+나머지 목표는 첫 번째 목표를 돕는다.
+
+- **Instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects. This was the main goal until 2026-12-23. It no longer wins every conflict.<br>
+  **맥락을 즉시 파악하게 한다.** 작은 조회 한 번으로 그 부분이 무엇을 하는지, 언제 실행되는지, 무엇을 참조하는지, 바꾸면 어디에 영향이 가는지 알 수 있어야 한다. 2026-12-23까지는 이것이 주요 목표였다. 이제는 다른 목표와 충돌할 때 항상 우선하지는 않는다.
+- **Cheaper changes.** Measure tokens read and written, retries and time to finish one verified change.<br>
+  **수정 비용을 줄인다.** 변경 한 건을 검증까지 마치는 데 든 토큰 수, 재시도 횟수, 시간을 측정한다.
+- **Cheaper fixes.** An error is context too. It names the failed rule and location, plus a reproducing input or path when possible.<br>
+  **오류를 고치는 비용을 줄인다.** 오류 메시지도 맥락이다. 위반한 규칙과 위치를 알려 주고, 가능하면 오류가 발생하는 입력이나 실행 경로도 보여 준다.
+- **No runtime cost for human convenience.** Generate code for each target instead of paying for a portable runtime. Measure run time and memory on the real target.<br>
+  **사람의 편의를 위해 실행 성능을 희생하지 않는다.** 이식성을 위한 런타임을 두는 대신 타깃별 코드를 생성한다. 실행 시간과 메모리 사용량은 실제 타깃에서 측정한다.
+- **Same behavior on every target.** Generating code per target is safe only if the results agree, so define shared checks once and run them everywhere.<br>
+  **모든 타깃에서 같은 동작을 확인한다.** 타깃별로 코드를 생성하려면 결과가 같아야 하므로, 공통 검사를 한 곳에 적고 모든 타깃에서 실행한다.
+
+**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** The first real program is a gateway. Its Linux client reads virtual devices over Modbus RTU and TCP and sends the values through MQTT over TLS, and its server registers clients and stores what they send. The [roadmap](progress.md#roadmap-for-review--검토할-개발-계획) decides whether it is built in Zera or in an existing language.
+
+**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 처음 만들 실제 프로그램은 게이트웨이다. Linux 클라이언트는 가상 장비를 Modbus RTU와 TCP로 읽어 MQTT over TLS로 값을 보내고, 서버는 클라이언트를 등록하고 받은 값을 저장한다. Zera로 만들지 기존 언어로 만들지는 [개발 계획](progress.md#roadmap-for-review--검토할-개발-계획)에 따라 정한다.
+
+## Goal review and test plan · 목표 재검토와 시험 계획
+
+### Why the goal changed · 목표를 바꾼 이유
+
+Instant context mainly saves tokens, so it matters less as tokens get cheaper. In the [stage 3 repeat](progress.md#stage-3-repeat-results--3단계-재시험-결과), a lookup tool for TypeScript saved about 23%, and agents with ordinary tools were still correct in all 48 of their runs over both experiments. Those changes could not show whether a language prevents mistakes, because there were none to prevent.
+
+맥락을 즉시 파악하게 하는 것은 주로 토큰을 아끼는 일이라, 토큰이 싸질수록 가치가 줄어든다. [3단계 재시험](progress.md#stage-3-repeat-results--3단계-재시험-결과)에서 TypeScript용 조회 도구는 비용을 약 23% 줄였다. 하지만 일반 도구만 쓴 에이전트도 두 실험의 48번을 모두 맞혔다. 막을 실수가 없었으므로 언어가 실수를 막아 주는지는 알 수 없었다.
 
 ### What already exists · 이미 있는 것
 
@@ -93,16 +87,16 @@ The idea is not new, so a new language has to do something these do not. Checked
   [**Vera**](https://github.com/aallan/vera)가 가장 비슷하다. 모델이 쓰도록 만든 언어이고 함수마다 조건과 effect를 반드시 적어야 한다. 60문제로 된 [자체 벤치마크](https://github.com/aallan/vera-bench)의 평균 정답률은 Vera 98.7%, Python 96.7%, TypeScript 99.7%다. 만든 사람들도 문제가 너무 쉬워져 언어의 차이를 보기 어렵다고 적었다. [알려진 문제](https://github.com/aallan/vera/blob/main/KNOWN_ISSUES.md)에는 HTTP 요청마다 timeout을 정할 수 없고 메모리 상한도 없다고 나온다. 오래 실행하는 통신 프로그램은 아직 해결되지 않은 영역이다.
 - **Dafny, Verus and SPARK** prove conditions written by the author. In [one benchmark](https://arxiv.org/abs/2509.22908), models produced verified code for 82% of the Dafny problems and 44% of the Verus ones.<br>
   **Dafny, Verus, SPARK**는 작성자가 적은 조건을 증명한다. [한 벤치마크](https://arxiv.org/abs/2509.22908)에서 모델이 검증을 통과한 코드를 만든 비율은 Dafny 82%, Verus 44%였다.
-- **TypeScript with strict rules** may be enough. A small library and lint rules can require much of the table above while keeping existing packages and tools.<br>
-  **TypeScript에 엄격한 규칙을 더하는 것**으로 충분할 수도 있다. 작은 라이브러리와 lint 규칙으로 위 표의 상당 부분을 강제할 수 있고, 기존 패키지와 도구도 그대로 쓴다.
+- **TypeScript with strict rules** may be enough. A small library and lint rules can require much of the table in the goals while keeping existing packages and tools.<br>
+  **TypeScript에 엄격한 규칙을 더하는 것**으로 충분할 수도 있다. 작은 라이브러리와 lint 규칙으로 목표의 표에 있는 내용 상당 부분을 강제할 수 있고, 기존 패키지와 도구도 그대로 쓴다.
 
 ### Test plan · 시험 계획
 
-The cheapest question comes first, and each step can end the plan. No language work is needed before step 3.
+The cheapest question comes first, and each stage can end the plan. No language work is needed before stage 6 ends.
 
-비용이 가장 적게 드는 질문부터 확인하며, 어느 단계에서든 끝낼 수 있다. 3단계 전에는 언어를 개발하지 않는다.
+비용이 가장 적게 드는 질문부터 확인하며, 어느 단계에서든 끝낼 수 있다. 6단계가 끝나기 전에는 언어를 개발하지 않는다.
 
-**Step 1. Do agents make these mistakes? · 1단계. 에이전트가 이런 실수를 하는가?**
+**Stage 4. Do agents make these mistakes? · 4단계. 에이전트가 이런 실수를 하는가?**
 
 | Condition / 조건 | Value / 값 |
 |---|---|
@@ -131,16 +125,16 @@ The parts are:
   요구 조건에는 "끝없이 기다리는 요청이 없어야 한다", "메모리 사용량에 상한이 있어야 한다" 같은 일반 조건을 적고, 오류 상황을 하나하나 알려 주지는 않는다. 숨긴 테스트마다 근거가 되는 요구 조건 문장이 있어야 한다. 근거가 없는 테스트는 뺀다.
 - An agent that has not seen this goal writes the requests, a correct solution and the hidden tests. Another agent checks that the tests accept a different correct solution. Their hashes are committed before the first counted run.<br>
   이 목표를 보지 않은 에이전트가 요구 조건, 정답 코드, 숨긴 테스트를 만든다. 다른 에이전트는 다르게 작성한 올바른 코드도 테스트를 통과하는지 확인한다. 첫 본 실행 전에 해시를 커밋한다.
-- Each failure is put into one group by rules written in advance: **left out** (something in the table above is missing), **wrong value or condition**, **misread requirement**, or **other**. Two agents do this separately, and disagreements are reported.<br>
-  실패마다 미리 적은 기준으로 원인을 하나 정한다. **빠뜨림**(위 표의 내용이 없음), **값이나 조건이 틀림**, **요구 조건을 잘못 이해함**, **기타**로 나눈다. 에이전트 두 개가 따로 분류하고, 서로 다르면 그 사실도 적는다.
+- Each failure is put into one group by rules written in advance: **left out** (something in [the table in the goals](#goals--목표) is missing), **wrong value or condition**, **misread requirement**, or **other**. Two agents do this separately, and disagreements are reported.<br>
+  실패마다 미리 적은 기준으로 원인을 하나 정한다. **빠뜨림**([목표의 표](#goals--목표)에 있는 내용이 없음), **값이나 조건이 틀림**, **요구 조건을 잘못 이해함**, **기타**로 나눈다. 에이전트 두 개가 따로 분류하고, 서로 다르면 그 사실도 적는다.
 
-| Result of step 1 / 1단계 결과 | Decision / 결정 |
+| Result of stage 4 / 4단계 결과 | Decision / 결정 |
 |---|---|
-| At least 8 of 32 runs fail, in at least 3 parts, and at least half of the failures are "left out"<br>32번 중 8번 이상 실패하고, 실패가 과제 3개 이상에서 나오며, 그중 절반 이상이 "빠뜨림" | Go on to step 2<br>2단계로 진행한다 |
+| At least 8 of 32 runs fail, in at least 3 parts, and at least half of the failures are "left out"<br>32번 중 8번 이상 실패하고, 실패가 과제 3개 이상에서 나오며, 그중 절반 이상이 "빠뜨림" | Go on to stage 5<br>5단계로 진행한다 |
 | Fewer than 8 fail, or they are in fewer than 3 parts<br>실패가 8번 미만이거나 과제 3개 미만에서만 나옴 | Repeat once with harder parts. If the result is the same, stop and use TypeScript as it is<br>더 어려운 과제로 한 번만 다시 한다. 그래도 같으면 멈추고 TypeScript를 그대로 쓴다 |
 | Enough fail, but fewer than half are "left out"<br>실패는 충분하지만 "빠뜨림"이 절반 미만 | Stop. A stricter compiler would not catch most of them<br>멈춘다. 컴파일러가 엄격해져도 대부분은 잡지 못한다 |
 
-**Step 2. Are strict rules in TypeScript enough? · 2단계. TypeScript에 엄격한 규칙을 더하면 충분한가?**
+**Stage 5. Are strict rules in TypeScript enough? · 5단계. TypeScript에 엄격한 규칙을 더하면 충분한가?**
 
 Eight new parts, written by an agent that has not seen the rules, run 4 times in each condition, 96 runs in all, with the conditions taking turns.
 
@@ -149,47 +143,38 @@ Eight new parts, written by an agent that has not seen the rules, run 4 times in
 | Condition / 조건 | What the agent gets / 에이전트가 받는 것 |
 |---|---|
 | A | Ordinary TypeScript / 일반 TypeScript |
-| B | A, plus the table above as a written checklist / A에 위 표를 글로 적은 점검 목록 추가 |
+| B | A, plus the table in the goals as a written checklist / A에 목표의 표를 글로 적은 점검 목록 추가 |
 | C | B, plus a library and lint rules that reject code that leaves an item out / B에 빠진 내용이 있으면 거부하는 라이브러리와 lint 규칙 추가 |
 
-B is needed because the improvement may come from the reminder and not from the enforcement. Failed runs are counted as in step 1. Cost and time are recorded too.
+B is needed because the improvement may come from the reminder and not from the enforcement. Failed runs are counted as in stage 4. Cost and time are recorded too.
 
-B를 두는 이유는 강제해서가 아니라 알려 준 것만으로 나아질 수 있기 때문이다. 실패는 1단계와 같은 방법으로 세고, 비용과 시간도 기록한다.
+B를 두는 이유는 강제해서가 아니라 알려 준 것만으로 나아질 수 있기 때문이다. 실패는 4단계와 같은 방법으로 세고, 비용과 시간도 기록한다.
 
 The first row that applies decides:
 
 위에서부터 처음으로 맞는 행을 따른다.
 
-| Result of step 2 / 2단계 결과 | Decision / 결정 |
+| Result of stage 5 / 5단계 결과 | Decision / 결정 |
 |---|---|
 | A fails in fewer than 8 of 32 runs<br>A의 실패가 32번 중 8번 미만 | No decision, because there is too little to improve. Report it and stop<br>나아질 여지가 작아 판단할 수 없다. 결과를 적고 멈춘다 |
 | B fails in no more than half as many runs as A, and C is not at least 3 runs better than B<br>B의 실패가 A의 절반 이하이고, C가 B보다 3번 이상 적지 않음 | Use the checklist. No tool or language is needed<br>점검 목록을 쓴다. 도구나 언어는 필요 없다 |
 | C fails in no more than half as many runs as A, and in 3 runs or fewer<br>C의 실패가 A의 절반 이하이고 3번 이하 | Use strict TypeScript for the gateway. No new language is needed<br>게이트웨이를 엄격한 TypeScript로 만든다. 새 언어는 필요 없다 |
-| C fails in no more than half as many runs as A, but in more than 3<br>C의 실패가 A의 절반 이하지만 3번보다 많음 | Go on to step 3<br>3단계로 진행한다 |
+| C fails in no more than half as many runs as A, but in more than 3<br>C의 실패가 A의 절반 이하지만 3번보다 많음 | Go on to stage 6<br>6단계로 진행한다 |
 | Anything else / 그 밖의 경우 | Stop. Requiring more information did not help enough<br>멈춘다. 정보를 더 적게 한 효과가 부족하다 |
 
-**Step 3. Is there something only a language can do? · 3단계. 언어만 할 수 있는 일이 있는가?**
+**Stage 6. Is there something only a language can do? · 6단계. 언어만 할 수 있는 일이 있는가?**
 
 Take every failure left in C and write down the rule that would have rejected it. Then check whether TypeScript, Rust, SPARK or Vera can already enforce that rule. Work on Zera resumes only if at least half of the remaining failures need a rule that none of them can enforce in practice. The first version would cover those rules alone and run the same kind of comparison against C. Its design, cost and limits are written separately.
 
 C에 남은 실패마다 그것을 막을 수 있는 규칙을 적는다. 그 규칙을 TypeScript, Rust, SPARK, Vera로 이미 강제할 수 있는지 확인한다. 남은 실패의 절반 이상이 이들로는 현실적으로 강제할 수 없는 규칙을 필요로 할 때만 Zera 개발을 다시 시작한다. 첫 버전은 그 규칙만 다루고 같은 방식으로 C와 비교한다. 설계, 비용, 판단 수치는 그때 따로 정한다.
 
-**The limits are our own choice, not a standard.** They can change while this is a draft and after the practice runs, but not after the first counted run of a step.
+**The limits are our own choice, not a standard.** They can change after the practice runs, but not after the first counted run of a stage.
 
-**판단 수치는 표준이 아니라 우리가 정한 값이다.** 초안을 검토하는 동안과 연습 실행 뒤에는 바꿀 수 있지만, 각 단계의 첫 본 실행 뒤에는 바꾸지 않는다.
+**판단 수치는 표준이 아니라 우리가 정한 값이다.** 연습 실행 뒤에는 바꿀 수 있지만, 각 단계의 첫 본 실행 뒤에는 바꾸지 않는다.
 
 **Limits of the result.** With 32 runs in each condition, a difference of a few runs can be chance, so a result close to a limit is reported as close. The parts are chosen to be difficult, so the failure rate does not describe ordinary work. The result covers one model and TypeScript. It says nothing about memory errors in C.
 
 **결과의 한계.** 조건마다 32번이면 몇 번의 차이는 우연일 수 있으므로, 기준에 가까운 결과는 그렇다고 적는다. 일부러 어려운 과제를 고르므로 실패율은 평소 작업의 실패율이 아니다. 모델 하나와 TypeScript에 대한 결과이며, C의 메모리 오류에 대해서는 알 수 없다.
-
-### If this is accepted · 확정하면 바꿀 것
-
-- Replace the goals in this document, the README and `CLAUDE.md`, where instant context is now the first goal.<br>
-  맥락 파악을 첫째 목표로 적은 이 문서, README, `CLAUDE.md`의 목표를 바꾼다.
-- Replace stages 4 to 8 in the [roadmap](progress.md#roadmap-for-review--검토할-개발-계획) with these three steps. The gateway is built with whatever the steps select.<br>
-  [개발 계획](progress.md#roadmap-for-review--검토할-개발-계획)의 4~8단계를 이 세 단계로 바꾼다. 게이트웨이는 시험 결과로 정한 방법으로 만든다.
-- Leave `ctx` as it is and do not develop it further.<br>
-  `ctx`는 지금 상태로 두고 더 개발하지 않는다.
 
 ## Zera v0.1
 
@@ -342,9 +327,9 @@ For the three stage 2 pairs, each program merged by ID passed the tests of both 
 
 2단계 결과물 3쌍은 ID 단위로 합친 프로그램이 양쪽 수정의 시험을 모두 통과했다. 임의로 만든 수정은 종류를 우리가 골랐으므로 실제 충돌 비율이 아니다. 시험 코드는 규칙 순서도 확인하지 않는다. 순서까지 확인하면 충돌은 더 많아진다.
 
-If the stage 5 comparison leads to a decision to continue, `zera merge` will be built along these lines:
+If work on the language resumes, `zera merge` will be built along these lines:
 
-5단계에서 비교한 뒤 계속하기로 하면 `zera merge`를 다음 방향으로 만든다.
+언어 개발을 다시 시작하면 `zera merge`를 다음 방향으로 만든다.
 
 - Report a real conflict by ID, and run every check on the merged program.<br>
   진짜 충돌은 ID로 알리고, 합친 프로그램은 전체 검사를 한다.

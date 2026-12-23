@@ -94,9 +94,9 @@ Programs can store and report values by key, and commands add, remove and edit e
 
 키별로 값을 저장하고 출력하는 표와, 프로그램의 모든 부분을 ID로 추가·삭제·수정하는 명령을 만들었다. 컴파일러와 런타임을 고치지 않고 수정 명령만으로 아래 통계를 `analyzer.zr`에 추가할 수 있다. 그래서 비교 실험에서 파일 전체 수정이 아니라 ID 단위 수정 비용을 잴 수 있다.
 
-The `context` command returns a part, what it uses and what uses it. Stage 2 widened it. Instant context is the main goal, and [the rules in the design](design.md#context--맥락-조회) apply to every stage below.
+The `context` command returns a part, what it uses and what uses it. Stage 2 widened it. Instant context was the main goal at the time, and [the rules in the design](design.md#context--맥락-조회) apply to every change to the language.
 
-`context` 명령은 한 부분과 그것이 참조하는 것, 그것을 참조하는 것을 보여 준다. 2단계에서 보여 주는 정보를 넓혔다. 맥락을 즉시 파악하게 하는 것이 주요 목표이며, [설계 문서의 규칙](design.md#context--맥락-조회)을 아래 모든 단계에 적용한다.
+`context` 명령은 한 부분과 그것이 참조하는 것, 그것을 참조하는 것을 보여 준다. 2단계에서 보여 주는 정보를 넓혔다. 당시에는 맥락을 즉시 파악하게 하는 것이 주요 목표였다. [설계 문서의 규칙](design.md#context--맥락-조회)은 언어를 바꿀 때마다 적용한다.
 
 **2. Complete context (done) / 맥락 조회 완성 (완료)**
 
@@ -383,34 +383,34 @@ Every run is in [results.jsonl](../experiments/stage3/codegraph/results.jsonl), 
 
 연습 4번을 포함한 모든 실행은 [results.jsonl](../experiments/stage3/codegraph/results.jsonl)에 있다.
 
-**Stages 4 to 8 are on hold until the goal is reviewed. / 목표를 다시 정할 때까지 4~8단계는 보류한다.**
+#### New goal and stages / 새 목표와 단계
 
-A [draft of the new goal and its test plan](design.md#proposed-goal-and-test-plan-draft--새-목표와-시험-계획-초안) is ready for review.
+**The goal changed on 2026-12-23**, and stages 4 to 8 were replaced. The [design](design.md#goals--목표) describes the goal, and the [test plan](design.md#test-plan--시험-계획) gives the conditions and limits for stages 4 to 6. Text above this point uses the old numbers, in which stage 4 was the language core, stage 5 an early comparison and stage 8 a compiler written in Zera.
 
-[새 목표와 시험 계획의 초안](design.md#proposed-goal-and-test-plan-draft--새-목표와-시험-계획-초안)을 검토하고 있다.
+**2026-12-23에 목표를 바꾸고** 4~8단계를 새로 정했다. 목표는 [설계 문서](design.md#goals--목표)에, 4~6단계의 조건과 판단 수치는 [시험 계획](design.md#test-plan--시험-계획)에 있다. 이 위의 내용은 이전 번호를 쓴다. 이전 4단계는 언어 기반, 5단계는 이른 비교, 8단계는 Zera로 만든 컴파일러였다.
 
-**4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
+**4. Find the mistakes / 실수 찾기** — Agents write eight difficult gateway parts in TypeScript. See how often they fail, and whether the cause is something they left out.
 
-바이트, 구조체, 함수를 추가하며, 다음 프로그램에 필요한 기능만 넣는다. 어떤 C 컴파일러로도 빌드할 수 있도록 C 코드를 생성한다. `watch.h`의 로그 파서를 Zera로 다시 작성하고, 공개 규격을 보고 Modbus RTU와 TCP 코덱을 만든다. `channel`, `slot` 같은 이름은 언어에서 없앤다. 로그 분석기는 회귀 테스트로 남긴다. CI에서는 생성한 C 코드를 32비트 Arm용으로도 컴파일하되 실행하지는 않는다.
+에이전트가 어려운 게이트웨이 과제 8개를 TypeScript로 만든다. 얼마나 자주 실패하는지, 내용을 빠뜨린 것이 원인인지 확인한다.
 
-**5. Early comparison / 이른 비교** — Give the same changes to the Modbus code in Zera, in TypeScript, and in TypeScript with the lookup tool from stage 3. Count compiler and runtime changes as part of the cost of Zera. Fix the changes, hidden tests and limits before the first run. This comes before the gateway so that a poor result is known early.
+**5. Strict rules in an existing language / 기존 언어에 엄격한 규칙 추가** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
-Modbus 코드에 대한 같은 과제를 Zera, TypeScript, 3단계의 조회 도구를 붙인 TypeScript에서 비교한다. 컴파일러와 런타임을 고친 비용도 Zera의 비용에 넣는다. 과제, 숨긴 테스트, 판단 수치는 첫 실행 전에 정한다. 결과가 나쁘면 일찍 알 수 있도록 게이트웨이를 만들기 전에 비교한다.
+일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
 
-**6. Linux gateway client / Linux 게이트웨이 클라이언트** — Read virtual devices over Modbus RTU and TCP, and send the values as they are through MQTT over TLS with certificates on both sides. The topics and message format are our own. Existing C libraries handle TLS. Test lost connections, silent devices and a long run with bounded memory.
+**6. What only a language can do / 언어만 할 수 있는 일** — Check whether existing languages can prevent the failures that are left. Work on Zera resumes only if they cannot.
 
-가상 장비를 Modbus RTU와 TCP로 읽고, 값을 변환하지 않은 채 MQTT over TLS로 보낸다. 클라이언트와 서버가 서로 인증서를 확인한다. 토픽과 메시지 형식은 직접 정한다. TLS는 기존 C 라이브러리를 쓴다. 연결 끊김, 응답 없는 장비, 장시간 실행 시 메모리 사용량을 시험한다.
+남은 실패를 기존 언어로 막을 수 있는지 확인한다. 막을 수 없을 때만 Zera 개발을 다시 시작한다.
 
-Running on a microcontroller such as the ESP32 is a later option, not part of this stage. To keep it open, the language has no garbage collector, buffers have fixed sizes, and Zera code reaches the operating system only through a small interface.
+**7. Linux gateway client / Linux 게이트웨이 클라이언트** — Read virtual devices over Modbus RTU and TCP, and send the values as they are through MQTT over TLS with certificates on both sides. The topics and message format are our own. Stages 4 to 6 decide the language. Existing libraries handle TLS. Test lost connections, silent devices and a long run with bounded memory.
 
-ESP32 같은 마이크로컨트롤러에서 실행하는 것은 이번 단계에 넣지 않고 나중에 검토한다. 그 가능성을 남겨 두기 위해 GC를 쓰지 않고, 버퍼 크기를 정해 두며, Zera 코드는 작은 인터페이스를 통해서만 운영체제 기능을 쓴다.
+가상 장비를 Modbus RTU와 TCP로 읽고, 값을 변환하지 않은 채 MQTT over TLS로 보낸다. 클라이언트와 서버가 서로 인증서를 확인한다. 토픽과 메시지 형식은 직접 정한다. 언어는 4~6단계 결과로 정한다. TLS는 기존 라이브러리를 쓴다. 연결 끊김, 응답 없는 장비, 장시간 실행 시 메모리 사용량을 시험한다.
 
-**7. Gateway server / 게이트웨이 서버** — Register clients, then receive, store and return their values. An existing MQTT broker carries the messages. Check that stored values match what the clients sent, including after reconnects and overload.
+Running on a microcontroller such as the ESP32 is a later option, not part of this stage. If the gateway is built in Zera, the language has no garbage collector, buffers have fixed sizes, and Zera code reaches the operating system only through a small interface, to keep this open.
+
+ESP32 같은 마이크로컨트롤러에서 실행하는 것은 이번 단계에 넣지 않고 나중에 검토한다. Zera로 만든다면 그 가능성을 남겨 두기 위해 GC를 쓰지 않고, 버퍼 크기를 정해 두며, Zera 코드는 작은 인터페이스를 통해서만 운영체제 기능을 쓴다.
+
+**8. Gateway server / 게이트웨이 서버** — Register clients, then receive, store and return their values. An existing MQTT broker carries the messages. Check that stored values match what the clients sent, including after reconnects and overload.
 
 클라이언트를 등록하고, 값을 받아 저장하고 조회할 수 있게 한다. 메시지 전달은 기존 MQTT 브로커에 맡긴다. 재연결이나 과부하 뒤에도 저장된 값이 클라이언트가 보낸 값과 같은지 확인한다.
-
-**8. Compiler independence / 컴파일러 독립** — Identify which parts of the TypeScript compiler Zera can express, then test a self-hosted build. Evaluate a dedicated machine-code backend separately.
-
-현재 TypeScript 컴파일러 중 Zera로 표현할 수 있는 부분부터 파악하고 Zera로 컴파일러 자체를 빌드하는 실험을 한다. 자체 기계어 생성 backend는 별도로 검토한다.
 
 [Design / 설계](https://github.com/bobaepapa/zera/blob/v0.1.0-alpha/docs/design.md) · [Analyzer criteria / 분석 기준](https://github.com/bobaepapa/zera/blob/v0.1.0-alpha/docs/analyzer.md)
