@@ -221,6 +221,36 @@ If B has more than 2 fewer correct runs than A out of 24, the last row applies w
 
 **결과의 한계.** 프로젝트 하나, 모델 하나, 과제 6개의 결과를 모든 소프트웨어에 적용할 수는 없다. 모델이 이 공개 코드를 학습했을 수 있고, 조건마다 4번 실행하는 것으로는 우연한 차이가 남는다. zigbee2mqtt는 GPL-3.0 라이선스이므로 코드와 수정 내용은 이 저장소에 넣지 않는다.
 
+#### Stage 3 results / 3단계 결과
+
+**Lookup lowered the cost by about 15%, less than the 30% we asked for.** The median ratio is 0.845, so the rule fixed in advance says to improve the lookup and repeat once with new changes. The 48 runs were made on 2026-12-23. All were correct, none reached a limit and none was repeated.
+
+**조회 도구를 쓰면 비용이 약 15% 줄었지만, 목표로 한 30%에는 못 미쳤다.** 비율의 중앙값은 0.845다. 미리 정한 기준에 따라 조회 방식을 고쳐 새 과제로 한 번 더 시험한다. 2026-12-23에 48번을 실행했고 모두 정답이었다. 제한에 걸리거나 다시 실행한 세션은 없다.
+
+| Change / 과제 | Correct A, B / 정답 | Cost A | Cost B | B/A | Text read before the first edit, A → B / 첫 수정 전까지 읽은 양 |
+|---|---|---:|---:|---:|---:|
+| local-1 | 4/4, 4/4 | $0.165 | $0.134 | 0.81 | 28 → 21 KB |
+| local-2 | 4/4, 4/4 | $0.313 | $0.235 | 0.75 | 65 → 48 KB |
+| cross-1 | 4/4, 4/4 | $0.476 | $0.386 | 0.81 | 83 → 65 KB |
+| cross-2 | 4/4, 4/4 | $0.563 | $0.495 | 0.88 | 98 → 62 KB |
+| hidden-1 | 4/4, 4/4 | $0.653 | $0.681 | 1.04 | 97 → 80 KB |
+| hidden-2 | 4/4, 4/4 | $0.304 | $0.307 | 1.01 | 51 → 51 KB |
+
+Costs are list prices computed by Claude Code. [results.jsonl](../experiments/stage3/results.jsonl) holds every run, including the practice runs. Runs 3 and 4 of B on `practice-1` are the two discarded ones, and `readBeforeEdit` in runs 1 and 2 of that change covers the whole session.
+
+비용은 Claude Code가 정가로 계산한 값이다. 연습을 포함한 모든 실행은 [results.jsonl](../experiments/stage3/results.jsonl)에 있다. `practice-1`의 B 3번과 4번이 무효로 한 실행이다. 이 과제의 1번과 2번에서는 `readBeforeEdit`이 세션 전체에서 읽은 양이다.
+
+- **Lookup did not help with hidden links.** The tool does not follow links made only through text, and the cost of these two changes did not fall.<br>
+  **드러나지 않는 연결에는 도움이 되지 않았다.** 이 도구는 문자열로만 이어진 연결을 따라가지 않으며, 이 과제 2개에서는 비용이 줄지 않았다.
+- **The runs say nothing about correctness.** A was also correct every time, so the changes were too easy to show a difference. B made no error that a new language could have prevented, so this experiment gives no evidence that a language adds something beyond a tool.<br>
+  **정확성의 차이는 알 수 없다.** A도 모두 맞혔으므로 차이를 보기에는 과제가 쉬웠다. 새 언어라면 막았을 오류가 B에서 한 건도 나오지 않았다. 따라서 이 실험에는 언어가 도구보다 나은 점이 있다는 근거가 없다.
+- **Reading is still most of the cost.** About a quarter of the cost of A is output, which lookup barely changed. B read 22% less before the first edit. By our estimate, reading would have to fall by about half to bring the ratio to 0.7.<br>
+  **비용의 대부분은 여전히 읽는 데 든다.** A의 비용 중 약 4분의 1은 출력이며, 조회 도구로는 거의 줄지 않았다. B가 첫 수정 전까지 읽은 양은 22% 적었다. 비율을 0.7로 낮추려면 읽는 양을 절반쯤 줄여야 할 것으로 추정한다.
+- **B was slower.** A run took 78 seconds on average, compared with 68 for A.<br>
+  **B가 더 느렸다.** 한 번 실행하는 데 평균 78초가 걸렸고 A는 68초였다.
+- **Chance.** Resampling the four runs of each cell puts the median ratio between 0.81 and 0.93 in 95% of cases. It never reached 0.7, and it was above 0.9 in 13%.<br>
+  **우연의 영향.** 과제와 조건마다 4번의 실행을 다시 뽑아 계산하면 95%가 0.81~0.93에 들어간다. 0.7 이하는 나오지 않았고, 13%는 0.9를 넘었다.
+
 **4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
 
 바이트, 구조체, 함수를 추가하며, 다음 프로그램에 필요한 기능만 넣는다. 어떤 C 컴파일러로도 빌드할 수 있도록 C 코드를 생성한다. `watch.h`의 로그 파서를 Zera로 다시 작성하고, 공개 규격을 보고 Modbus RTU와 TCP 코덱을 만든다. `channel`, `slot` 같은 이름은 언어에서 없앤다. 로그 분석기는 회귀 테스트로 남긴다. CI에서는 생성한 C 코드를 32비트 Arm용으로도 컴파일하되 실행하지는 않는다.

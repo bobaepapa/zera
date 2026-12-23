@@ -147,7 +147,7 @@ Each stage has an exit condition. The next stage starts only when it is met.
 6. **Test the idea on a large codebase first.** Zera can only build `watch` log analyzers today, so a larger one would say little about backend or systems work. Instead, agents change an existing TypeScript gateway, [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt), with ordinary tools and with an added lookup tool. If lookup does not help there, the main goal of Zera needs another look. If it does, the next question is what a language adds that a tool cannot.
 7. **Write the experiment down first.** The [conditions, measurements and limits](docs/progress.md#stage-3-experiment--3단계-실험) are fixed before the first run. Someone who has not seen the lookup tool writes the changes and hidden tests.
 8. **Run it fairly.** Use the same model, budget and starting commit, a fresh session for each run and an alternating order.
-9. **Decide.** Publish every result and follow the limits.
+9. **Decide.** Publish every result and follow the limits. In the first 48 runs every change was correct, and lookup lowered the cost by about 15%. That is less than the 30% needed to go on, so the lookup has to improve and be [tested once more](docs/progress.md#stage-3-results--3단계-결과) with new changes.
 
 ## Learn more
 
