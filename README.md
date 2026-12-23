@@ -121,12 +121,14 @@ watch.h (log parser and runtime) ────┘
 
 Each stage has an exit condition. The next stage starts only when it is met.
 
+**Stages 4 to 8 are on hold.** The stage 3 experiments did not reach the limit set in advance, so work on the language has stopped while its goal is reviewed.
+
 | Stage | Build | Done when |
 |---|---|---|
 | **0. Alpha** ✅ | Graph checks, interpreter, native build, log analyzer | Native and TypeScript analyzers agree on the test suite |
 | **1. Editable language** ✅ | Keyed tables, and adding, removing and editing every part of a program by ID | Per-device statistics can be added to `analyzer.zr` with the edit commands alone, with no compiler or runtime change |
 | **2. Complete context** ✅ | A wider `context` and a `help` command ([design](docs/design.md#context--맥락-조회)) | An agent in a new session makes three changes chosen in advance correctly, using only `zera` commands and without reading `.zr` files, documentation or compiler and runtime source |
-| **3. Context experiment** ← next | [`find`](docs/design.md#find--부분-찾기) ✅, then the same changes to a TypeScript backend by agents with and without a lookup tool like `find` and `context` | Results are published, including failures, and the [limits set in advance](docs/progress.md#stage-3-experiment--3단계-실험) decide whether to continue, redesign or stop |
+| **3. Context experiment** ✅ limit not met | [`find`](docs/design.md#find--부분-찾기) ✅, then the same changes to a TypeScript backend by agents with and without a lookup tool like `find` and `context` | Results are published, including failures, and the [limits set in advance](docs/progress.md#stage-3-experiment--3단계-실험) decide whether to continue, redesign or stop |
 | **4. Language core** | Bytes, records, functions and generated C | The log parser and Modbus RTU and TCP codecs are written in Zera, no name in the language is specific to the `watch` log, and the generated C also compiles for 32-bit Arm |
 | **5. Early comparison** | The same changes to the Modbus code in Zera, in TypeScript, and in TypeScript with the lookup tool | Results are published, and we decide whether to continue before building the gateway |
 | **6. Linux gateway client** | Reads virtual devices over Modbus RTU and TCP and sends their values unchanged through MQTT over TLS | Every value arrives unchanged, the client recovers from lost connections, and memory stays bounded in a long run |
@@ -147,7 +149,7 @@ Each stage has an exit condition. The next stage starts only when it is met.
 6. **Test the idea on a large codebase first.** Zera can only build `watch` log analyzers today, so a larger one would say little about backend or systems work. Instead, agents change an existing TypeScript gateway, [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt), with ordinary tools and with an added lookup tool. If lookup does not help there, the main goal of Zera needs another look. If it does, the next question is what a language adds that a tool cannot.
 7. **Write the experiment down first.** The [conditions, measurements and limits](docs/progress.md#stage-3-experiment--3단계-실험) are fixed before the first run. Someone who has not seen the lookup tool writes the changes and hidden tests.
 8. **Run it fairly.** Use the same model, budget and starting commit, a fresh session for each run and an alternating order.
-9. **Decide.** Publish every result and follow the limits. In the first 48 runs every change was correct, and lookup lowered the cost by about 15%. That is less than the 30% needed to go on, so the lookup has to improve and be [tested once more](docs/progress.md#stage-3-repeat--3단계-재시험) with new changes.
+9. **Decide.** Publish every result and follow the limits. In the first 48 runs every change was correct, and lookup lowered the cost by about 15%. That is less than the 30% needed to go on, so the lookup was improved and [tested once more](docs/progress.md#stage-3-repeat--3단계-재시험) with new changes. It then [saved about 23%](docs/progress.md#stage-3-repeat-results--3단계-재시험-결과), still less than 30%, and again every change was correct with ordinary tools too. The rule for that result is to stop adding to the language and review its goal.
 
 ## Learn more
 

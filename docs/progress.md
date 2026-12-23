@@ -153,7 +153,7 @@ Whether `context` replaces reading whole sections when a program is too large to
 
 프로그램이 커서 통째로 읽기 어려울 때 `context`가 섹션 전체를 읽는 일을 대신하는지는 아직 모른다. 3단계에서는 큰 TypeScript 코드로, 5단계에서는 Zera 코드로 확인한다.
 
-**3. Context experiment (next) / 맥락 조회 실험 (다음 단계)**
+**3. Context experiment (done, limit not met) / 맥락 조회 실험 (끝남, 기준에 못 미침)**
 
 The first task is done: [`find`](design.md#find--부분-찾기) prints the parts that match every given word, so an agent that does not know an ID no longer has to read a whole section. A Zera program stays [one file](design.md#one-program-one-file--프로그램-하나는-파일-하나).
 
@@ -293,6 +293,40 @@ The [tool, prompts, scripts and hashes](../experiments/stage3/repeat/) were comm
 A pass would show that better lookup saves enough, not that a new language is needed. Stage 5 tests that.
 
 통과하더라도 더 나은 조회 도구로 비용을 충분히 줄일 수 있다는 뜻이지, 새 언어가 필요하다는 뜻은 아니다. 언어가 필요한지는 5단계에서 확인한다.
+
+#### Stage 3 repeat results / 3단계 재시험 결과
+
+**Lookup lowered the cost by about 23%, again less than the 30% we asked for.** The median ratio is 0.771. By the rule fixed in advance, we stop adding to the language and review its goal. There is no third test. The 48 runs were made on 2026-12-23. All were correct, none reached a limit, none was repeated, and the audit found no broken rule.
+
+**조회 도구를 쓰면 비용이 약 23% 줄었지만, 이번에도 목표로 한 30%에는 못 미쳤다.** 비율의 중앙값은 0.771이다. 미리 정한 기준에 따라 언어 확장을 멈추고 목표를 다시 검토한다. 세 번째 시험은 하지 않는다. 2026-12-23에 48번을 실행했고 모두 정답이었다. 제한에 걸리거나 다시 실행한 세션은 없고, 기록을 확인한 결과 규칙을 어긴 세션도 없었다.
+
+| Change / 과제 | Codebase / 대상 코드 | Correct A, B / 정답 | Cost A | Cost B | B/A | Text read before the first edit, A → B / 첫 수정 전까지 읽은 양 |
+|---|---|---|---:|---:|---:|---:|
+| local-3 | zigbee2mqtt | 3/3, 3/3 | $0.636 | $0.588 | 0.93 | 55 → 37 KB |
+| local-4 | homebridge | 3/3, 3/3 | $0.326 | $0.250 | 0.77 | 56 → 37 KB |
+| cross-3 | zigbee2mqtt | 3/3, 3/3 | $0.985 | $0.771 | 0.78 | 155 → 123 KB |
+| cross-4 | zigbee2mqtt | 3/3, 3/3 | $0.916 | $0.767 | 0.84 | 155 → 129 KB |
+| cross-5 | homebridge | 3/3, 3/3 | $1.423 | $0.906 | 0.64 | 185 → 111 KB |
+| hidden-3 | zigbee2mqtt | 3/3, 3/3 | $0.850 | $0.646 | 0.76 | 129 → 102 KB |
+| hidden-4 | homebridge | 3/3, 3/3 | $1.475 | $1.145 | 0.78 | 209 → 141 KB |
+| hidden-5 | homebridge | 3/3, 3/3 | $1.016 | $0.728 | 0.72 | 168 → 116 KB |
+
+Every run is in [results.jsonl](../experiments/stage3/repeat/results.jsonl), including nine practice runs, all correct. Runs 1 and 2 of B on `practice-1` used an earlier version of the tool.
+
+모든 실행은 [results.jsonl](../experiments/stage3/repeat/results.jsonl)에 있다. 모두 정답이었던 연습 9번도 들어 있다. `practice-1`의 B 1번과 2번은 도구를 완성하기 전 버전으로 실행했다.
+
+- **The saving was consistent.** B cost less for all eight changes, on both codebases. Resampling the runs puts the median between 0.71 and 0.83 in 95% of cases. It was 0.7 or less in 1.6%.<br>
+  **비용은 일관되게 줄었다.** 두 프로젝트의 과제 8개 모두에서 B의 비용이 낮았다. 실행을 다시 뽑아 계산하면 95%가 0.71~0.83에 들어가고, 0.7 이하는 1.6%였다.
+- **Hidden links no longer cancelled the saving.** The ratios of those changes were 0.72 to 0.78, after 1.01 and 1.04 in the first experiment. The changes are different, so this does not prove that `sameText` is the reason.<br>
+  **드러나지 않는 연결이 있는 과제에서도 비용이 줄었다.** 첫 실험에서 1.01과 1.04였던 비율이 0.72~0.78이 됐다. 다만 과제가 다르므로 `sameText` 덕분이라고 단정할 수는 없다.
+- **There is still no evidence for a new language.** Ordinary tools were correct in all 48 runs of A over both experiments, even with larger changes. A lookup tool for an existing language gave the whole saving, and B made no error that a language could have prevented.<br>
+  **새 언어가 필요하다는 근거는 이번에도 없다.** 과제가 더 커졌는데도 A는 두 실험의 48번을 모두 맞혔다. 줄어든 비용은 모두 기존 언어에 붙인 조회 도구에서 나왔고, 언어라면 막았을 오류는 B에서 한 건도 없었다.
+- **B still read much outside the tool.** On average it received 116 KB in a session, and about 30 KB of that came from commands that used the tool. The rest was mostly source read by line range, tests, packages and check output.<br>
+  **B도 도구 밖에서 많이 읽었다.** 세션마다 평균 116 KB를 받았고, 그중 도구를 쓴 명령의 출력은 약 30 KB였다. 나머지는 대부분 줄 범위로 읽은 소스, 테스트, 패키지, 검사 결과였다.
+- **Limits.** The agent that built the tool saw the file names of some homebridge patches after the tool was final, but not their content. Two codebases and one model do not stand for all software.<br>
+  **한계.** 도구를 만든 에이전트가 homebridge 과제의 일부 patch 파일 이름을 보았다. 도구를 확정한 뒤였고 내용은 보지 않았다. 프로젝트 두 개와 모델 하나의 결과를 모든 소프트웨어에 적용할 수는 없다.
+
+**Stages 4 to 8 are on hold until the goal is reviewed. / 목표를 다시 정할 때까지 4~8단계는 보류한다.**
 
 **4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
 
