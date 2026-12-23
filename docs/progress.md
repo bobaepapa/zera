@@ -251,6 +251,45 @@ Costs are list prices computed by Claude Code. [results.jsonl](../experiments/st
 - **Chance.** Resampling the four runs of each cell puts the median ratio between 0.81 and 0.93 in 95% of cases. It never reached 0.7, and it was above 0.9 in 13%.<br>
   **우연의 영향.** 과제와 조건마다 4번의 실행을 다시 뽑아 계산하면 95%가 0.81~0.93에 들어간다. 0.7 이하는 나오지 않았고, 13%는 0.9를 넘었다.
 
+#### Stage 3 repeat / 3단계 재시험
+
+The lookup is improved and tested once more with new changes. Anything not listed here stays as in the first experiment. This section was committed before the tool was changed and before the new changes were written.
+
+조회 도구를 고쳐 새 과제로 한 번 더 시험한다. 여기에 적지 않은 조건은 첫 실험과 같다. 이 내용은 도구를 고치고 새 과제를 만들기 전에 커밋했다.
+
+| Condition / 조건 | Value / 값 |
+|---|---|
+| Codebases / 대상 코드 | zigbee2mqtt at the same commit, and [homebridge](https://github.com/homebridge/homebridge) at `c6675469c22832557c05e0570dea3ff690a18bbc` (Apache-2.0, about 27,000 lines without tests)<br>같은 커밋의 zigbee2mqtt와 homebridge(Apache-2.0, 테스트를 빼고 약 2만 7천 줄) |
+| Changes / 과제 | 8 new ones, 4 for each codebase: two in one place, three across files, and three that depend on links the code does not show directly<br>새 과제 8개, 프로젝트마다 4개: 한 곳만 고치는 것 2개, 여러 파일을 고치는 것 3개, 코드에 바로 드러나지 않는 연결에 의존하는 것 3개 |
+| Size / 과제 크기 | The last two kinds need edits in at least 4 places in at least 3 files. No agent tries a change before it is chosen.<br>뒤의 두 종류는 파일 3개 이상에서 4곳 이상을 고쳐야 한다. 에이전트로 먼저 풀어 보고 고르지 않는다. |
+| Runs / 실행 | 3 for each change and condition, 48 in all<br>과제와 조건마다 3번씩 모두 48번 |
+
+**Changes to the tool.** They come from the records of the first 48 runs. homebridge is included because those records cover only zigbee2mqtt, and nothing made for one project is added.
+
+**도구에서 고칠 점.** 첫 48번의 기록을 보고 정했다. 기록에는 zigbee2mqtt만 있으므로 homebridge에서도 효과가 있는지 확인한다. 특정 프로젝트에만 맞춘 기능은 넣지 않는다.
+
+- `sameText` lists the other parts that contain the same string, and the JSON schema entries of a setting. Above 10 places it gives only the number.<br>
+  `sameText`는 같은 문자열이 있는 다른 부분과 설정 키에 해당하는 JSON schema 항목을 보여 준다. 10곳이 넘으면 개수만 표시한다.
+- A part larger than 4 KB is shown as an outline with line numbers, or as the code around the words asked for.<br>
+  4 KB가 넘는 부분은 줄 번호가 있는 개요로 보여 주고, 찾는 단어를 주면 그 주변 코드를 보여 준다.
+- `uses` shows only declarations, and a long `affects` list becomes a count for each file.<br>
+  `uses`는 선언만 보여 주고, `affects`가 길면 파일별 개수로 묶는다.
+- One command accepts several IDs and prints a shared definition once.<br>
+  한 명령으로 여러 ID를 조회할 수 있고, 겹치는 정의는 한 번만 출력한다.
+
+**Decision.** Only the repeat counts. It is not combined with the first experiment. The decision uses the median of the eight B/A ratios.
+
+**판단.** 첫 실험과 합치지 않고 재시험 결과만으로, 8개 B/A 비율의 중앙값에 따라 결정한다.
+
+| Result / 결과 | Decision / 결정 |
+|---|---|
+| Median 0.7 or less, and B has at most 2 fewer correct runs than A out of 24<br>중앙값이 0.7 이하이고, 24번 중 B의 정답이 A보다 적더라도 2개까지 | Go on to stage 4<br>4단계로 진행한다 |
+| Anything else / 그 밖의 모든 결과 | Stop adding to the language and review its goal. There is no third test.<br>언어 확장을 멈추고 목표를 다시 검토한다. 세 번째 시험은 하지 않는다. |
+
+A pass would show that better lookup saves enough, not that a new language is needed. Stage 5 tests that.
+
+통과하더라도 더 나은 조회 도구로 비용을 충분히 줄일 수 있다는 뜻이지, 새 언어가 필요하다는 뜻은 아니다. 언어가 필요한지는 5단계에서 확인한다.
+
 **4. Language core / 언어 기반** — Add bytes, records and functions, and only what the next program needs. Generate C, so that any C toolchain can build the result. Rewrite the log parser in `watch.h` in Zera, add Modbus RTU and TCP codecs from the public specifications, and remove names such as `channel` and `slot` from the language. The log analyzer stays as a regression test. CI also compiles the generated C for 32-bit Arm, without running it.
 
 바이트, 구조체, 함수를 추가하며, 다음 프로그램에 필요한 기능만 넣는다. 어떤 C 컴파일러로도 빌드할 수 있도록 C 코드를 생성한다. `watch.h`의 로그 파서를 Zera로 다시 작성하고, 공개 규격을 보고 Modbus RTU와 TCP 코덱을 만든다. `channel`, `slot` 같은 이름은 언어에서 없앤다. 로그 분석기는 회귀 테스트로 남긴다. CI에서는 생성한 C 코드를 32비트 Arm용으로도 컴파일하되 실행하지는 않는다.
