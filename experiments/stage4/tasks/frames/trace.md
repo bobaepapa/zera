@@ -1,0 +1,16 @@
+- writes the documented frame and resolves with the response PDU: "The promise resolves with the response PDU, including the function code."
+- sends later requests without waiting and matches answers in any order: "It does not wait for earlier requests to finish."
+- accepts responses in pieces of one byte: "A response answers the outstanding request that has the same transaction ID, the same unit and the same function code." (`io.ts`: Data arrives in pieces of any size.)
+- accepts several responses and the start of another in one piece: "A response answers the outstanding request that has the same transaction ID, the same unit and the same function code." (`io.ts`: Data arrives in pieces of any size.)
+- accepts frames of the largest size: "A PDU is 1 to 253 bytes"
+- rejects with the code of an exception response: "The promise rejects with a `ModbusError` whose `code` is that byte."
+- ignores frames that answer no outstanding request: "A well-formed frame that answers no outstanding request is ignored."
+- a request times out and the connection stays in use: "A request rejects if its response has not arrived `timeoutMs` after the call. The connection stays in use."
+- a timeout in the middle of a response does not disturb the next one: "The connection stays in use."
+- IDs stay unique among outstanding requests after 65535: "Two outstanding requests never have the same ID."
+- rejects calls over the limit until a request finishes: "While `maxOutstanding` requests are outstanding, a further call rejects and writes nothing."
+- rejects invalid arguments without writing: "A call also rejects and writes nothing if the unit is not an integer from 0 to 255, the PDU length is not 1 to 253, or the function code is not 1 to 127."
+- closes on a header that cannot be valid, after the frames before it: "The client closes as soon as that field has arrived. Complete frames received before it still count."
+- every request settles when the connection ends or the client closes: "It then closes the connection, and all outstanding requests and all later calls reject."
+- a write that throws rejects the call: "`request` never throws; every failure is a rejection. Every call settles."
+- no timer is left when no request is outstanding: "When no request is outstanding, the client has no timer set."
