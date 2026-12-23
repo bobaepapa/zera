@@ -173,20 +173,33 @@ The earlier plan was to compare Zera and TypeScript on a log analyzer with more 
 |---|---|
 | Codebase / 대상 코드 | [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt) at `11eb3b11ecf942e1668ffefa250dc039734e30c6`: 40 TypeScript source files, about 13,000 lines<br>TypeScript 소스 파일 40개, 약 1만 3천 줄 |
 | A | Search, read, edit, type check and run the existing tests<br>검색, 읽기, 수정, 타입 검사, 기존 테스트 실행 |
-| B | The same as A, plus `find` and `context` for TypeScript<br>A와 같고, TypeScript용 `find`와 `context`를 추가 |
+| B | The same as A, plus [`find` and `context` for TypeScript](../experiments/stage3/ctx.mjs) and an instruction to look code up with them first<br>A와 같고, [TypeScript용 `find`와 `context`](../experiments/stage3/ctx.mjs)를 추가하고 먼저 이것으로 찾으라고 안내 |
 | Changes / 과제 | 6: two in one place, two across files, and two that depend on links the code does not show directly, such as event names or setting names in strings<br>6개: 한 곳만 고치는 것 2개, 여러 파일을 고치는 것 2개, 이벤트 이름이나 설정 이름을 담은 문자열처럼 코드에 바로 드러나지 않는 연결에 의존하는 것 2개 |
 | Runs / 실행 | 4 for each change and condition, 48 in all, each in a new session, alternating A and B<br>과제와 조건마다 4번씩 모두 48번. 매번 새 세션에서 A와 B를 번갈아 실행 |
 | Model / 모델 | Claude Opus 5.6 without user or project instructions<br>사용자·프로젝트 지침 없이 Claude Opus 5.6 |
 | Limit for one run / 실행당 제한 | $5 and 30 minutes; a run that reaches either is counted as incorrect<br>$5와 30분. 둘 중 하나에 걸리면 오답으로 본다 |
 
-- An agent that has not seen the lookup tool writes the changes and the hidden tests. The tool is not adjusted to them. Their SHA-256 hashes are committed here before the first of the 48 runs.<br>
-  조회 도구를 보지 않은 에이전트가 과제와 숨긴 테스트를 만든다. 도구를 과제에 맞춰 고치지 않는다. 48번 중 첫 실행 전에 과제와 테스트의 SHA-256 값을 이 문서에 커밋한다.
+- An agent that has not seen the lookup tool writes the changes and the hidden tests. The tool is not adjusted to them. Their SHA-256 hashes are committed in [SHA256SUMS](../experiments/stage3/SHA256SUMS) before the first of the 48 runs.<br>
+  조회 도구를 보지 않은 에이전트가 과제와 숨긴 테스트를 만든다. 도구를 과제에 맞춰 고치지 않는다. 48번 중 첫 실행 전에 과제와 테스트의 SHA-256 값을 [SHA256SUMS](../experiments/stage3/SHA256SUMS)에 커밋한다.
 - A run is correct if the hidden tests, the existing tests and the type check all pass.<br>
   숨긴 테스트, 기존 테스트, 타입 검사를 모두 통과하면 정답이다.
-- Four practice runs on a separate change come first. They check the setup and the cost and are not counted.<br>
-  먼저 별도의 연습 과제로 4번 시험 실행해 실험 환경과 비용을 확인한다. 이 결과는 집계에 넣지 않는다.
+- Practice runs on a separate change come first. They check the setup and the cost and are not counted.<br>
+  먼저 별도의 연습 과제로 시험 실행해 실험 환경과 비용을 확인한다. 이 결과는 집계에 넣지 않는다.
 - A run stopped by a service or setup error is repeated and reported.<br>
   서비스나 실험 환경의 오류로 중단된 실행은 다시 하고, 그 사실을 기록한다.
+
+**Changes after the practice runs.** Nine practice runs were made, and all were correct. The conditions were changed before the first counted run:
+
+**시험 실행 뒤에 바꾼 점.** 연습 과제를 9번 실행했고 모두 정답이었다. 본 실행을 시작하기 전에 아래와 같이 바꿨다.
+
+- At first, B was only told that the tool exists. Its sessions searched once or twice and then read whole files as A did, so the experiment would have measured whether agents pick up a new tool. B is now told to look code up first and to read only the ranges it still needs. The result therefore applies to agents that are told to do so. In those first four runs, B cost about 23% more than A.<br>
+  처음에는 B에 도구가 있다는 것만 알려 줬다. 세션은 한두 번 찾아본 뒤 A처럼 파일을 통째로 읽었다. 그대로 두면 에이전트가 새 도구를 스스로 쓰는지를 재는 실험이 된다. 그래서 B에는 먼저 조회하고 더 필요한 범위만 읽으라고 안내했다. 결과는 그렇게 안내받은 에이전트에만 해당한다. 처음 4번의 실행에서는 B의 비용이 A보다 약 23% 높았다.
+- Sessions running at the same time shared temporary files. Each now has its own temporary directory, and it cannot read the tasks or the records of other sessions. Two practice runs were discarded because the first version of this rule also blocked files the shell needs.<br>
+  동시에 실행한 세션이 임시 파일을 함께 썼다. 이제 세션마다 임시 폴더를 따로 쓰고, 과제나 다른 세션의 기록은 읽지 못한다. 처음에는 셸에 필요한 파일까지 막아서 시험 실행 2번을 무효로 했다.
+
+The lookup tool, the changes, the hidden tests and the limits below stayed the same.
+
+조회 도구, 과제, 숨긴 테스트, 아래 판단 수치는 바꾸지 않았다.
 
 **Measurements.** The main measure is the cost of one correct result: the total cost of the four runs, as reported by Claude Code, divided by the number of correct ones. The ratio B/A is taken for each change, and the median of the six ratios decides. If only B has no correct run, the ratio counts as infinitely high. If only A has none, it counts as 0. A change with no correct run in either condition is left out and reported. We also record correct runs, text read before the first edit, time, missed places, and the errors in B caused by links the tool could not show. That last count suggests how much a new language could add beyond a tool.
 
