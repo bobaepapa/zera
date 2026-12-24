@@ -1,10 +1,10 @@
 # Zera
 
-Only AI agents write and edit Zera programs. The main goal is that nothing important is left unsaid: a person approves the requirements, the agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out. Instant context, where one small query shows what a part does, is a supporting goal.
+Only AI agents write and edit Zera programs. The main goal is that an agent can state things explicitly instead of guessing, both when it writes a program and when it changes one later. So nothing important is left unsaid: a person approves the requirements, the agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out. Instant context, where one small query shows what a part does, is a supporting goal.
 
 The user resumed work on the language on 2026-12-24, after stage 4 had stopped it. It is now an intermediate language: Zera checks the program and generates C, and clang makes the machine code. New work goes into machines (`machine.mts`, example `rtu.zr`). Do not work on code indexing or lookup tools for other languages. The gateway is on hold.
 
-When choosing a rule, ask what a language could require if no person had to write or read the code. Leave out features that exist only for people, such as modules, imports and file layout.
+When choosing a rule, first ask what an agent would otherwise have to guess. Then ask what a language could require if no person had to write or read the code. Leave out features that exist only for people, such as modules, imports and file layout.
 
 Apply this to every change to the language, compiler or CLI:
 

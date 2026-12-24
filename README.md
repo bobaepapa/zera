@@ -1,7 +1,7 @@
 # Zera
 
-**A programming language for AI agents, in which nothing important may be left unsaid.**
-(중요한 내용을 빠뜨릴 수 없게 하는 것을 목표로 하는 AI 에이전트용 프로그래밍 언어)
+**A programming language in which AI agents state things explicitly instead of guessing.**
+(AI 에이전트가 추측하지 않고 명시할 수 있게 하는 프로그래밍 언어)
 
 [![Linux](https://github.com/bobaepapa/zera/actions/workflows/linux.yml/badge.svg)](https://github.com/bobaepapa/zera/actions/workflows/linux.yml) · Alpha · [MIT](LICENSE)
 
@@ -41,13 +41,15 @@ Zera tests whether a language designed for the right-hand column is actually bet
 
 ## Goals
 
+**The main goal is that an agent can state everything explicitly, so that no one has to guess**, neither the agent that writes a program nor the one that changes it later. Fewer bugs and less repeated analysis should follow, and both have to be measured.
+
 **A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** That includes the longest wait and what follows it, how each failure is handled, the largest size of every queue, and what each event does in each state. The [design](docs/design.md#goals--목표) has the full list and explains what a compiler cannot catch.
 
 The first adoption goal is to replace existing languages with Zera in two areas: **systems programming** and **backend development**.
 
 | Goal | How we measure it |
 |---|---|
-| **Nothing left unsaid** | How often finished programs still fail tests written independently |
+| **Nothing left to guess** | How often finished programs still fail tests written independently |
 | Instant context | Tokens and lookups needed before the first correct edit, including documentation |
 | Cheaper edits | Tokens, retries and time to finish one verified change |
 | Cheaper fixes | Whether an error gives the location and, where possible, a failing input |

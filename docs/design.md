@@ -1,12 +1,12 @@
 # A programming language for AI agents · AI 에이전트를 위한 프로그래밍 언어
 
-**Zera aims to be a language in which nothing important may be left unsaid.** A person approves the requirements. Agents write every program, including the details people find too tedious to write, and the compiler rejects a program that leaves any of them out.
+**Zera aims to be a language in which an agent states things explicitly and never has to guess.** Nothing important may be left unsaid. A person approves the requirements. Agents write every program, including the details people find too tedious to write, and the compiler rejects a program that leaves any of them out.
 
-**Zera는 중요한 내용을 빠뜨릴 수 없는 언어를 목표로 한다.** 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
+**Zera는 에이전트가 추측하지 않고 명시할 수 있게 하는 언어를 목표로 한다.** 중요한 내용은 빠뜨릴 수 없다. 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
 
-This goal was set on 2026-12-23. The current compiler was built for the earlier one, instant context, and did not enforce the new one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces the goal.
+The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no guessing, was made explicit on 2026-12-24. The current compiler was built for the earlier one, instant context, and did not enforce the new one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces the goal.
 
-이 목표는 2026-12-23에 정했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
+중요한 내용을 빠뜨리지 않게 한다는 목표는 2026-12-23에 정했고, 그 목적이 추측을 없애는 것임을 2026-12-24에 분명히 했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
 
 ## Motivation · 취지
 
@@ -23,6 +23,10 @@ This goal was set on 2026-12-23. The current compiler was built for the earlier 
 **사람에게 번거로운 내용은 적지 않아도 되게 했다.** 최대 대기 시간, 큐의 최대 크기, 상태마다 이벤트를 처리하는 방법을 모두 적게 하는 언어는 드물다. 사람이 쓰기에는 부담스럽기 때문이다. 에이전트에게는 그 부담이 작다. 그래서 Zera는 언어가 무엇까지 적게 할 수 있는지, 사람의 편의를 위한 기능이 필요한지 다시 검토한다.
 
 ## Goals · 목표
+
+**The main goal is that an agent can state everything explicitly, so that no one has to guess.** This holds twice: when an agent writes a program, and when another one reads or changes it later. Where existing languages leave something out or spread it over files, an agent has to guess. If it notices a wrong guess, it reads and analyzes again. If it does not, the result is a bug. Zera should reduce both, but they are effects of the goal and have to be measured. Neither has been shown for Zera yet.
+
+**주요 목표는 에이전트가 모든 것을 명시할 수 있게 해서 추측할 필요를 없애는 것이다.** 프로그램을 쓸 때와, 나중에 다른 에이전트가 읽거나 고칠 때 모두 해당한다. 기존 언어에서 빠져 있거나 여러 파일에 흩어진 내용은 에이전트가 추측해야 한다. 틀린 것을 알아차리면 다시 읽고 분석하고, 알아차리지 못하면 버그가 된다. Zera는 둘 다 줄여야 하지만, 이는 목표를 이룬 결과이며 측정해서 확인해야 한다. Zera에서는 아직 어느 쪽도 확인되지 않았다.
 
 **A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** We measure how often finished programs still fail tests written independently, and what they cost.
 
@@ -50,9 +54,9 @@ The first area is programs that run for a long time and talk to devices and netw
 
 **컴파일러가 잡을 수 없는 것.** timeout을 적게 할 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
 
-The other goals support the first one:
+The other goals support the main one:
 
-나머지 목표는 첫 번째 목표를 돕는다.
+나머지 목표는 주요 목표를 돕는다.
 
 - **Instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects. This was the main goal until 2026-12-23. It no longer wins every conflict.<br>
   **맥락을 즉시 파악하게 한다.** 작은 조회 한 번으로 그 부분이 무엇을 하는지, 언제 실행되는지, 무엇을 참조하는지, 바꾸면 어디에 영향이 가는지 알 수 있어야 한다. 2026-12-23까지는 이것이 주요 목표였다. 이제는 다른 목표와 충돌할 때 항상 우선하지는 않는다.
