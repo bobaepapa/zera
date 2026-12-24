@@ -2,7 +2,9 @@
 
 Only AI agents write and edit Zera programs. The main goal is that nothing important is left unsaid: a person approves the requirements, the agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out. Instant context, where one small query shows what a part does, is a supporting goal.
 
-Work on the language has stopped: in stage 4 all 32 runs were correct, so there was nothing for a stricter language to prevent. Do not extend the language, compiler or CLI unless the user decides to resume. Fixing bugs is fine. The gateway (stages 7 and 8) is built in TypeScript.
+The user resumed work on the language on 2026-12-24, after stage 4 had stopped it. It is now an intermediate language: Zera checks the program and generates C, and clang makes the machine code. New work goes into machines (`machine.mts`, example `rtu.zr`). Do not work on code indexing or lookup tools for other languages. The gateway is on hold.
+
+When choosing a rule, ask what a language could require if no person had to write or read the code. Leave out features that exist only for people, such as modules, imports and file layout.
 
 Apply this to every change to the language, compiler or CLI:
 
@@ -15,4 +17,4 @@ The full rules and current gaps are in the Context section of `docs/design.md`.
 
 Before editing a `.zr` file, run `./zera context file id` on the part, then change it with `set` or `edit`.
 
-Test with `node --test test.mjs analyze.test.mjs zera.test.mjs`.
+Test with `node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs`.

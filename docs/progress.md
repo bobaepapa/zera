@@ -50,7 +50,7 @@ git rev-parse --short HEAD
 git diff --stat v0.1.0-alpha HEAD
 node --version
 clang --version
-node --test test.mjs analyze.test.mjs zera.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
 node check.mts examples/frame.json examples/crc-rule.json
 ./zera check crc16.zr
 ./zera get crc16.zr step.poly
@@ -418,6 +418,10 @@ Every run is in [results.jsonl](../experiments/stage3/codegraph/results.jsonl), 
 The [tasks](../experiments/stage4/tasks) and [every run](../experiments/stage4/results.jsonl), including three practice runs, are in the repository.
 
 [과제](../experiments/stage4/tasks)와 연습 3번을 포함한 [모든 실행 결과](../experiments/stage4/results.jsonl)를 저장소에 넣었다.
+
+**Work on the language resumed on 2026-12-24.** This was a decision, not a result of stage 4. Zera is now an intermediate language that generates C, and [machines](design.md#machines--머신) are the first program form that enforces the new goal. Code indexing is no longer pursued, and the gateway in stages 7 and 8 is on hold.
+
+**2026-12-24에 언어 개발을 다시 시작했다.** 4단계 결과에 따른 것이 아니라 새로 내린 결정이다. Zera는 C를 생성하는 중간 언어가 됐고, [머신](design.md#machines--머신)이 새 목표를 강제하는 첫 프로그램 형식이다. 코드 색인은 더 개발하지 않으며, 7~8단계의 게이트웨이는 보류한다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 

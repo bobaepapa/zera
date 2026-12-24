@@ -7,7 +7,7 @@
 
 A Zera program is a typed graph stored as JSON. An agent looks up any part by ID together with the definitions it uses, changes it, and gets the edit checked before the file is saved. The same program compiles to a native binary.
 
-> **Work on the language has stopped.** The first test of its new goal found no mistakes for a stricter language to prevent, so the gateway will be built in TypeScript. See the [roadmap](#roadmap).
+> **Zera is now an intermediate language.** It checks a program far more strictly than a person would put up with, then generates C for clang. [Machines](#machines) are the first program form built this way. Whether agents finish real work better with it than with TypeScript is not yet known. An [earlier test](docs/progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for a stricter language to prevent in small, fully specified parts.
 
 ## Background
 
@@ -56,6 +56,27 @@ The first adoption goal is to replace existing languages with Zera in two areas:
 
 The aim is practical: replace existing languages early, one real workload at a time. Zera starts with a single workload, compares it with an existing language, and expands only when the results justify it. The [roadmap](#roadmap) breaks this into milestones, each with a condition for moving on.
 
+## Machines
+
+A machine reacts to events, changes its state and emits outputs. [rtu.zr](rtu.zr) reads a register over Modbus RTU, with a CRC check, a timeout and retries. The compiler refuses a machine unless:
+
+- every mode says what every event does and how long it may wait,
+- every number has a range, and every calculation, array index and assignment is proven to stay inside it,
+- examples and scenarios run every case and both sides of every `if`,
+- every assignment matters: the compiler removes each one in turn, and some scenario must then fail.
+
+There are no modules, imports or declaration order. All problems are reported at once, each with the ID of its part. The [design](docs/design.md#machines--머신) explains the rules and their limits.
+
+```console
+$ ./zera build rtu.zr -o rtu
+$ printf '0 request 1 16\n1000\n' | ./rtu
+0 send 1 3 0 16 0 1 133 207
+200 send 1 3 0 16 0 1 133 207
+400 send 1 3 0 16 0 1 133 207
+600 failed 1 16 timeout
+$ ./zera build rtu.zr -o rtu.c     # C to include in another program
+```
+
 ## What works today
 
 | Part | Status |
@@ -64,6 +85,7 @@ The aim is practical: replace existing languages early, one real workload at a t
 | Finding parts | `find` prints the parts that match every given word, such as a name, an event or a value they read or change. More than 20 matches print only IDs. |
 | Context by ID | `context` returns one part, the definitions it uses, the rules that run before and after it, the meaning of its built-in names and what a change affects, including across files. |
 | Built-in help | `help` explains every built-in name, how to write each part and how to write a list of changes. |
+| Machines | Checked, simulated and compiled through C. The native program must repeat every scenario before the build succeeds. |
 | CRC-16 program | [crc16.zr](crc16.zr) runs in the interpreter or as a native binary built through LLVM IR. |
 | Log analyzer | [analyzer.zr](analyzer.zr) matches Modbus RTU requests with responses and reports errors and latency. |
 | Reference | [analyze.mts](analyze.mts) implements the same analyzer in TypeScript. Tests compare the two. |
@@ -102,7 +124,7 @@ cp crc16.zr demo.zr
 ./zera edit demo.zr '[["add","main.zero",["u16",0]],["set","main.result",["fold","input","zero","update"]],["remove","main.seed"]]'
 
 # Test
-node --test test.mjs analyze.test.mjs zera.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
 ```
 
 A rejected edit leaves the file unchanged and exits with code 2:
@@ -119,14 +141,17 @@ crc16.zr ───── check ──┬── interpreter
                        └── LLVM IR ──┐
                                      ├── clang ── native binary
 analyzer.zr ── check ───── C rules ──┤
-watch.h (log parser and runtime) ────┘
+watch.h (log parser and runtime) ────┤
+rtu.zr ─────── check ───── C ────────┘
 ```
 
 ## Roadmap
 
+**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. The next step is to compare agents writing the same event-driven programs as machines and in TypeScript.
+
 Each stage has an exit condition. The next stage starts only when it is met.
 
-**Stage 4 ended the test of the new goal.** Agents wrote eight difficult gateway parts in TypeScript, and [all 32 runs were correct](docs/progress.md#new-goal-and-stages--새-목표와-단계). By the [limits set in advance](docs/design.md#test-plan--시험-계획), stages 5 and 6 are not run and work on Zera stays stopped.
+**Stage 4 ended the test of the new goal.** Agents wrote eight difficult gateway parts in TypeScript, and [all 32 runs were correct](docs/progress.md#new-goal-and-stages--새-목표와-단계). By the [limits set in advance](docs/design.md#test-plan--시험-계획), stages 5 and 6 are not run and work on Zera stopped until 2026-12-24.
 
 | Stage | Build | Done when |
 |---|---|---|

@@ -4,9 +4,9 @@
 
 **Zera는 중요한 내용을 빠뜨릴 수 없는 언어를 목표로 한다.** 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
 
-This goal was set on 2026-12-23. The current compiler was built for the earlier one, instant context, and does not enforce the new one yet. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language has stopped.
+This goal was set on 2026-12-23. The current compiler was built for the earlier one, instant context, and did not enforce the new one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces the goal.
 
-이 목표는 2026-12-23에 정했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 아직 강제하지 않는다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발은 멈췄다.
+이 목표는 2026-12-23에 정했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
 
 ## Motivation · 취지
 
@@ -316,6 +316,38 @@ With these entries added to the analyzer, the [sample log](../examples/sample.lo
 
 - Removing rows before the end of the file. A program that runs for a long time, such as the gateway, will need it.<br>
   파일이 끝나기 전에 행을 지우는 방법. 게이트웨이처럼 오래 실행하는 프로그램에서 필요하다.
+
+### Machines · 머신
+
+A machine is a program that reacts to events, changes its state and emits outputs, such as a protocol client. Zera serves here as an intermediate language: it checks the program and generates C, and clang makes the machine code. The rules start from one question: what could a language require if no person had to write or read the code?
+
+머신은 프로토콜 클라이언트처럼 이벤트를 받아 상태를 바꾸고 출력을 내보내는 프로그램이다. 여기서 Zera는 중간 언어다. 프로그램을 검사해 C를 생성하고, 기계어는 clang이 만든다. 규칙은 "사람이 코드를 쓰거나 읽지 않는다면 언어가 무엇까지 요구할 수 있는가"에서 출발했다.
+
+| Rule / 규칙 | Why people avoid it / 사람이 꺼리는 이유 | What it prevents / 막는 것 |
+|---|---|---|
+| Every mode names every event, or ignores it with a reason<br>모드마다 모든 이벤트의 처리를 적고, 무시하면 이유를 적는다 | Long and repetitive / 길고 반복이 많다 | Forgotten events / 빠뜨린 이벤트 |
+| Every mode has a longest wait, or a reason to wait forever<br>모드마다 최대 대기 시간이나 계속 기다리는 이유를 적는다 | Easy to put off / 미루기 쉽다 | Hanging when a device is silent / 장비가 응답하지 않을 때 멈춤 |
+| Every number has a range, and the compiler proves that each result fits<br>숫자마다 범위가 있고, 결과가 범위 안에 있음을 컴파일러가 증명한다 | Every limit must be written / 한계를 모두 적어야 한다 | Overflow, bad indexes, division by 0 / 넘침, 잘못된 인덱스, 0으로 나누기 |
+| Examples and scenarios run every case and both sides of every `if`<br>모든 case와 `if`의 양쪽을 예제나 시나리오로 실행한다 | Full coverage is tedious / 전부 채우기 번거롭다 | Code that never ran / 한 번도 실행하지 않은 코드 |
+| Some scenario must fail when any one assignment is removed<br>대입을 하나라도 빼면 실패하는 시나리오가 있어야 한다 | Too many tests to think of / 떠올려야 할 시험이 많다 | State left over from earlier work / 이전 작업에서 남은 상태 |
+| One flat program with no modules, imports or declaration order<br>모듈, import, 선언 순서가 없는 프로그램 하나 | Hard to read / 읽기 어렵다 | Choices that do not change behavior / 동작과 무관한 선택 |
+
+- **How a range is proven.** The compiler computes the lowest and highest possible result of each expression. It uses the conditions already checked: after `["lt", "tries", 3]`, `tries` is at most 2. All integers stay within 53 bits, so the checker in TypeScript and the generated C give the same results.<br>
+  **범위를 증명하는 방법.** 식마다 가능한 최솟값과 최댓값을 계산하고, 앞에서 확인한 조건을 이용한다. `["lt", "tries", 3]` 뒤에서 `tries`는 2 이하다. 모든 정수가 53비트 안에 있어 TypeScript 검사기와 생성한 C의 결과가 같다.
+- **Time is an input.** Each event carries its time in milliseconds, so scenarios need no real waiting. A timeout runs at its exact deadline, before an event with the same time.<br>
+  **시간도 입력이다.** 이벤트마다 밀리초 시간이 있어 시나리오를 실행할 때 실제로 기다리지 않는다. timeout은 정확히 마감 시각에, 같은 시각의 이벤트보다 먼저 실행된다.
+- **Fixed memory.** The generated C uses no heap and one struct of known size, and it needs only two standard headers. It uses statement expressions, a GNU extension that clang and GCC support.<br>
+  **고정된 메모리.** 생성한 C는 heap을 쓰지 않고 크기가 정해진 구조체 하나만 쓴다. 필요한 표준 헤더는 두 개다. clang과 GCC가 지원하는 GNU 확장인 statement expression을 사용한다.
+- **All problems at once.** An error lists every problem as `{"id", "problem"}`, so an agent can fix them in one edit. Coverage is reported after the types and scenarios pass.<br>
+  **문제를 한꺼번에 알린다.** 모든 문제를 `{"id", "problem"}`으로 알려 한 번에 고칠 수 있다. 실행되지 않은 부분은 타입과 시나리오를 통과한 뒤에 알린다.
+
+**Check on the example.** We changed [rtu.zr](../rtu.zr) in 189 ways, one at a time: removed a part, changed a number by 1 or swapped an operator. The compiler refused 186, 89 of them before running any scenario. The other 3 change a constant 255 that only matters for register addresses the scenarios do not use. The first version of the compiler missed 10. Four of those were forgotten resets, which led to the rule about assignments. This is one small program that we wrote ourselves, so the numbers do not show how agents do with the language.
+
+**예제로 확인한 결과.** [rtu.zr](../rtu.zr)에서 한 번에 한 곳씩 189가지로 바꿔 보았다. 부분을 지우거나, 숫자를 1만큼 바꾸거나, 연산자를 바꿨다. 컴파일러는 186개를 거부했고 그중 89개는 시나리오를 실행하기 전에 잡았다. 나머지 3개는 상수 255를 바꾼 것으로, 시나리오에 없는 레지스터 주소에서만 결과가 달라진다. 컴파일러의 첫 버전은 10개를 놓쳤다. 그중 4개가 상태 초기화를 빠뜨린 경우여서 대입에 관한 규칙을 추가했다. 직접 만든 작은 프로그램 하나로 확인한 것이라, 에이전트가 이 언어를 얼마나 잘 쓰는지는 알 수 없다.
+
+**Limits.** A machine cannot tell that a requirement was misunderstood, or that a chosen timeout is wrong. It has no text, floating point or variable-length data, one timer per mode, and no way to combine two machines. The host program still handles serial ports and sockets.
+
+**한계.** 요구 조건을 잘못 이해했거나 timeout 값이 틀린 것은 알 수 없다. 문자열, 실수, 길이가 변하는 데이터가 없고, 타이머는 모드마다 하나이며, 머신 두 개를 합칠 수 없다. 시리얼 포트와 소켓은 머신을 실행하는 프로그램이 처리한다.
 
 ### One program, one file · 프로그램 하나는 파일 하나
 
