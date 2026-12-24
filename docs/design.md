@@ -345,9 +345,24 @@ A machine is a program that reacts to events, changes its state and emits output
 
 **예제로 확인한 결과.** [rtu.zr](../rtu.zr)에서 한 번에 한 곳씩 189가지로 바꿔 보았다. 부분을 지우거나, 숫자를 1만큼 바꾸거나, 연산자를 바꿨다. 컴파일러는 186개를 거부했고 그중 89개는 시나리오를 실행하기 전에 잡았다. 나머지 3개는 상수 255를 바꾼 것으로, 시나리오에 없는 레지스터 주소에서만 결과가 달라진다. 컴파일러의 첫 버전은 10개를 놓쳤다. 그중 4개가 상태 초기화를 빠뜨린 경우여서 대입에 관한 규칙을 추가했다. 직접 만든 작은 프로그램 하나로 확인한 것이라, 에이전트가 이 언어를 얼마나 잘 쓰는지는 알 수 없다.
 
-**Limits.** A machine cannot tell that a requirement was misunderstood, or that a chosen timeout is wrong. It has no text, floating point or variable-length data, one timer per mode, and no way to combine two machines. The host program still handles serial ports and sockets.
+**Less repetition.** The first agent to write a machine produced 50 KB for a part that takes about 4 KB in TypeScript, so these were added. None of them relaxes a rule.
 
-**한계.** 요구 조건을 잘못 이해했거나 timeout 값이 틀린 것은 알 수 없다. 문자열, 실수, 길이가 변하는 데이터가 없고, 타이머는 모드마다 하나이며, 머신 두 개를 합칠 수 없다. 시리얼 포트와 소켓은 머신을 실행하는 프로그램이 처리한다.
+**반복 줄이기.** 머신을 처음 써 본 에이전트는 TypeScript로 약 4 KB인 부분을 50 KB로 만들었다. 그래서 아래 기능을 추가했다. 규칙을 느슨하게 한 것은 없다.
+
+| Part / 기능 | Use / 용도 |
+|---|---|
+| `{"until": TIME}` | Wait for a computed time, such as the earliest of several deadlines. A time in the past runs at once, but at most once per millisecond, so a mistake cannot stop the program<br>여러 마감 시각 중 가장 이른 것처럼 계산한 시각까지 기다린다. 지난 시각이면 바로 실행하되 1ms에 한 번만 실행하므로, 실수가 있어도 프로그램이 멈추지 않는다 |
+| `handlers`, `{"use": NAME}` | Cases that several modes share / 여러 모드가 함께 쓰는 처리 |
+| Functions that read state / 상태를 읽는 함수 | They have no examples, so scenarios must run them / 예제가 없으므로 시나리오로 실행해야 한다 |
+| `let`, `each` | Name a value, and set a whole array / 값에 이름 붙이기, 배열 전체 바꾸기 |
+
+A machine can `run` before its scenarios are complete. `check`, `build` and saving still need all of them. The [trials](progress.md#machine-trials--머신-시험) show the effect.
+
+시나리오를 다 채우지 않아도 `run`은 할 수 있다. `check`, `build`, 저장에는 여전히 모두 필요하다. 효과는 [시험 결과](progress.md#machine-trials--머신-시험)에 있다.
+
+**Limits.** A machine cannot tell that a requirement was misunderstood, or that a chosen timeout is wrong. It has no text, floating point or variable-length data, one wait per mode, no output that depends on a condition within a case, and no way to combine two machines. The host program still handles serial ports and sockets.
+
+**한계.** 요구 조건을 잘못 이해했거나 timeout 값이 틀린 것은 알 수 없다. 문자열, 실수, 길이가 변하는 데이터가 없고, 대기는 모드마다 하나다. case 안에서 조건에 따라 출력을 고를 수 없고, 머신 두 개를 합칠 수 없다. 시리얼 포트와 소켓은 머신을 실행하는 프로그램이 처리한다.
 
 ### One program, one file · 프로그램 하나는 파일 하나
 

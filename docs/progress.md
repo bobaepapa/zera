@@ -423,6 +423,26 @@ The [tasks](../experiments/stage4/tasks) and [every run](../experiments/stage4/r
 
 **2026-12-24에 언어 개발을 다시 시작했다.** 4단계 결과에 따른 것이 아니라 새로 내린 결정이다. Zera는 C를 생성하는 중간 언어가 됐고, [머신](design.md#machines--머신)이 새 목표를 강제하는 첫 프로그램 형식이다. 코드 색인은 더 개발하지 않으며, 7~8단계의 게이트웨이는 보류한다.
 
+##### Machine trials / 머신 시험
+
+On 2026-12-24, an agent in a new session wrote the stage 4 `poller` as a machine, twice. It learned the language only from `zera help` and error messages. The [task](../experiments/machine-poller/request.md) was changed to fit a machine: four devices, fixed settings and outputs that carry a flag for each device. Both programs gave the expected output for 40 hidden event sequences.
+
+2026-12-24에 새 세션의 에이전트가 4단계의 `poller`를 머신으로 두 번 만들었다. 언어는 `zera help`와 오류 메시지로만 배웠다. [과제](../experiments/machine-poller/request.md)는 머신에 맞게 바꿨다. 장비는 4대, 설정값은 고정이고, 출력에는 장비마다 참·거짓 값이 있다. 두 프로그램 모두 숨긴 이벤트 순서 40개에서 기대한 출력을 냈다.
+
+| | Run 1, first version / 첫 버전 | Run 2, [less repetition](design.md#machines--머신) / 반복을 줄인 뒤 | TypeScript, stage 4 average / 4단계 평균 |
+|---|---:|---:|---:|
+| Cost / 비용 | $0.84 | $0.38 | $0.30 |
+| Time / 시간 | 369 s | 110 s | 79 s |
+| Output tokens / 출력 토큰 | 23,830 | 10,530 | 9,759 |
+| Program without spaces / 공백을 뺀 크기 | 50 KB | 13 KB, of which 6 KB scenarios / 시나리오 6 KB 포함 | – |
+
+- **What it shows.** An agent can learn the language from its help within one session, and the extra cost of the strict rules can be small.<br>
+  **알 수 있는 것.** 에이전트는 한 세션 안에서 도움말만으로 언어를 배울 수 있고, 엄격한 규칙 때문에 더 드는 비용은 작을 수 있다.
+- **What it does not show.** The compiler caught no mistake in behavior in either run, so there is still no evidence that the language prevents mistakes agents make. There was one run of each, the language was improved from the first run on the same task, and the TypeScript task had a different interface and tests.<br>
+  **알 수 없는 것.** 두 번 모두 컴파일러가 잡은 동작 오류는 없었다. 에이전트가 하는 실수를 이 언어가 막는다는 근거는 아직 없다. 한 번씩만 실행했고, 첫 실행을 보고 언어를 고친 뒤 같은 과제로 다시 시험했으며, TypeScript 과제는 인터페이스와 테스트가 달랐다.
+- **Still in the way.** Both agents generated the program with a script. Values cannot be shared between the parts of a case, and an output cannot depend on a condition within a case.<br>
+  **남은 불편.** 두 에이전트 모두 스크립트로 프로그램을 생성했다. case 안의 여러 부분이 중간값을 함께 쓸 수 없고, 조건에 따라 출력을 고를 수도 없다.
+
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
 일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.

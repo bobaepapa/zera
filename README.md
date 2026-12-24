@@ -7,7 +7,7 @@
 
 A Zera program is a typed graph stored as JSON. An agent looks up any part by ID together with the definitions it uses, changes it, and gets the edit checked before the file is saved. The same program compiles to a native binary.
 
-> **Zera is now an intermediate language.** It checks a program far more strictly than a person would put up with, then generates C for clang. [Machines](#machines) are the first program form built this way. Whether agents finish real work better with it than with TypeScript is not yet known. An [earlier test](docs/progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for a stricter language to prevent in small, fully specified parts.
+> **Zera is now an intermediate language.** It checks a program far more strictly than a person would put up with, then generates C for clang. [Machines](#machines) are the first program form built this way. In a [first trial](docs/progress.md#machine-trials--머신-시험), an agent learned it from the built-in help and wrote a correct program at a cost close to TypeScript. Whether it prevents mistakes that agents make is not yet known. An [earlier test](docs/progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for a stricter language to prevent in small, fully specified parts.
 
 ## Background
 
