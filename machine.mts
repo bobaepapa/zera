@@ -4,7 +4,7 @@ type Fields = Record<string, unknown>;
 type Range = { kind: 'int'; lo: number; hi: number };
 type Type = Range | { kind: 'bool' } | { kind: 'enum'; name: string };
 type Value = number | boolean;
-type Frame = { now: number; values: Map<string, Value>; arrays: Map<string, Value[]> };
+type Frame = { now: number; state: Map<string, Value>; values: Map<string, Value>; arrays: Map<string, Value[]> };
 type Expr = { type: Type; code: string; run: (frame: Frame) => Value };
 type Scope = {
   names: Map<string, Expr & { id?: string }>;
@@ -15,10 +15,12 @@ type Scope = {
 type Param = { name: string; type: Type };
 type Case = { test?: Expr['run']; run: (frame: Frame, machine: Running) => void; branch: Branch };
 type Branch = { id: string; problem: string; hit: boolean };
-type Running = Frame & { mode: string; entered: number; outputs: unknown[][] };
+type Handler = { cases: Case[]; symbol: string };
+type Wait = Handler & { due: (machine: Running) => number; code: string };
+type Running = Frame & { mode: string; entered: number; fired: number; outputs: unknown[][] };
 type Edge = [from: string, to: string, write?: 'write'];
 export type Problem = { id: string; problem: string };
-export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[] };
+export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[]; incomplete: Problem[] };
 
 export class Problems extends Error {
   problems: Problem[];
@@ -50,11 +52,11 @@ function shape(value: unknown, required: string[], optional: string[] = []): Fie
 
 function checkName(name: string) {
   if (!/^[a-zA-Z_]\w*$/.test(name)) fail('invalid name: ' + name);
-  if (machineOperators.has(name) || ['now', 'bool', 'ignore', 'stay'].includes(name)) fail('reserved name: ' + name);
+  if (machineOperators.has(name) || ['now', 'bool', 'ignore', 'stay', 'use'].includes(name)) fail('reserved name: ' + name);
 }
 
 function sentence(value: unknown, what: string): string {
-  if (typeof value !== 'string' || !value.trim()) fail(what + ' must be a nonempty sentence');
+  if (typeof value !== 'string' || !value.trim()) fail(what + ' must be a nonempty sentence, got ' + (JSON.stringify(value) ?? 'nothing').slice(0, 80));
   return value;
 }
 
@@ -182,7 +184,8 @@ export function isMachine(program: Fields): boolean {
   return Object.hasOwn(program, 'machine');
 }
 
-export function compileMachine(program: Fields): Machine {
+// A draft may leave parts that no example or scenario runs. They are listed in `incomplete`.
+export function compileMachine(program: Fields, draft = false): Machine {
   const problems: Problem[] = [];
   const edges: Edge[] = [];
   const branches: Branch[] = [];
@@ -224,7 +227,7 @@ export function compileMachine(program: Fields): Machine {
   }
 
   part('machine', () => {
-    shape(program, ['machine', 'events', 'outputs', 'first', 'modes', 'scenarios'], ['types', 'state', 'functions']);
+    shape(program, ['machine', 'events', 'outputs', 'first', 'modes', 'scenarios'], ['types', 'state', 'functions', 'handlers']);
     if (typeof program.machine !== 'string') fail('expected a name');
     checkName(program.machine);
   });
@@ -302,13 +305,17 @@ export function compileMachine(program: Fields): Machine {
   for (const [name, list] of events) {
     const taken = list.find(param => states.has(param.name));
     if (taken) problems.push({ id: 'events.' + name, problem: taken.name + ' is also the name of a state value' });
+    if (name === 'timeout') problems.push({ id: 'events.timeout', problem: 'reserved name: timeout' });
   }
-  const functions = new Map<string, { params: Param[]; out: Type; body: unknown; examples: unknown[]; run?: Expr['run']; code?: string }>();
+  const functions = new Map<string, { params: Param[]; out: Type; body: unknown; examples?: unknown[]; run?: Expr['run']; code?: string }>();
   for (const [name, value] of section('functions')) {
     part('functions.' + name, () => {
-      const { in: input, out, is, examples } = shape(value, ['in', 'out', 'is', 'examples']);
-      if (!Array.isArray(examples) || !examples.length) fail('examples: expected at least one [[ARGUMENT, ...], RESULT]');
-      functions.set(name, { params: params(input), out: typeOf(out), body: is, examples });
+      const { in: input, out, is, examples } = shape(value, ['in', 'out', 'is'], ['examples']);
+      if (examples !== undefined && (!Array.isArray(examples) || !examples.length)) fail('examples: expected at least one [[ARGUMENT, ...], RESULT]');
+      const list = params(input);
+      const taken = list.find(param => states.has(param.name));
+      if (taken) fail(taken.name + ' is also the name of a state value');
+      functions.set(name, { params: list, out: typeOf(out), body: is, ...(examples === undefined ? {} : { examples }) });
     });
   }
   const modes = new Map<string, Fields>();
@@ -435,17 +442,30 @@ export function compileMachine(program: Fields): Machine {
         if (args.length - 1 !== target.params.length) fail(args[0] + ' takes ' + target.params.length + ' arguments');
         const given = target.params.map((param, i) => typed(args[i + 1], param.type, scope, args[0] + '.' + param.name));
         return {
-          type: target.out, code: `${prefix}f_${args[0]}(${given.map(({ code }) => code).join(', ')})`,
-          run: frame => call(args[0], given.map(({ run }) => run(frame))),
+          type: target.out, code: `${prefix}f_${args[0]}(${['m', ...given.map(({ code }) => code)].join(', ')})`,
+          run: frame => call(args[0], given.map(({ run }) => run(frame)), frame),
+        };
+      }
+      case 'each': fail('each is only allowed as the whole value of an array in set');
+      case 'let': {
+        arity(args.length === 3 && typeof args[0] === 'string');
+        const [name, value, body] = args;
+        newName(name, scope);
+        const given = expression(value, scope);
+        const result = expression(body, { ...scope, names: new Map(scope.names).set(name, variable(name, given.type)) });
+        return {
+          type: result.type,
+          code: `({ const ${given.type.kind === 'bool' ? 'bool' : 'int64_t'} v_${name} = ${given.code}; (void)v_${name}; ${result.code}; })`,
+          run(frame) {
+            frame.values.set(name, given.run(frame));
+            return result.run(frame);
+          },
         };
       }
       default: {
         arity(args.length === 6 && typeof args[0] === 'string' && typeof args[2] === 'string' && args[0] !== args[2]);
         const [index, count, carried, declared, start, body] = args;
-        for (const name of [index, carried]) {
-          checkName(name);
-          if (scope.names.has(name) || scope.arrays.has(name)) fail(name + ' already has a meaning here');
-        }
+        for (const name of [index, carried]) newName(name, scope);
         if (!Number.isInteger(count) || count < 1 || count > 65535) fail('the number of rounds must be a constant 1..65535');
         const type = typeOf(declared);
         const first = typed(start, type, scope, carried);
@@ -467,6 +487,11 @@ export function compileMachine(program: Fields): Machine {
       }
     }
   }
+  function newName(name: unknown, scope: Scope): asserts name is string {
+    if (typeof name !== 'string') fail('expected a name, got ' + JSON.stringify(name));
+    checkName(name);
+    if (scope.names.has(name) || scope.arrays.has(name)) fail(name + ' already has a meaning here');
+  }
   function variable(name: string, type: Type): Expr {
     return { type, code: 'v_' + name, run: frame => frame.values.get(name)! };
   }
@@ -486,9 +511,9 @@ export function compileMachine(program: Fields): Machine {
     edges.push([location, 'types.' + type]);
     return { type: { kind: 'enum', name: type }, code: `INT64_C(${index})`, run: () => index };
   }
-  function call(name: string, args: Value[]): Value {
+  function call(name: string, args: Value[], { state, arrays }: Pick<Frame, 'state' | 'arrays'>): Value {
     const target = functions.get(name)!;
-    return target.run!({ now: 0, arrays: new Map(), values: new Map(target.params.map((param, i) => [param.name, args[i]])) });
+    return target.run!({ now: 0, state, arrays, values: new Map(target.params.map((param, i) => [param.name, args[i]])) });
   }
 
   // Returns the scope in which `value` is known to be `truth`.
@@ -506,9 +531,13 @@ export function compileMachine(program: Fields): Machine {
     if (a.kind !== 'int' || b.kind !== 'int') return scope;
     const x: [number, number] = [a.lo, a.hi];
     const y: [number, number] = [b.lo, b.hi];
+    const facts = new Map(scope.facts);
     function below(low: [number, number], high: [number, number], gap: number) {
       low[1] = Math.min(low[1], high[1] - gap);
       high[0] = Math.max(high[0], low[0] + gap);
+      const difference = JSON.stringify(['sub', ...(low === x ? [args[1], args[0]] : args)]);
+      const [lo, hi] = facts.get(difference) ?? [-Infinity, Infinity];
+      facts.set(difference, [Math.max(lo, gap), hi]);
     }
     function exclude(from: [number, number], other: [number, number]) {
       if (other[0] !== other[1]) return;
@@ -529,16 +558,24 @@ export function compileMachine(program: Fields): Machine {
       below(y, x, op === 'lt' ? 0 : 1);
     }
     if (x[0] > x[1] || y[0] > y[1]) fail('this can never run: ' + JSON.stringify(value) + ' is always ' + !truth);
-    const facts = new Map(scope.facts);
     if (typeof args[0] !== 'number') facts.set(JSON.stringify(args[0]), x);
     if (typeof args[1] !== 'number') facts.set(JSON.stringify(args[1]), y);
     return { ...scope, facts };
   }
 
+  const arrays: Scope['arrays'] = new Map();
+  const readable: Scope['names'] = new Map();
+  for (const [name, { type, size }] of states) {
+    if (size !== undefined) arrays.set(name, { type, size });
+    else readable.set(name, { type, code: read(type, 'm->s_' + name), run: frame => frame.state.get(name)!, id: 'state.' + name });
+  }
+  const base: Scope['names'] = new Map(readable).set('now', { type: { kind: 'int', lo: 0, hi: maxTime }, code: 'now', run: frame => frame.now });
+
   for (const [name, target] of functions) {
     part('functions.' + name + '.is', () => {
-      const names = new Map(target.params.map(param => [param.name, variable(param.name, param.type)]));
-      const { run, code } = typed(target.body, target.out, { names, arrays: new Map(), facts: new Map() }, name);
+      const names = new Map(readable);
+      for (const param of target.params) names.set(param.name, variable(param.name, param.type));
+      const { run, code } = typed(target.body, target.out, { names, arrays, facts: new Map() }, name);
       target.run = run;
       target.code = code;
     });
@@ -549,23 +586,20 @@ export function compileMachine(program: Fields): Machine {
     const reached = new Set(calls(name));
     for (const next of reached) for (const target of calls(next)) reached.add(target);
     if (reached.has(name)) problems.push({ id: 'functions.' + name, problem: 'recursion is not allowed; use loop' });
+    const readsState = [name, ...reached].some(item => edges.some(([from, to]) => from === 'functions.' + item + '.is' && to.startsWith('state.')));
+    const { examples } = functions.get(name)!;
+    if (!readsState && !examples) problems.push({ id: 'functions.' + name, problem: 'missing: examples' });
+    if (readsState && examples) problems.push({ id: 'functions.' + name + '.examples', problem: 'a function that reads state has no examples; scenarios must run it' });
   }
 
-  const base = new Map<string, Expr & { id?: string }>([
-    ['now', { type: { kind: 'int', lo: 0, hi: maxTime }, code: 'now', run: frame => frame.now }],
-  ]);
-  const arrays: Scope['arrays'] = new Map();
-  for (const [name, { type, size }] of states) {
-    if (size !== undefined) arrays.set(name, { type, size });
-    else base.set(name, { type, code: read(type, 'm->s_' + name), run: frame => frame.values.get(name)!, id: 'state.' + name });
-  }
   const code: string[] = [];
 
-  function compileCases(id: string, value: unknown, list: Param[], symbol: string, timeout: boolean): Case[] {
+  function compileCases(id: string, value: unknown, list: Param[], symbol: string, timeout: boolean, until?: unknown): Handler {
     if (!object(value) || !Object.keys(value).length) fail('expected named cases');
     const names = new Map(base);
     for (const param of list) names.set(param.name, variable(param.name, param.type));
     let scope: Scope | undefined = { names, arrays, facts: new Map() };
+    if (until !== undefined) scope = refine(['le', until, 'now'], true, scope);
     const lines = [`static void ${symbol}(${prefix}Machine *m, int64_t now${signatureOf(list)}) {`,
       '  (void)now;', ...list.map(param => `  (void)v_${param.name};`)];
     const cases: Case[] = [];
@@ -588,16 +622,16 @@ export function compileMachine(program: Fields): Machine {
           scope = test && part(caseId + '.if', () => refine(fields.if, false, outer));
         }
         if (!inner) return;
-        const { run, code: body } = compileCase(caseId, fields, inner, timeout);
+        const { run, code: body } = compileCase(caseId, fields, inner, timeout && until === undefined);
         cases.push({ branch: ran, run, ...(test ? { test: test.run } : {}) });
         lines.push(test ? `  if (${test.code}) {` : '  {', ...body.map(line => '    ' + line), '    return;', '  }');
       });
     }
     code.push(lines.join('\n') + '\n}');
-    return cases;
+    return { cases, symbol };
   }
 
-  function compileCase(id: string, fields: Fields, scope: Scope, timeout: boolean) {
+  function compileCase(id: string, fields: Fields, scope: Scope, leave: boolean) {
     const compute: string[] = [];
     const store: string[] = [];
     const send: string[] = [];
@@ -626,13 +660,36 @@ export function compileMachine(program: Fields): Machine {
             id: location,
             run(frame) {
               const result = expr.run(frame);
-              return () => frame.values.set(name, result);
+              return () => frame.state.set(name, result);
+            },
+          });
+          return;
+        }
+        if (Array.isArray(value) && value[0] === 'each') {
+          if (value.length !== 3) fail('expected ' + machineOperators.get('each')!.form);
+          const [, index, item] = value;
+          newName(index, scope);
+          const { size } = target;
+          const names = new Map(scope.names).set(index, variable(index, { kind: 'int', lo: 0, hi: size - 1 }));
+          const expr = typed(item, target.type, { ...scope, names }, name);
+          const copy = 'n' + count++;
+          compute.push(`${storage(target.type)} ${copy}[${size}];`,
+            `for (int64_t v_${index} = 0; v_${index} < ${size}; v_${index}++) ${copy}[v_${index}] = ${cast}${expr.code};`);
+          store.push(`for (int64_t i = 0; i < ${size}; i++) m->s_${name}[i] = ${copy}[i];`);
+          writes.push({
+            id: location,
+            run(frame) {
+              const result = Array.from({ length: size }, (_, i) => {
+                frame.values.set(index, i);
+                return expr.run(frame);
+              });
+              return () => frame.arrays.set(name, result);
             },
           });
           return;
         }
         if (!Array.isArray(value) || !value.length || !value.every(pair => Array.isArray(pair) && pair.length === 2)) {
-          fail(name + ' is an array; expected [[INDEX, value], ...]');
+          fail(name + ' is an array; expected [[INDEX, value], ...] or ["each", "INDEX", value]');
         }
         for (const [at, item] of value) {
           const index = typed(at, { kind: 'int', lo: 0, hi: target.size - 1 }, scope, 'an index of ' + name);
@@ -665,7 +722,7 @@ export function compileMachine(program: Fields): Machine {
     }
     part(id + '.go', () => {
       if (go === 'stay') {
-        if (timeout) fail('a timeout must go to a mode; name the current mode to wait again');
+        if (leave) fail('this timeout must go to a mode; name the current mode to wait again');
         return;
       }
       if (typeof go !== 'string' || !modes.has(go)) fail('expected the name of a mode or "stay"');
@@ -687,8 +744,30 @@ export function compileMachine(program: Fields): Machine {
     return { run, code: [...compute, ...store, ...send] };
   }
 
-  const waits = new Map<string, { ms: number; cases: Case[] }>();
-  const handlers = new Map<string, Map<string, Case[]>>();
+  const shared = new Map<string, Handler & { on: string }>();
+  for (const [name, value] of section('handlers')) {
+    const id = 'handlers.' + name;
+    part(id, () => {
+      const { on, cases } = shape(value, ['on', 'cases']);
+      const list = on === 'timeout' ? [] : events.get(on as string);
+      if (!list) fail('on: expected an event or "timeout", got ' + JSON.stringify(on));
+      if (on !== 'timeout') edges.push([id, 'events.' + on]);
+      const handler = part(id + '.cases', () => compileCases(id + '.cases', cases, list, prefix + 'handler_' + name, on === 'timeout'));
+      if (handler) shared.set(name, { ...handler, on: String(on) });
+    });
+  }
+  function handle(id: string, value: unknown, on: string, compile: () => Handler): Handler | undefined {
+    if (!object(value) || !Object.hasOwn(value, 'use')) return compile();
+    const { use } = shape(value, ['use']);
+    if (!object(program.handlers) || !Object.hasOwn(program.handlers, String(use))) fail('unknown handler: ' + JSON.stringify(use));
+    edges.push([id, 'handlers.' + use]);
+    const handler = shared.get(String(use));
+    if (handler && handler.on !== on) fail(use + ' handles ' + handler.on + ', not ' + on);
+    return handler;
+  }
+
+  const waits = new Map<string, Wait>();
+  const handlers = new Map<string, Map<string, Handler>>();
   const handled = new Set<string>();
   for (const [mode, { wait, on }] of modes) {
     const id = 'modes.' + mode;
@@ -697,12 +776,35 @@ export function compileMachine(program: Fields): Machine {
         sentence(shape(wait, ['forever']).forever, 'forever: the reason');
         return;
       }
-      const { ms, then } = shape(wait, ['ms', 'then']);
-      if (!Number.isInteger(ms) || Number(ms) < 1 || Number(ms) > 2 ** 31) fail('ms must be 1..' + 2 ** 31);
-      const cases = part(id + '.wait.then', () => compileCases(id + '.wait.then', then, [], prefix + 'timeout_' + mode, true));
-      if (cases) waits.set(mode, { ms: Number(ms), cases });
+      const compile = (until?: unknown) => part(id + '.wait.then', () => handle(id + '.wait.then', (wait as Fields).then, 'timeout',
+        () => compileCases(id + '.wait.then', (wait as Fields).then, [], prefix + 'timeout_' + mode, true, until)));
+      if (object(wait) && Object.hasOwn(wait, 'until')) {
+        const { until } = shape(wait, ['until', 'then']);
+        const time = part(id + '.wait.until', () => {
+          const expr = expression(until, { names: readable, arrays, facts: new Map() });
+          int(expr, until);
+          return expr;
+        });
+        const handler = time && compile(until);
+        // At most one timeout per millisecond, so a time in the past cannot keep the machine busy forever.
+        if (handler) {
+          waits.set(mode, {
+            ...handler, due: machine => Math.max(Number(time.run(machine)), machine.now, machine.fired + 1),
+            code: `{
+      int64_t due = ${time.code};
+      if (due < m->now) due = m->now;
+      return due > m->fired ? due : m->fired + 1;
+    }`,
+          });
+        }
+        return;
+      }
+      const { ms } = shape(wait, ['ms', 'then']);
+      if (!Number.isInteger(ms) || Number(ms) < 1 || Number(ms) > 2 ** 31) fail('ms must be a constant 1..' + 2 ** 31 + '; use until for a computed time');
+      const handler = compile();
+      if (handler) waits.set(mode, { ...handler, due: machine => machine.entered + Number(ms), code: `return m->entered + ${ms};` });
     });
-    const known = new Map<string, Case[]>();
+    const known = new Map<string, Handler>();
     handlers.set(mode, known);
     part(id + '.on', () => {
       if (!object(on)) fail('expected an object with every event');
@@ -719,7 +821,8 @@ export function compileMachine(program: Fields): Machine {
             return;
           }
           handled.add(event);
-          known.set(event, compileCases(target, value, list, prefix + 'on_' + mode + '_' + event, false));
+          const handler = handle(target, value, event, () => compileCases(target, value, list, prefix + 'on_' + mode + '_' + event, false));
+          if (handler) known.set(event, handler);
         });
       }
     });
@@ -733,6 +836,7 @@ export function compileMachine(program: Fields): Machine {
     unused('types', types.keys(), 'unused type');
     unused('state', states.keys(), 'nothing reads this value');
     unused('functions', functions.keys(), 'nothing calls this function');
+    unused('handlers', shared.keys(), 'no mode uses this handler');
     unused('outputs', outputs.keys(), 'nothing emits this output');
     for (const event of events.keys()) if (!handled.has(event)) problems.push({ id: 'events.' + event, problem: 'every mode ignores this event' });
   }
@@ -746,8 +850,9 @@ export function compileMachine(program: Fields): Machine {
   function advance(machine: Running, now: number) {
     while (true) {
       const wait = waits.get(machine.mode);
-      if (!wait || machine.entered + wait.ms > now) break;
-      machine.now = machine.entered + wait.ms;
+      const due = wait?.due(machine);
+      if (!wait || due === undefined || due > now) break;
+      machine.now = machine.fired = due;
       step(machine, wait.cases);
     }
     machine.now = now;
@@ -757,9 +862,9 @@ export function compileMachine(program: Fields): Machine {
       fail('steps: expected [[TIME, EVENT, value, ...], ...]');
     }
     const begin = steps[0][0];
-    const machine: Running = { now: begin, entered: begin, mode: String(program.first), outputs: [], values: new Map(), arrays: new Map() };
+    const machine: Running = { now: begin, entered: begin, fired: -1, mode: String(program.first), outputs: [], state: new Map(), values: new Map(), arrays: new Map() };
     for (const [name, { size, start }] of states) {
-      if (size === undefined) machine.values.set(name, start);
+      if (size === undefined) machine.state.set(name, start);
       else machine.arrays.set(name, Array(size).fill(start));
     }
     for (const [i, [time, event, ...args]] of steps.entries()) {
@@ -770,10 +875,10 @@ export function compileMachine(program: Fields): Machine {
       if (args.length !== list.length) fail(at + event + ' takes ' + list.length + ' values');
       const values = (args as unknown[]).map((arg, j) => constant(arg, list[j].type));
       advance(machine, time);
-      const cases = event === undefined ? undefined : handlers.get(machine.mode)!.get(event);
-      if (!cases) continue;
+      const handler = event === undefined ? undefined : handlers.get(machine.mode)!.get(event);
+      if (!handler) continue;
       for (const [j, param] of list.entries()) machine.values.set(param.name, values[j]);
-      step(machine, cases);
+      step(machine, handler.cases);
     }
     return { outputs: machine.outputs, input: lines(steps) };
   }
@@ -782,12 +887,12 @@ export function compileMachine(program: Fields): Machine {
   }
 
   for (const [name, target] of functions) {
-    for (const [i, example] of target.examples.entries()) {
+    for (const [i, example] of (target.examples ?? []).entries()) {
       part('functions.' + name + '.examples', () => {
         if (!Array.isArray(example) || example.length !== 2 || !Array.isArray(example[0]) || example[0].length !== target.params.length) {
           fail('example ' + i + ': expected [[ARGUMENT, ...], RESULT]');
         }
-        const result = external(call(name, (example[0] as unknown[]).map((arg, j) => constant(arg, target.params[j].type))), target.out);
+        const result = external(call(name, (example[0] as unknown[]).map((arg, j) => constant(arg, target.params[j].type)), { state: new Map(), arrays: new Map() }), target.out);
         if (result !== example[1]) fail('example ' + i + ': expected ' + JSON.stringify(example[1]) + ', got ' + JSON.stringify(result));
       });
     }
@@ -816,11 +921,11 @@ export function compileMachine(program: Fields): Machine {
   skipped = undefined;
   for (const [i, item] of branches.entries()) item.hit = hits[i];
   problems.push(...branches.filter(({ hit }) => !hit).map(({ id, problem }) => ({ id, problem })));
-  finish();
+  if (!draft) finish();
 
   const machineType = prefix + 'Machine';
   const signature = (name: string, target: { params: Param[]; out: Type }) =>
-    `static ${target.out.kind === 'bool' ? 'bool' : 'int64_t'} ${prefix}f_${name}(${target.params.map(param => 'int64_t v_' + param.name).join(', ') || 'void'})`;
+    `static ${target.out.kind === 'bool' ? 'bool' : 'int64_t'} ${prefix}f_${name}(const ${machineType} *m${signatureOf(target.params)})`;
   const limits = (items: Param[]) => items.flatMap(({ name, type }) => {
     const [lo, hi] = type.kind === 'int' ? [type.lo, type.hi] : [0, type.kind === 'bool' ? 1 : enums.get(type.name)!.length - 1];
     return [`v_${name} < ${literal(lo)}`, `v_${name} > ${literal(hi)}`];
@@ -836,31 +941,32 @@ export function compileMachine(program: Fields): Machine {
   void *host;
   int64_t now;
   int64_t entered;
+  int64_t fired;
   uint16_t mode;
 ${[...states].map(([name, { type, size }]) => `  ${storage(type)} s_${name}${size === undefined ? '' : `[${size}]`};\n`).join('')}} ${machineType};`,
     `enum { ${[...modes.keys()].map(mode => prefix + 'mode_' + mode).join(', ')} };`,
     ...[...enums].map(([name, items]) => `enum { ${items.map(item => prefix + name + '_' + item).join(', ')} };`),
     `// The host defines these.\n` + [...outputs].map(([name, items]) => `void ${prefix}output_${name}(void *host, int64_t now${signatureOf(items)});`).join('\n'),
     ...[...functions].map(([name, target]) => signature(name, target) + ';'),
-    ...[...functions].map(([name, target]) => signature(name, target) + ' {\n' + target.params.map(param => `  (void)v_${param.name};\n`).join('') +
+    ...[...functions].map(([name, target]) => signature(name, target) + ' {\n  (void)m;\n' + target.params.map(param => `  (void)v_${param.name};\n`).join('') +
       '  return ' + target.code + ';\n}'),
     ...code,
     `void ${prefix}start(${machineType} *m, int64_t now, void *host) {
-  *m = (${machineType}){.host = host, .now = now, .entered = now, .mode = ${prefix}mode_${program.first}};
+  *m = (${machineType}){.host = host, .now = now, .entered = now, .fired = -1, .mode = ${prefix}mode_${program.first}};
 ${[...states].map(([name, { size, start }]) => size === undefined ? `  m->s_${name} = ${start};\n`
     : `  for (int64_t i = 0; i < ${size}; i++) m->s_${name}[i] = ${start};\n`).join('')}}`,
     `// Returns the time at which ${prefix}advance has work to do, or -1 if there is none.
 int64_t ${prefix}deadline(const ${machineType} *m) {
   switch (m->mode) {
-${[...waits].map(([mode, { ms }]) => `    case ${prefix}mode_${mode}: return m->entered + ${ms};\n`).join('')}    default: return -1;
+${[...waits].map(([mode, { code }]) => `    case ${prefix}mode_${mode}: ${code}\n`).join('')}    default: return -1;
   }
 }`,
     `bool ${prefix}advance(${machineType} *m, int64_t now) {
   if (now < m->now || now > INT64_C(${maxTime})) return false;
   for (int64_t due = ${prefix}deadline(m); due >= 0 && due <= now; due = ${prefix}deadline(m)) {
-    m->now = due;
+    m->now = m->fired = due;
     switch (m->mode) {
-${[...waits.keys()].map(mode => `      case ${prefix}mode_${mode}: ${prefix}timeout_${mode}(m, due); break;\n`).join('')}      default: break;
+${[...waits].map(([mode, { symbol }]) => `      case ${prefix}mode_${mode}: ${symbol}(m, due); break;\n`).join('')}      default: break;
     }
   }
   m->now = now;
@@ -869,8 +975,8 @@ ${[...waits.keys()].map(mode => `      case ${prefix}mode_${mode}: ${prefix}time
     ...[...events].map(([name, items]) => `bool ${prefix}event_${name}(${machineType} *m, int64_t now${signatureOf(items)}) {
 ${items.length ? `  if (${limits(items).join(' || ')}) return false;\n` : ''}  if (!${prefix}advance(m, now)) return false;
   switch (m->mode) {
-${[...handlers].filter(([, known]) => known.has(name)).map(([mode]) =>
-    `    case ${prefix}mode_${mode}: ${prefix}on_${mode}_${name}(m, now${items.map(param => ', v_' + param.name).join('')}); break;\n`).join('')}    default: break;
+${[...handlers].filter(([, known]) => known.has(name)).map(([mode, known]) =>
+    `    case ${prefix}mode_${mode}: ${known.get(name)!.symbol}(m, now${items.map(param => ', v_' + param.name).join('')}); break;\n`).join('')}    default: break;
   }
   return true;
 }`),
@@ -900,5 +1006,5 @@ ${items.map((param, i) => `    if (!read_value(words[${i + 1}], ${tableOf(param.
 }
 int main(int argc, char **argv) { return run_lines(argc, argv, start, handle); }`,
   ].join('\n\n') + '\n';
-  return { simulate, edges, code: source, driver, scenarios };
+  return { simulate, edges, code: source, driver, scenarios, incomplete: problems };
 }

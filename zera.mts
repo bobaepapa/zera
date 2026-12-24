@@ -162,8 +162,8 @@ function compile(program: Block) {
   return { main, types };
 }
 
-function prepare(path: string, program: Block) {
-  if (isMachine(program)) return { program, types: new Map<string, Kind>(), machine: compileMachine(program) };
+function prepare(path: string, program: Block, draft = false) {
+  if (isMachine(program)) return { program, types: new Map<string, Kind>(), machine: compileMachine(program, draft) };
   if (!Object.hasOwn(program, 'stream')) return { program, ...compile(program) };
   const { checksum } = program;
   if (typeof checksum !== 'string' || !/^[\w-]+\.zr$/.test(checksum)) throw Error('Expected sibling checksum graph');
@@ -186,8 +186,9 @@ async function cli(args: string[]) {
     throw Error('Usage: zera ' + [...commands.values()].map(({ form }) => form).join(' | '));
   }
   if (command === 'build' || command === 'run') {
-    const plan = prepare(path, readProgram(path));
+    const plan = prepare(path, readProgram(path), command === 'run');
     const machine = 'machine' in plan ? plan.machine : undefined;
+    if (machine?.incomplete.length) console.error(JSON.stringify({ warning: 'zera check still finds ' + new Problems(machine.incomplete).message }));
     if (command === 'run' && !('driver' in plan) && !('machine' in plan)) {
       if (!/^(?:[0-9a-f]{2})*$/i.test(arg)) throw Error('Expected hexadecimal byte pairs');
       const result = plan.main.evaluate({ input: Buffer.from(arg, 'hex'), values: new Map() });

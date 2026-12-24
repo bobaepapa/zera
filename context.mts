@@ -178,7 +178,7 @@ function graphNames(look: Look, program: Fields, path: string[], value: unknown)
 }
 
 function machineNames(look: Look, path: string[], value: unknown) {
-  if (path[0] !== 'modes' && path[0] !== 'functions') return;
+  if (!['modes', 'functions', 'handlers'].includes(path[0])) return;
   if (object(value)) {
     for (const [name, item] of Object.entries(value)) machineNames(look, [...path, name], item);
     return;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -46,7 +46,8 @@ function calculator(value, type, steps) {
   return {
     machine: 'calc', events: { e: { a: [-9, 1000], b: [0, 40] } }, outputs: { r: { v: type } },
     state: { list: { type: [0, 40], start: 3, size: 41 } }, first: 'on',
-    modes: { on: { wait: { forever: 'test' }, on: { e: { all: { set: { list: [['b', 'b']] }, emit: [['r', value], ['r', ['at', 'list', 'b']]], go: 'stay' } } } } },
+    functions: { peek: { in: { from: [0, 40] }, out: [0, 41], is: ['add', ['at', 'list', 'from'], 1] } },
+    modes: { on: { wait: { forever: 'test' }, on: { e: { all: { set: { list: ['each', 'k', ['if', ['eq', 'k', 'b'], 'b', ['at', 'list', 'k']]] }, emit: [['r', value], ['r', ['call', 'peek', 'b']]], go: 'stay' } } } } },
     scenarios: { all: { requirement: 'test', steps, expect: [] } },
   };
 }
@@ -110,13 +111,18 @@ test('inferred ranges hold and native arithmetic agrees on random expressions', 
     return [['eq', 'lt', 'le'][pick(3)], integer(depth - 1), integer(depth - 1)];
   }
   function integer(depth, names = ['a', 'b']) {
-    const kind = pick(20);
+    const kind = pick(23);
     if (depth <= 0 || kind < 3) return pick(3) ? names[pick(names.length)] : pick(50) - 5;
     if (kind < 6) return ['if', bool(depth - 1), integer(depth - 1, names), integer(depth - 1, names)];
     if (kind === 6) return ['at', 'list', integer(depth - 1, names)];
     if (kind === 7) {
       const [index, sum] = ['i' + loops, 's' + loops++];
       return ['loop', index, 1 + pick(6), sum, [0, 999], integer(depth - 1, names), ['mod', ['add', 1000, integer(depth - 1, [...names, index, sum])], 1000]];
+    }
+    if (kind === 8) return ['call', 'peek', ['mod', ['max', 0, integer(depth - 1, names)], 41]];
+    if (kind < 11) {
+      const name = 'l' + loops++;
+      return ['let', name, integer(depth - 1, names), integer(depth - 1, [...names, name, name])];
     }
     return [two[pick(two.length)], integer(depth - 1, names), integer(depth - 1, names)];
   }
@@ -142,7 +148,7 @@ test('inferred ranges hold and native arithmetic agrees on random expressions', 
     machines.push(compileMachine(program));
   }
   assert.equal(machines.length, 150);
-  for (const op of [...two, 'if', 'at', 'loop', 'eq', 'lt', 'le', 'not', 'and', 'or']) assert.ok(seen.has(op), op);
+  for (const op of [...two, 'if', 'at', 'loop', 'let', 'call', 'eq', 'lt', 'le', 'not', 'and', 'or']) assert.ok(seen.has(op), op);
   // One binary for all programs, because starting clang for each would take minutes.
   const dir = directory(t);
   const bodies = machines.map(({ code, driver }, i) => (code + driver.replace('#include "machine.h"', '')
@@ -172,7 +178,9 @@ test('leaving something out is an error', () => {
   rejects('modes.waiting.on.byte.value', /^missing: if$/, program => { delete program.modes.waiting.on.byte.value.if; });
   rejects('modes.waiting.wait.then.giveUp.go', /timeout must go to a mode/, program => { program.modes.waiting.wait.then.giveUp.go = 'stay'; });
   rejects('state.unit', /^missing: start$/, program => { delete program.state.unit.start; });
+  rejects('functions.crcStep', /^missing: examples$/, program => { delete program.functions.crcStep.examples; });
   rejects('functions.crcStep', /examples/, program => { program.functions.crcStep.examples = []; });
+  rejects('scenarios.read', /nonempty sentence, got \["a"\]$/, program => { program.scenarios.read.requirement = ['a']; });
   rejects('scenarios.read', /^missing: requirement$/, program => { delete program.scenarios.read.requirement; });
 });
 
@@ -208,6 +216,105 @@ test('an assignment that no scenario needs is an error', () => {
   for (const name of ['unit', 'address', 'tries', 'crc', 'length']) {
     rejects('scenarios.again', /^expected /, program => { delete program.modes.idle.on.request.start.set[name]; });
   }
+});
+
+// Four timers share one mode. Event `arm` sets one to a time that can be in the past, and several can end together.
+const timers = {
+  machine: 'timers', types: { index: [0, 3], time: [0, 2 ** 52] }, first: 'idle',
+  state: { due: { type: 'time', start: 2 ** 52, size: 4 }, rings: { type: [0, 9], start: 0 } },
+  events: { arm: { timer: 'index', when: 'time' }, again: {} }, outputs: { ring: { t0: 'bool', t1: 'bool', t2: 'bool', t3: 'bool', wait: 'time' }, count: { rings: [0, 9] } },
+  functions: {
+    next: { in: {}, out: 'time', is: ['loop', 'i', 4, 'first', 'time', 2 ** 52, ['min', 'first', ['at', 'due', 'i']]] },
+    ended: { in: { i: 'index', time: 'time' }, out: 'bool', is: ['le', ['at', 'due', 'i'], 'time'] },
+  },
+  handlers: {
+    arm: { on: 'arm', cases: { set: { set: { due: [['timer', 'when']] }, go: 'run' } } },
+    count: { on: 'again', cases: { all: { emit: [['count', 'rings']], go: 'stay' } } },
+  },
+  modes: {
+    idle: { wait: { forever: 'no timer was ever set' }, on: { arm: { use: 'arm' }, again: { use: 'count' } } },
+    run: {
+      wait: { until: ['call', 'next'], then: { ring: {
+        set: { due: ['each', 'j', ['if', ['call', 'ended', 'j', 'now'], 2 ** 52, ['at', 'due', 'j']]], rings: ['mod', ['add', 'rings', 1], 10] },
+        emit: [['ring', ...[0, 1, 2, 3].map(i => ['call', 'ended', i, 'now']), ['let', 'first', ['call', 'next'], ['if', ['le', 'first', 'now'], ['sub', 'now', 'first'], 0]]]], go: 'stay',
+      } } },
+      on: { arm: { use: 'arm' }, again: { use: 'count' } },
+    },
+  },
+  scenarios: {},
+};
+
+test('computed waits, shared handlers and draft runs agree in the checker and in native code', t => {
+  assert.throws(() => compileMachine(timers), Problems);
+  const machine = compileMachine(timers, true);
+  assert.ok(machine.incomplete.length > 0);
+  const pick = random(3);
+  const steps = [];
+  const expected = [];
+  const due = [2 ** 52, 2 ** 52, 2 ** 52, 2 ** 52];
+  let last = -1;
+  let rings = 0;
+  let now = 0;
+  function pass(until) {
+    for (; now <= until; now++) {
+      if (now > last && Math.min(...due) <= now) {
+        expected.push([now, 'ring', ...due.map(time => time <= now), now - Math.min(...due)]);
+        for (const i of due.keys()) if (due[i] <= now) due[i] = 2 ** 52;
+        last = now;
+        rings = (rings + 1) % 10;
+      }
+    }
+    now = until;
+  }
+  for (let i = 0, time = 0; i < 4000; i++) {
+    time += pick(4) ? pick(3) : pick(20);
+    pass(time);
+    if (pick(5) === 0) {
+      steps.push([time, 'again']);
+      expected.push([time, 'count', rings]);
+    } else {
+      const timer = pick(4);
+      due[timer] = Math.max(0, time - 5 + pick(20));
+      steps.push([time, 'arm', timer, due[timer]]);
+    }
+  }
+  steps.push([steps.at(-1)[0] + 100]);
+  pass(steps.at(-1)[0]);
+  assert.deepEqual(native(t, machine, steps), expected);
+});
+
+test('a machine can run before its scenarios are complete, but not build', t => {
+  const dir = directory(t);
+  const file = join(dir, 'draft.zr');
+  const input = join(dir, 'input');
+  writeFileSync(file, JSON.stringify(timers));
+  writeFileSync(input, '0 arm 2 5\n9\n');
+  const run = zera('run', file, input);
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, '5 ring false false true false 0\n');
+  assert.match(JSON.parse(run.stderr).warning, /^zera check still finds \d+ problems$/);
+  assert.equal(zera('build', file, '-o', join(dir, 'draft')).status, 2);
+  assert.ok(!existsSync(join(dir, 'draft')));
+});
+
+test('the new parts of a machine are checked', () => {
+  function found(change) {
+    const program = structuredClone(timers);
+    change(program);
+    return JSON.stringify(problems(program));
+  }
+  assert.match(found(program => { program.modes.run.wait.until = 'now'; }), /unknown name: now/);
+  assert.match(found(program => { program.functions.next.is = 'now'; }), /unknown name: now/);
+  assert.match(found(program => { program.modes.run.on.again.use = 'arm'; }), /arm handles arm, not again/);
+  assert.match(found(program => { program.modes.run.on.again.use = 'none'; }), /unknown handler/);
+  assert.match(found(program => { program.functions.next.examples = [[[], 1]]; }), /reads state has no examples/);
+  assert.match(found(program => { program.modes.run.on.arm = { set: { set: { due: [['timer', ['each', 'i', 1]]] }, go: 'stay' } }; }), /each is only allowed/);
+  assert.match(found(program => { program.modes.run.wait = { ms: 5, then: { x: { go: 'stay' } } }; }), /this timeout must go to a mode/);
+  assert.match(found(program => { program.modes.run.on.again = { ignore: 'x' }; program.modes.idle.on.again = { ignore: 'x' }; }), /no mode uses this handler/);
+  assert.match(found(program => { program.functions.next.in = { rings: 'time' }; }), /also the name of a state value/);
+  assert.match(found(program => { program.events.timeout = {}; }), /reserved name: timeout/);
+  // Without the condition, the difference of two times can be negative.
+  assert.match(found(program => { program.modes.run.wait.then.ring.emit[0][5] = ['sub', 'now', ['at', 'due', 0]]; }), /can be -/);
 });
 
 test('every problem is reported at once with its ID', t => {
@@ -283,9 +390,9 @@ int main(void) {
 
 test('the compiler accepts exactly the operators that help explains', () => {
   for (const [name, { form }] of [...machineOperators]) {
-    // now is a value, and call needs a declared function; the RTU example uses call.
-    if (name === 'now' || name === 'call') continue;
-    const [op, ...operands] = JSON.parse(form.replace(', ...', '').replace(/\b(integer|value|START|NEXT|ROUNDS)\b/g, '1')
+    // Not expressions that stand alone. Other tests use them.
+    if (['now', 'call', 'each'].includes(name)) continue;
+    const [op, ...operands] = JSON.parse(form.replace(', ...', '').replace(/\b(integer|value|START|NEXT|ROUNDS|RESULT)\b/g, '1')
       .replace(/\bbool\b/g, 'true').replace(/\btype\b/g, '[0,9]').replace('ARRAY', 'list'));
     const value = [op, ...operands];
     const found = () => problems(calculator(value, [0, 99], [[0]]));

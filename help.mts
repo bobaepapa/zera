@@ -164,27 +164,30 @@ export const machineOperators = table<Operator>({
   if: { form: '["if", bool, value, value]', meaning: 'the second operand if the first is true, otherwise the third. Examples or scenarios must run both sides' },
   at: { form: '["at", "ARRAY", integer]', meaning: 'one element of a state value with a size; the index must be provably inside it' },
   loop: { form: '["loop", "INDEX", ROUNDS, "ACC", type, START, NEXT]', meaning: 'ACC starts as START and becomes NEXT in each round, while INDEX counts from 0. ROUNDS is a constant 1 to 65535. The last ACC is the value' },
+  let: { form: '["let", "NAME", value, RESULT]', meaning: 'gives a value a name inside RESULT, which is the value of the whole expression. The name must be new' },
+  each: { form: '["each", "INDEX", value]', meaning: 'only in set, as the whole value of an array: the new value of every element, with INDEX counting from 0. The generated C keeps a copy of the array on the stack' },
   call: { form: '["call", "FUNCTION", value, ...]', meaning: 'result of a function' },
   now: { type: 'integer', form: '"now"', meaning: 'time of this event or timeout in ms, 0..4503599627370496' },
 });
 
 const machineParts = table({
-  machine: { form: '"NAME"', meaning: 'marks a machine: a program that reacts to events, changes its state and emits outputs. NAME starts every name in the generated C. All expressions of one event read the values from its start. Every integer operation must be proven to stay in range, and conditions of earlier cases, if, and, or count as proof. Every problem in the program is reported at once as {"id", "problem"}' },
+  machine: { form: '"NAME"', meaning: 'marks a machine: a program that reacts to events, changes its state and emits outputs. NAME starts every name in the generated C. All expressions of one event read the values from its start. Every integer operation must be proven to stay in range, and conditions of earlier cases, if, and, or count as proof; after ["le", A, B], ["sub", B, A] is known to be 0 or more. Every problem in the program is reported at once as {"id", "problem"}' },
   types: { form: '{"NAME": [LOWEST, HIGHEST] or ["ITEM", ...], ...}', example: { byte: [0, 255], reason: ['timeout', 'badReply'] }, meaning: 'optional named types. A type is a name, [LOWEST, HIGHEST] or "bool". Write an item as "TYPE.ITEM" in an expression and as "ITEM" in start, steps, expect and examples' },
   state: { form: '{"NAME": {"type": type, "start": value, "size": COUNT}, ...}', example: { tries: { type: [0, 3], start: 0 }, buffer: { type: 'byte', start: 0, size: 64 } }, meaning: 'optional values kept between events. size makes an array of 1 to 65535 elements. Every value must be read somewhere' },
   events: { form: '{"NAME": {"VALUE": type, ...}, ...}', meaning: 'what the outside can send. A value outside its type is refused before the machine sees it' },
   outputs: { form: '{"NAME": {"VALUE": type, ...}, ...}', meaning: 'everything the machine can do to the outside' },
-  functions: { form: '{"NAME": {"in": {"VALUE": type, ...}, "out": type, "is": expression, "examples": [[[ARGUMENT, ...], RESULT], ...]}, ...}', meaning: 'optional pure functions, which read only their own values. Examples run at every check. Recursion is not allowed' },
+  functions: { form: '{"NAME": {"in": {"VALUE": type, ...}, "out": type, "is": expression, "examples": [[[ARGUMENT, ...], RESULT], ...]}, ...}', meaning: 'optional functions. They can read state and arrays, but not now or event values, so pass those. Examples run at every check; they are required unless the function reads state, and then they are not allowed. Recursion is not allowed' },
+  handlers: { form: '{"NAME": {"on": EVENT or "timeout", "cases": cases}, ...}', meaning: 'optional cases that several modes share. Write {"use": "NAME"} in place of the cases of an event or of then. In a shared timeout, go cannot be stay' },
   first: { form: '"MODE"', meaning: 'mode in which the machine starts' },
-  modes: { form: '{"NAME": {"wait": wait, "on": {EVENT: cases or {"ignore": REASON}, ...}}, ...}', meaning: 'the machine is in one mode at a time. Every mode must say what each event does and how long it may wait' },
-  scenarios: { form: '{"NAME": {"requirement": SENTENCE, "steps": [[TIME, EVENT, value, ...], ...], "expect": [[TIME, OUTPUT, value, ...], ...]}, ...}', meaning: 'requirements in plain words with an exact run. They run at every check, and every case and both sides of every if must run in at least one. Each assignment in set must matter: at least one scenario must fail without it. The first TIME starts the machine; [TIME] alone only lets time pass' },
+  modes: { form: '{"NAME": {"wait": wait, "on": {EVENT: cases, {"use": HANDLER} or {"ignore": REASON}, ...}}, ...}', meaning: 'the machine is in one mode at a time. Every mode must say what each event does and how long it may wait' },
+  scenarios: { form: '{"NAME": {"requirement": SENTENCE, "steps": [[TIME, EVENT, value, ...], ...], "expect": [[TIME, OUTPUT, value, ...], ...]}, ...}', meaning: 'requirements in plain words with an exact run. They run at every check, and every case and both sides of every if must run in at least one. Each assignment in set must matter: at least one scenario must fail without it. Names cannot be an operator, now, bool, ignore, stay or use. The first TIME starts the machine; [TIME] alone only lets time pass' },
 });
 
 const modeFields = table({
-  wait: { form: '{"ms": 1..2147483648, "then": cases} or {"forever": REASON}', meaning: 'longest stay in the mode, counted from the last go. Then the cases run at the exact deadline, before an event with the same time, and must go to a mode' },
-  on: { form: '{EVENT: cases or {"ignore": REASON}, ...}', meaning: 'must contain every event' },
+  wait: { form: '{"ms": 1..2147483648, "then": cases}, {"until": TIME, "then": cases} or {"forever": REASON}', meaning: 'when the cases in then run, before an event with the same time. ms is a constant counted from the last go, and its cases must go to a mode. until is an integer expression over state, worked out again after every event, for computed deadlines such as the earliest of several; its cases may stay. A time in the past runs at once, but at most once per ms' },
+  on: { form: '{EVENT: cases, {"use": HANDLER} or {"ignore": REASON}, ...}', meaning: 'must contain every event' },
   cases: { form: '{"NAME": {"if": bool, "set": {STATE: value}, "emit": [[OUTPUT, value, ...], ...], "go": MODE or "stay"}, ..., "LAST": {...}}', meaning: 'the first case whose if is true runs. The last case has no if. set and emit are optional' },
-  set: { form: '{"NAME": value, "ARRAY": [[INDEX, value], ...]}', meaning: 'new state values; a value that is not named keeps its value' },
+  set: { form: '{"NAME": value, "ARRAY": [[INDEX, value], ...] or ["each", "INDEX", value]}', meaning: 'new state values; a value that is not named keeps its value' },
   go: { form: '"MODE" or "stay"', meaning: 'next mode. A mode name restarts its wait, even for the current mode; stay does not' },
 });
 
@@ -215,7 +218,7 @@ const changes = table({
 
 export const commands = table<Entry & { form: string }>({
   build: { form: 'build file -o output', meaning: 'compile to a native binary; it takes the hex, log or events argument of run. For a machine, an output that ends with .c is C source to include in another program' },
-  run: { form: 'run file hex', meaning: 'run a graph program on bytes written in hex and print its u16 result; for a stream program, give a log path instead of hex to print the report; for a machine, give a file with one TIME EVENT value... per line to print its outputs' },
+  run: { form: 'run file hex', meaning: 'run a graph program on bytes written in hex and print its u16 result; for a stream program, give a log path instead of hex to print the report; for a machine, give a file with one TIME EVENT value... per line to print its outputs. A machine can run before scenarios cover all of it' },
   analyze: { form: 'analyze file log', meaning: 'print the report of the built-in TypeScript analyzer, with a graph program as the checksum; to test a stream program, use run' },
   check: { form: 'check file', meaning: 'check the whole program; prints nothing if it is valid. set and edit do this before saving' },
   get: { form: 'get file [id]', meaning: 'list the names in each section in order, or print one part or a whole section' },
