@@ -313,8 +313,6 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const { in: input, out, is, examples } = shape(value, ['in', 'out', 'is'], ['examples']);
       if (examples !== undefined && (!Array.isArray(examples) || !examples.length)) fail('examples: expected at least one [[ARGUMENT, ...], RESULT]');
       const list = params(input);
-      const taken = list.find(param => states.has(param.name));
-      if (taken) fail(taken.name + ' is also the name of a state value');
       functions.set(name, { params: list, out: typeOf(out), body: is, ...(examples === undefined ? {} : { examples }) });
     });
   }
@@ -574,8 +572,12 @@ export function compileMachine(program: Fields, draft = false): Machine {
   for (const [name, target] of functions) {
     part('functions.' + name + '.is', () => {
       const names = new Map(readable);
-      for (const param of target.params) names.set(param.name, variable(param.name, param.type));
-      const { run, code } = typed(target.body, target.out, { names, arrays, facts: new Map() }, name);
+      const visible = new Map(arrays);
+      for (const param of target.params) {
+        names.set(param.name, variable(param.name, param.type));
+        visible.delete(param.name);
+      }
+      const { run, code } = typed(target.body, target.out, { names, arrays: visible, facts: new Map() }, name);
       target.run = run;
       target.code = code;
     });

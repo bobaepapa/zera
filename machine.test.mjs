@@ -283,6 +283,20 @@ test('computed waits, shared handlers and draft runs agree in the checker and in
   assert.deepEqual(native(t, machine, steps), expected);
 });
 
+test('an input of a function hides a state value with the same name', t => {
+  const program = structuredClone(timers);
+  program.functions.twice = { in: { rings: [0, 4], due: [0, 4] }, out: [0, 8], is: ['add', 'rings', 'due'], examples: [[[1, 3], 4]] };
+  program.outputs.count.rings = [0, 8];
+  program.handlers.count.cases.all.emit = [['count', ['call', 'twice', 2, 3]]];
+  program.modes.run.wait.then.ring.set.rings = ['min', 9, ['add', 'rings', 1]];
+  program.outputs.ring.wait = [0, 2 ** 52];
+  program.modes.run.wait.then.ring.emit.push(['count', ['min', 8, 'rings']]);
+  assert.deepEqual(native(t, compileMachine(program, true), [[0, 'again'], [1, 'arm', 0, 1], [2]]),
+    [[0, 'count', 5], [1, 'ring', true, false, false, false, 0], [1, 'count', 0]]);
+  program.functions.twice.is = ['at', 'due', 0];
+  assert.match(JSON.stringify(problems(program)), /unknown array: due/);
+});
+
 test('a machine can run before its scenarios are complete, but not build', t => {
   const dir = directory(t);
   const file = join(dir, 'draft.zr');
@@ -311,7 +325,7 @@ test('the new parts of a machine are checked', () => {
   assert.match(found(program => { program.modes.run.on.arm = { set: { set: { due: [['timer', ['each', 'i', 1]]] }, go: 'stay' } }; }), /each is only allowed/);
   assert.match(found(program => { program.modes.run.wait = { ms: 5, then: { x: { go: 'stay' } } }; }), /this timeout must go to a mode/);
   assert.match(found(program => { program.modes.run.on.again = { ignore: 'x' }; program.modes.idle.on.again = { ignore: 'x' }; }), /no mode uses this handler/);
-  assert.match(found(program => { program.functions.next.in = { rings: 'time' }; }), /also the name of a state value/);
+  assert.match(found(program => { program.events.arm = { timer: 'index', rings: 'time' }; }), /also the name of a state value/);
   assert.match(found(program => { program.events.timeout = {}; }), /reserved name: timeout/);
   // Without the condition, the difference of two times can be negative.
   assert.match(found(program => { program.modes.run.wait.then.ring.emit[0][5] = ['sub', 'now', ['at', 'due', 0]]; }), /can be -/);
