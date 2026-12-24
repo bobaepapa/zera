@@ -144,6 +144,50 @@ const graphParts = table({
   },
 });
 
+export const machineOperators = table<Operator>({
+  ...Object.fromEntries(Object.entries({
+    add: 'sum', sub: 'difference; can be negative', mul: 'product', min: 'the smaller value', max: 'the larger value',
+  }).map(([name, meaning]) => [name, { obvious: true, type: 'integer', form: '["' + name + '", integer, integer]', meaning }])),
+  div: { type: 'integer', form: '["div", integer, integer]', meaning: 'quotient without the fraction; the first operand must be 0 or more and the second 1 or more' },
+  mod: { type: 'integer', form: '["mod", integer, integer]', meaning: 'remainder; the first operand must be 0 or more and the second 1 or more' },
+  band: { type: 'integer', form: '["band", integer, integer]', meaning: 'bitwise AND of values in 0..4294967295' },
+  bor: { type: 'integer', form: '["bor", integer, integer]', meaning: 'bitwise OR of values in 0..4294967295' },
+  xor: { type: 'integer', form: '["xor", integer, integer]', meaning: 'bitwise XOR of values in 0..4294967295' },
+  shl: { type: 'integer', form: '["shl", integer, integer]', meaning: 'shift left by 0 to 52 bits; no bit is lost, so use band first to keep only the low bits' },
+  shr: { type: 'integer', form: '["shr", integer, integer]', meaning: 'shift a value of 0 or more right by 0 to 52 bits' },
+  eq: { obvious: true, type: 'bool', form: '["eq", value, value]', meaning: 'true if two integers, bools or names of one type are equal' },
+  lt: { obvious: true, type: 'bool', form: '["lt", integer, integer]', meaning: 'true if the first value is less than the second' },
+  le: { obvious: true, type: 'bool', form: '["le", integer, integer]', meaning: 'true if the first value is less than or equal to the second' },
+  not: { obvious: true, type: 'bool', form: '["not", bool]', meaning: 'true if the value is false' },
+  and: { obvious: true, type: 'bool', form: '["and", bool, bool, ...]', meaning: 'true if every value is true; later values are checked knowing that earlier ones are true' },
+  or: { obvious: true, type: 'bool', form: '["or", bool, bool, ...]', meaning: 'true if any value is true; later values are checked knowing that earlier ones are false' },
+  if: { form: '["if", bool, value, value]', meaning: 'the second operand if the first is true, otherwise the third. Examples or scenarios must run both sides' },
+  at: { form: '["at", "ARRAY", integer]', meaning: 'one element of a state value with a size; the index must be provably inside it' },
+  loop: { form: '["loop", "INDEX", ROUNDS, "ACC", type, START, NEXT]', meaning: 'ACC starts as START and becomes NEXT in each round, while INDEX counts from 0. ROUNDS is a constant 1 to 65535. The last ACC is the value' },
+  call: { form: '["call", "FUNCTION", value, ...]', meaning: 'result of a function' },
+  now: { type: 'integer', form: '"now"', meaning: 'time of this event or timeout in ms, 0..4503599627370496' },
+});
+
+const machineParts = table({
+  machine: { form: '"NAME"', meaning: 'marks a machine: a program that reacts to events, changes its state and emits outputs. NAME starts every name in the generated C. All expressions of one event read the values from its start. Every integer operation must be proven to stay in range, and conditions of earlier cases, if, and, or count as proof. Every problem in the program is reported at once as {"id", "problem"}' },
+  types: { form: '{"NAME": [LOWEST, HIGHEST] or ["ITEM", ...], ...}', example: { byte: [0, 255], reason: ['timeout', 'badReply'] }, meaning: 'optional named types. A type is a name, [LOWEST, HIGHEST] or "bool". Write an item as "TYPE.ITEM" in an expression and as "ITEM" in start, steps, expect and examples' },
+  state: { form: '{"NAME": {"type": type, "start": value, "size": COUNT}, ...}', example: { tries: { type: [0, 3], start: 0 }, buffer: { type: 'byte', start: 0, size: 64 } }, meaning: 'optional values kept between events. size makes an array of 1 to 65535 elements. Every value must be read somewhere' },
+  events: { form: '{"NAME": {"VALUE": type, ...}, ...}', meaning: 'what the outside can send. A value outside its type is refused before the machine sees it' },
+  outputs: { form: '{"NAME": {"VALUE": type, ...}, ...}', meaning: 'everything the machine can do to the outside' },
+  functions: { form: '{"NAME": {"in": {"VALUE": type, ...}, "out": type, "is": expression, "examples": [[[ARGUMENT, ...], RESULT], ...]}, ...}', meaning: 'optional pure functions, which read only their own values. Examples run at every check. Recursion is not allowed' },
+  first: { form: '"MODE"', meaning: 'mode in which the machine starts' },
+  modes: { form: '{"NAME": {"wait": wait, "on": {EVENT: cases or {"ignore": REASON}, ...}}, ...}', meaning: 'the machine is in one mode at a time. Every mode must say what each event does and how long it may wait' },
+  scenarios: { form: '{"NAME": {"requirement": SENTENCE, "steps": [[TIME, EVENT, value, ...], ...], "expect": [[TIME, OUTPUT, value, ...], ...]}, ...}', meaning: 'requirements in plain words with an exact run. They run at every check, and every case and both sides of every if must run in at least one. Each assignment in set must matter: at least one scenario must fail without it. The first TIME starts the machine; [TIME] alone only lets time pass' },
+});
+
+const modeFields = table({
+  wait: { form: '{"ms": 1..2147483648, "then": cases} or {"forever": REASON}', meaning: 'longest stay in the mode, counted from the last go. Then the cases run at the exact deadline, before an event with the same time, and must go to a mode' },
+  on: { form: '{EVENT: cases or {"ignore": REASON}, ...}', meaning: 'must contain every event' },
+  cases: { form: '{"NAME": {"if": bool, "set": {STATE: value}, "emit": [[OUTPUT, value, ...], ...], "go": MODE or "stay"}, ..., "LAST": {...}}', meaning: 'the first case whose if is true runs. The last case has no if. set and emit are optional' },
+  set: { form: '{"NAME": value, "ARRAY": [[INDEX, value], ...]}', meaning: 'new state values; a value that is not named keeps its value' },
+  go: { form: '"MODE" or "stay"', meaning: 'next mode. A mode name restarts its wait, even for the current mode; stay does not' },
+});
+
 const writing = table({
   expression: {
     form: 'INTEGER, true, false, "NAME" or ["OPERATOR", expression, ...]', example: ['and', ['ge', 'slot', 2], ['not', ['eq', 'state.pending', 0]]],
@@ -170,8 +214,8 @@ const changes = table({
 });
 
 export const commands = table<Entry & { form: string }>({
-  build: { form: 'build file -o output', meaning: 'compile to a native binary; it takes the hex or log argument of run' },
-  run: { form: 'run file hex', meaning: 'run a graph program on bytes written in hex and print its u16 result; for a stream program, give a log path instead of hex to print the report' },
+  build: { form: 'build file -o output', meaning: 'compile to a native binary; it takes the hex, log or events argument of run. For a machine, an output that ends with .c is C source to include in another program' },
+  run: { form: 'run file hex', meaning: 'run a graph program on bytes written in hex and print its u16 result; for a stream program, give a log path instead of hex to print the report; for a machine, give a file with one TIME EVENT value... per line to print its outputs' },
   analyze: { form: 'analyze file log', meaning: 'print the report of the built-in TypeScript analyzer, with a graph program as the checksum; to test a stream program, use run' },
   check: { form: 'check file', meaning: 'check the whole program; prints nothing if it is valid. set and edit do this before saving' },
   get: { form: 'get file [id]', meaning: 'list the names in each section in order, or print one part or a whole section' },
@@ -199,6 +243,7 @@ const groups: Record<string, Entries<Entry>> = {
   'stream program': streamParts, 'rule field': ruleFields, 'table field': tableFields,
   event: events, 'event value': eventValues, action: actions, operator: operators, 'report operator': reportOperators,
   'graph program': graphParts, instruction: instructions, 'graph value': graphValues,
+  'machine program': machineParts, 'mode field': modeFields, 'machine operator': machineOperators,
   'context field': contextFields,
 };
 

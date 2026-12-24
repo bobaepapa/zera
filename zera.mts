@@ -10,6 +10,7 @@ import { context, type Linked, type Part } from './context.mts';
 import { applyChanges, findPart, isStream, object, setPart } from './edit.mts';
 import { find } from './find.mts';
 import { commands, graphValues, help, instructions } from './help.mts';
+import { compileMachine, isMachine, Problems } from './machine.mts';
 import { streamDriver } from './stream.mts';
 
 type Kind = 'bytes' | 'u16' | 'bool';
@@ -162,6 +163,7 @@ function compile(program: Block) {
 }
 
 function prepare(path: string, program: Block) {
+  if (isMachine(program)) return { program, types: new Map<string, Kind>(), machine: compileMachine(program) };
   if (!Object.hasOwn(program, 'stream')) return { program, ...compile(program) };
   const { checksum } = program;
   if (typeof checksum !== 'string' || !/^[\w-]+\.zr$/.test(checksum)) throw Error('Expected sibling checksum graph');
@@ -185,23 +187,33 @@ async function cli(args: string[]) {
   }
   if (command === 'build' || command === 'run') {
     const plan = prepare(path, readProgram(path));
-    if (command === 'run' && !('driver' in plan)) {
+    const machine = 'machine' in plan ? plan.machine : undefined;
+    if (command === 'run' && !('driver' in plan) && !('machine' in plan)) {
       if (!/^(?:[0-9a-f]{2})*$/i.test(arg)) throw Error('Expected hexadecimal byte pairs');
       const result = plan.main.evaluate({ input: Buffer.from(arg, 'hex'), values: new Map() });
       console.log('0x' + Number(result).toString(16).toUpperCase().padStart(4, '0'));
       return;
     }
-    const { build } = await import('./native.mts');
+    const { build, buildMachine, outputPath } = await import('./native.mts');
     const driver = 'driver' in plan ? plan.driver : undefined;
     if (command === 'build') {
+      if (machine && replacement.endsWith('.c')) {
+        writeFileSync(outputPath([path], replacement), machine.code);
+        return;
+      }
+      if (machine) {
+        buildMachine(path, replacement, machine);
+        return;
+      }
       const sources = 'source' in plan ? [path, plan.source] : [path];
       build(sources, replacement, plan.program, plan.types, driver);
       return;
     }
     const dir = mkdtempSync(join(tmpdir(), 'zera-run-'));
     try {
-      const binary = join(dir, 'stream');
-      build([path], binary, plan.program, plan.types, driver);
+      const binary = join(dir, 'program');
+      if (machine) buildMachine(path, binary, machine);
+      else build([path], binary, plan.program, plan.types, driver);
       const result = spawnSync(binary, [arg], { stdio: 'inherit' });
       if (result.error) throw result.error;
       process.exitCode = result.status ?? 2;
@@ -213,7 +225,7 @@ async function cli(args: string[]) {
   if (command === 'analyze') {
     const { analyze } = await import('./analyze.mts');
     const graph = readProgram(path);
-    if (isStream(graph)) throw Error('analyze takes a checksum graph. For a stream program, use: zera run file log');
+    if (isStream(graph) || isMachine(graph)) throw Error('analyze takes a checksum graph. For a stream program, use: zera run file log');
     const { main } = compile(graph);
     const report = await analyze(arg, input => main.evaluate({ input, values: new Map() }) === 0);
     console.log(JSON.stringify(report));
@@ -315,7 +327,7 @@ function describe(path: string, program: Block, id?: string) {
 function explain(path: string, program: Block, id: string) {
   const part = findPart(program, id);
   const plan = prepare(path, program);
-  const { files, unread } = 'source' in plan
+  const { files, unread } = 'machine' in plan ? { files: [], unread: [] } : 'source' in plan
     ? { files: [{ file: String(program.checksum), program: plan.program }], unread: [] } : streamsUsing(path);
   function describe(target: string, linked?: Linked): Part {
     if (linked) return describePart(linked.program, { types: plan.types }, target);
@@ -367,6 +379,7 @@ function describePart(program: Block, plan: Types, id: string, part = findPart(p
 try {
   await cli(process.argv.slice(2));
 } catch (error) {
-  console.error(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+  const problems = error instanceof Problems ? { problems: error.problems } : {};
+  console.error(JSON.stringify({ error: error instanceof Error ? error.message : String(error), ...problems }));
   process.exitCode = 2;
 }

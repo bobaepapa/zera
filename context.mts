@@ -1,5 +1,6 @@
 import { isStream, object, parse } from './edit.mts';
-import { actions, events, eventValue, eventValues, graphValues, instructions, operators, reportOperators } from './help.mts';
+import { actions, events, eventValue, eventValues, graphValues, instructions, machineOperators, operators, reportOperators } from './help.mts';
+import { compileMachine, isMachine } from './machine.mts';
 
 type Fields = Record<string, unknown>;
 type Edge = [from: string, to: string, write?: 'write'];
@@ -82,6 +83,7 @@ function streamEdges(program: Fields): Edge[] {
 }
 
 export function programEdges(program: Fields): Edge[] {
+  if (isMachine(program)) return compileMachine(program).edges;
   return isStream(program) ? streamEdges(program) : graphEdges(program);
 }
 
@@ -175,6 +177,19 @@ function graphNames(look: Look, program: Fields, path: string[], value: unknown)
   }
 }
 
+function machineNames(look: Look, path: string[], value: unknown) {
+  if (path[0] !== 'modes' && path[0] !== 'functions') return;
+  if (object(value)) {
+    for (const [name, item] of Object.entries(value)) machineNames(look, [...path, name], item);
+    return;
+  }
+  if (path[0] === 'functions' && path[2] !== 'is') return;
+  if (value === 'now') look(machineOperators, 'now');
+  if (!Array.isArray(value)) return;
+  look(machineOperators, value[0]);
+  for (const item of value) machineNames(look, path, item);
+}
+
 // `written` is the name as it appears in the program, such as b1 for the entry bN.
 export function builtInNames(program: Fields, id: string, value: unknown, visit: (name: string, entry: Entry, written: string) => void) {
   const look: Look = (table, name, written = name) => {
@@ -182,7 +197,8 @@ export function builtInNames(program: Fields, id: string, value: unknown, visit:
     if (entry) visit(name!, entry, written!);
   };
   const path = parse(program, id);
-  if (isStream(program)) streamNames(look, path, value);
+  if (isMachine(program)) machineNames(look, path, value);
+  else if (isStream(program)) streamNames(look, path, value);
   else graphNames(look, program, path, value);
 }
 
@@ -201,7 +217,7 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   function follow(source: string) {
     for (const [from, to] of edges) {
-      if (from !== source || (!stream && !to.startsWith(section + '.'))) continue;
+      if (isMachine(program) || from !== source || (!stream && !to.startsWith(section + '.'))) continue;
       reads.add(to);
       if (uses.includes(to) || indirect.includes(to)) continue;
       indirect.push(to);
@@ -240,7 +256,11 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   const users = [...usedBy];
   const affects: string[] = [];
-  if (stream) {
+  if (isMachine(program)) {
+    const bodies = Object.keys((program.functions ?? {}) as Fields).map((key): Edge => ['functions.' + key, 'functions.' + key + '.is']);
+    affects.push(...[...reach([...edges, ...bodies], usedBy, part => part.startsWith('functions.'))]
+      .filter(from => !usedBy.includes(from) && !contains(program, id, from)));
+  } else if (stream) {
     affects.push(...streamEffects(edges, usedBy).filter(from => !usedBy.includes(from) && !contains(program, id, from)));
   } else {
     const queried = contains(program, id, 'main.result');
