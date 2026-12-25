@@ -23,14 +23,14 @@
     "crcStart": {"value": 65535, "unit": "none", "from": "requirements.protocol"},
     "crcPolynomial": {"value": 40961, "unit": "none", "from": "requirements.protocol"},
     "byteBits": {"value": 8, "unit": "bits", "from": "requirements.protocol"},
-    "byteMask": {"value": 255, "unit": "none", "from": "requirements.protocol"}
+    "byteMask": {"derived": ["sub", ["shl", 1, "byteBits"], 1], "unit": "none"}
   },
   "types": {
     "byte": {"range": [0, 255], "unit": "none", "from": "requirements.protocol"},
     "word": {"range": [0, 65535], "unit": "none", "from": "requirements.protocol"},
     "unit": {"range": [1, 247], "unit": "device address", "from": "requirements.protocol"},
-    "tries": {"range": [1, "maxTries"], "unit": "times", "from": "requirements.silent"},
-    "length": {"range": [0, "replySize"], "unit": "bytes", "from": "requirements.protocol"},
+    "tries": {"derived": [1, "maxTries"], "unit": "times"},
+    "length": {"derived": [0, "replySize"], "unit": "bytes"},
     "reason": ["timeout", "exception"]
   },
   "state": {
@@ -57,7 +57,7 @@
   },
   "first": "idle",
   "modes": {
-    "idle": {"wait": {"forever": "nothing happens until the host asks for a register"}, "on": {"request": {"start": {"set": {"unit": "newUnit", "address": "newAddress", "tries": 1, "crc": "crcStart", "length": 0}, "emit": [["send", "newUnit", "readRegisters", ["shr", "newAddress", "byteBits"], ["band", "newAddress", "byteMask"], 0, 1, ["band", ["call", "requestCrc", "newUnit", "newAddress"], "byteMask"], ["shr", ["call", "requestCrc", "newUnit", "newAddress"], "byteBits"]]], "go": "waiting"}}, "byte": {"ignore": "no request is waiting, so this is a late reply or noise"}}},
+    "idle": {"wait": {"forever": {"assumed": "the host may never ask, and there is nothing to do until it does"}}, "on": {"request": {"start": {"set": {"unit": "newUnit", "address": "newAddress", "tries": 1, "crc": "crcStart", "length": 0}, "emit": [["send", "newUnit", "readRegisters", ["shr", "newAddress", "byteBits"], ["band", "newAddress", "byteMask"], 0, 1, ["band", ["call", "requestCrc", "newUnit", "newAddress"], "byteMask"], ["shr", ["call", "requestCrc", "newUnit", "newAddress"], "byteBits"]]], "go": "waiting"}}, "byte": {"ignore": {"from": "requirements.read"}}}},
     "waiting": {"wait": {"ms": "replyTimeout", "then": {"retry": {"if": ["lt", "tries", "maxTries"], "set": {"tries": ["add", "tries", 1], "crc": "crcStart", "length": 0}, "emit": [["send", "unit", "readRegisters", ["shr", "address", "byteBits"], ["band", "address", "byteMask"], 0, 1, ["band", ["call", "requestCrc", "unit", "address"], "byteMask"], ["shr", ["call", "requestCrc", "unit", "address"], "byteBits"]]], "go": "waiting"}, "giveUp": {"emit": [["failed", "unit", "address", "reason.timeout"]], "go": "idle"}}}, "on": {"request": {"refuse": {"emit": [["busy"]], "go": "stay"}}, "byte": {"extra": {"if": ["eq", "length", "replySize"], "go": "stay"}, "exception": {"if": ["and", ["eq", "length", ["sub", "exceptionSize", 1]], ["eq", ["at", "reply", 0], "unit"], ["eq", ["at", "reply", 1], "readException"], ["eq", ["call", "crcStep", "crc", "value"], 0]], "emit": [["failed", "unit", "address", "reason.exception"]], "go": "idle"}, "value": {"if": ["and", ["eq", "length", ["sub", "replySize", 1]], ["eq", ["at", "reply", 0], "unit"], ["eq", ["at", "reply", 1], "readRegisters"], ["eq", ["at", "reply", "countIndex"], "registerBytes"], ["eq", ["call", "crcStep", "crc", "value"], 0]], "emit": [["register", "unit", "address", ["add", ["shl", ["at", "reply", "highIndex"], "byteBits"], ["at", "reply", "lowIndex"]]]], "go": "idle"}, "store": {"set": {"reply": [["length", "value"]], "length": ["add", "length", 1], "crc": ["call", "crcStep", "crc", "value"]}, "go": "stay"}}}}
   },
   "scenarios": {

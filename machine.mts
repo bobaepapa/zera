@@ -20,8 +20,8 @@ type Wait = Handler & { due: (machine: Running) => number; code: string };
 type Running = Frame & { mode: string; entered: number; fired: number; outputs: unknown[][] };
 type Edge = [from: string, to: string, write?: 'write'];
 export type Problem = { id: string; problem: string };
-export type Assumption = { id: string; assumed: string; value?: number; range?: unknown; unit?: string };
-export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[]; incomplete: Problem[]; assumptions: Assumption[] };
+export type Origin = { id: string; value?: number; range?: unknown; unit?: string; from?: unknown; assumed?: unknown; derived?: unknown };
+export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[]; incomplete: Problem[]; origins: Origin[]; results: Map<string, unknown> };
 
 export class Problems extends Error {
   problems: Problem[];
@@ -191,7 +191,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
   const edges: Edge[] = [];
   const branches: Branch[] = [];
   const assignments: string[] = [];
-  const assumptions: Assumption[] = [];
+  const origins: Origin[] = [];
+  const results = new Map<string, unknown>();
   let skipped: string | undefined;
   let location = 'machine';
 
@@ -243,22 +244,62 @@ export function compileMachine(program: Fields, draft = false): Machine {
       sentence(value, 'a requirement');
     });
   }
-  function origin({ from, assumed }: Fields, shown: Omit<Assumption, 'id' | 'assumed'> = {}) {
+  function origin(value: unknown, shown: Omit<Origin, 'id'> = {}) {
+    const { from, assumed }: Fields = object(value) ? value : {};
     if ((from === undefined) === (assumed === undefined)) {
       fail('say where this comes from: {"from": "requirements.NAME"}, or {"assumed": REASON} if no requirement says it');
     }
     if (assumed !== undefined) {
-      assumptions.push({ id: location, ...shown, assumed: sentence(assumed, 'assumed: the reason') });
+      origins.push({ id: location, ...shown, assumed: sentence(assumed, 'assumed: the reason') });
       return;
     }
     const name = typeof from === 'string' && from.startsWith('requirements.') ? from.slice('requirements.'.length) : '';
     if (!requirements.has(name)) fail('from: expected "requirements.NAME" with the name of a requirement, got ' + JSON.stringify(from));
     edges.push([location, 'requirements.' + name]);
+    origins.push({ id: location, ...shown, from });
   }
 
   const settings = new Map<string, { value: number; unit: string }>();
-  for (const [name, item] of section('settings')) {
+  const pending = new Map(section('settings'));
+  const deriving = new Set<string>();
+  // Settings can be derived from each other in any order.
+  function setting(name: unknown): { value: number; unit: string } | undefined {
+    if (typeof name !== 'string') return undefined;
+    if (deriving.has(name)) fail('derived from itself through ' + name);
+    if (pending.has(name)) define(name, pending.get(name));
+    return settings.get(name);
+  }
+  // Only a calculation is accepted, so a chosen value cannot be passed off as derived.
+  function derive(formula: unknown): number {
+    const before = edges.length;
+    function calculate(value: unknown): number {
+      if (typeof value === 'number' && Number.isSafeInteger(value)) return plain(value);
+      if (typeof value === 'string') return value === 'maxTime' ? maxTime : fixed(value, 'an operand');
+      if (!Array.isArray(value) || value.length !== 3 || !Object.hasOwn(arithmetic, value[0])) {
+        fail('derived: expected a calculation such as ["add", "SETTING", 1] with ' + Object.keys(arithmetic).join(', '));
+      }
+      const [a, b] = value.slice(1).map(calculate);
+      arithmetic[value[0]].type({ kind: 'int', lo: a, hi: a }, { kind: 'int', lo: b, hi: b });
+      return arithmetic[value[0]].run(a, b);
+    }
+    const result = calculate(formula);
+    if (typeof formula !== 'number' && edges.length === before && !JSON.stringify(formula).includes('"maxTime"')) fail('derived: the calculation must read a setting');
+    return result;
+  }
+  function define(name: string, item: unknown) {
+    pending.delete(name);
+    deriving.add(name);
     part('settings.' + name, () => {
+      if (object(item) && Object.hasOwn(item, 'derived')) {
+        const { derived, unit: text } = shape(item, ['derived', 'unit']);
+        const unit = sentence(text, 'unit');
+        if (typeof derived === 'number') fail('derived: the calculation must read a setting');
+        const value = derive(derived);
+        settings.set(name, { value, unit });
+        results.set(location, value);
+        origins.push({ id: location, value, unit, derived });
+        return;
+      }
       const fields = shape(item, ['value', 'unit'], ['from', 'assumed']);
       const { value } = fields;
       if (typeof value !== 'number' || !Number.isSafeInteger(value)) fail('value: expected an integer of at most 53 bits');
@@ -266,7 +307,9 @@ export function compileMachine(program: Fields, draft = false): Machine {
       settings.set(name, { value, unit });
       origin(fields, { value, unit });
     });
+    deriving.delete(name);
   }
+  for (const [name, item] of [...pending]) if (pending.has(name)) define(name, item);
   // Reports the number and goes on, so that every number without a name is listed at once.
   function plain(value: number): number {
     const problem = value + ' needs a name; add it to settings with its unit and where it comes from, and write the name here';
@@ -275,10 +318,10 @@ export function compileMachine(program: Fields, draft = false): Machine {
   }
   function fixed(value: unknown, what: string): number {
     if (typeof value === 'number' && Number.isSafeInteger(value)) return plain(value);
-    const setting = typeof value === 'string' ? settings.get(value) : undefined;
-    if (!setting) fail(what + ' must be 0, 1 or the name of a setting, got ' + JSON.stringify(value));
+    const known = setting(value);
+    if (!known) fail(what + ' must be 0, 1 or the name of a setting, got ' + JSON.stringify(value));
     edges.push([location, 'settings.' + value]);
-    return setting.value;
+    return known.value;
   }
 
   const enums = new Map<string, string[]>();
@@ -304,19 +347,27 @@ export function compileMachine(program: Fields, draft = false): Machine {
   for (const [name, value] of section('types')) {
     part('types.' + name, () => {
       if (object(value)) {
-        const fields = shape(value, ['range', 'unit'], ['from', 'assumed']);
-        const { range } = fields;
-        if (!Array.isArray(range) || range.length !== 2) fail('range: expected [LOWEST, HIGHEST]');
+        const calculated = Object.hasOwn(value, 'derived');
+        const fields = calculated ? shape(value, ['derived', 'unit']) : shape(value, ['range', 'unit'], ['from', 'assumed']);
+        const range = calculated ? fields.derived : fields.range;
+        if (!Array.isArray(range) || range.length !== 2) fail((calculated ? 'derived' : 'range') + ': expected [LOWEST, HIGHEST]');
+        if (calculated && range.every(limit => typeof limit === 'number')) fail('derived: a limit must read a setting');
         // A range is written with its unit and origin, so its limits need no other name.
-        const [lo, hi] = range.map(limit => typeof limit === 'number' && Number.isSafeInteger(limit) ? limit : fixed(limit, 'a limit'));
+        const [lo, hi] = range.map(limit => calculated ? derive(limit) : typeof limit === 'number' && Number.isSafeInteger(limit) ? limit : fixed(limit, 'a limit'));
         if (lo > hi) fail('the lower limit is above the upper limit');
         types.set(name, { kind: 'int', lo, hi });
-        origin(fields, { range, unit: sentence(fields.unit, 'unit') });
+        const unit = sentence(fields.unit, 'unit');
+        if (calculated) {
+          results.set(location, [lo, hi]);
+          origins.push({ id: location, range: [lo, hi], unit, derived: range });
+        } else {
+          origin(fields, { range: [lo, hi], unit });
+        }
         return;
       }
       if (!Array.isArray(value) || !value.length || value.length > 65535 || new Set(value).size !== value.length ||
         !value.every(item => typeof item === 'string' && /^[a-zA-Z_]\w*$/.test(item))) {
-        fail('expected {"range": [LOWEST, HIGHEST], "unit": UNIT, "from" or "assumed": ...} or a list of different names');
+        fail('expected {"range": [LOWEST, HIGHEST], "unit": UNIT, "from" or "assumed": ...}, {"derived": [LOWEST, HIGHEST], "unit": UNIT} or a list of different names');
       }
       enums.set(name, value);
       types.set(name, { kind: 'enum', name });
@@ -617,6 +668,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
 
   const arrays: Scope['arrays'] = new Map();
   const readable: Scope['names'] = new Map([...settings].map(([name, { value }]) => [name, { ...exact(value), id: 'settings.' + name }]));
+  readable.set('maxTime', exact(maxTime));
   for (const [name, { type, size }] of states) {
     if (size !== undefined) arrays.set(name, { type, size });
     else readable.set(name, { type, code: read(type, 'm->s_' + name), run: frame => frame.state.get(name)!, id: 'state.' + name });
@@ -829,7 +881,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
     const id = 'modes.' + mode;
     part(id + '.wait', () => {
       if (object(wait) && Object.hasOwn(wait, 'forever')) {
-        sentence(shape(wait, ['forever']).forever, 'forever: the reason');
+        const { forever } = shape(wait, ['forever']);
+        part(id + '.wait.forever', () => origin(forever));
         return;
       }
       const compile = (until?: unknown) => part(id + '.wait.then', () => handle(id + '.wait.then', (wait as Fields).then, 'timeout',
@@ -857,12 +910,12 @@ export function compileMachine(program: Fields, draft = false): Machine {
       }
       const { ms: limit } = shape(wait, ['ms', 'then']);
       const ms = part(id + '.wait.ms', () => {
-        const setting = typeof limit === 'string' ? settings.get(limit) : undefined;
-        if (!setting) fail('expected the name of a setting, which says where the time comes from, got ' + JSON.stringify(limit) + '; use until for a computed time');
+        const known = setting(limit);
+        if (!known) fail('expected the name of a setting, which says where the time comes from, got ' + JSON.stringify(limit) + '; use until for a computed time');
         edges.push([location, 'settings.' + limit]);
-        if (setting.unit !== 'ms') fail(limit + ' has the unit ' + JSON.stringify(setting.unit) + ', not "ms"');
-        if (setting.value < 1 || setting.value > 2 ** 31) fail(limit + ' must be 1..' + 2 ** 31);
-        return setting.value;
+        if (known.unit !== 'ms') fail(limit + ' has the unit ' + JSON.stringify(known.unit) + ', not "ms"');
+        if (known.value < 1 || known.value > 2 ** 31) fail(limit + ' must be 1..' + 2 ** 31);
+        return known.value;
       });
       const handler = compile();
       if (handler && ms !== undefined) waits.set(mode, { ...handler, due: machine => machine.entered + ms, code: `return m->entered + ${ms};` });
@@ -872,7 +925,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     part(id + '.on', () => {
       if (!object(on)) fail('expected an object with every event');
       const missing = [...events.keys()].filter(event => !Object.hasOwn(on, event));
-      for (const event of missing) problems.push({ id: id + '.on.' + event, problem: 'missing: say what this event does in this mode, or {"ignore": REASON}' });
+      for (const event of missing) problems.push({ id: id + '.on.' + event, problem: 'missing: say what this event does in this mode, or {"ignore": {"from" or "assumed": ...}}' });
       for (const [event, value] of Object.entries(on)) {
         const target = id + '.on.' + event;
         part(target, () => {
@@ -880,7 +933,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
           if (!list) fail('unknown event');
           edges.push([target, 'events.' + event]);
           if (object(value) && Object.hasOwn(value, 'ignore')) {
-            sentence(shape(value, ['ignore']).ignore, 'ignore: the reason');
+            const { ignore } = shape(value, ['ignore']);
+            part(target + '.ignore', () => origin(ignore));
             return;
           }
           handled.add(event);
@@ -1074,5 +1128,5 @@ ${items.map((param, i) => `    if (!read_value(words[${i + 1}], ${tableOf(param.
 }
 int main(int argc, char **argv) { return run_lines(argc, argv, start, handle); }`,
   ].join('\n\n') + '\n';
-  return { simulate, edges, code: source, driver, scenarios, incomplete: problems, assumptions };
+  return { simulate, edges, code: source, driver, scenarios, incomplete: problems, origins, results };
 }

@@ -5,7 +5,7 @@ import { compileMachine, isMachine } from './machine.mts';
 type Fields = Record<string, unknown>;
 type Edge = [from: string, to: string, write?: 'write'];
 type Rule = { on: string; when: unknown; set: Fields; then?: string };
-export type Part = { id: string; type?: string; instruction?: unknown; value?: unknown };
+export type Part = { id: string; type?: string; instruction?: unknown; value?: unknown; result?: unknown };
 // The checksum graph of a stream program, or a stream program that uses the queried graph.
 export type Linked = { file: string; program: Fields };
 
@@ -178,13 +178,14 @@ function graphNames(look: Look, program: Fields, path: string[], value: unknown)
 }
 
 function machineNames(look: Look, path: string[], value: unknown) {
-  if (!['modes', 'functions', 'handlers'].includes(path[0])) return;
+  if (!['settings', 'types', 'modes', 'functions', 'handlers'].includes(path[0])) return;
   if (object(value)) {
     for (const [name, item] of Object.entries(value)) machineNames(look, [...path, name], item);
     return;
   }
   if (path[0] === 'functions' && path[2] !== 'is') return;
-  if (value === 'now') look(machineOperators, 'now');
+  if (['settings', 'types'].includes(path[0]) && path[2] !== 'derived') return;
+  if (value === 'now' || value === 'maxTime') look(machineOperators, value);
   if (!Array.isArray(value)) return;
   look(machineOperators, value[0]);
   for (const item of value) machineNames(look, path, item);

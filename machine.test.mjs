@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { machineOperators } from './help.mts';
+import { help, machineOperators } from './help.mts';
 import { compileMachine, Problems } from './machine.mts';
 import { buildMachine } from './native.mts';
 
@@ -59,7 +59,8 @@ function named(program) {
       return name;
     }
     if (typeof value !== 'object') return value;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'examples' ? item : walk(item)]));
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'examples' ? item
+      : ['ignore', 'forever'].includes(key) && typeof item === 'string' ? { assumed: item } : walk(item)]));
   }
   const result = { requirements: {}, ...program, settings, types };
   for (const [name, value] of Object.entries(program.types ?? {})) types[name] = { range: value, ...origin };
@@ -198,7 +199,10 @@ test('leaving something out is an error', () => {
   rejects('modes.waiting.on.request', /^missing: /, program => { delete program.modes.waiting.on.request; });
   rejects('modes.waiting.wait', /^missing: ms, then$/, program => { program.modes.waiting.wait = {}; });
   rejects('modes.idle', /^missing: wait$/, program => { delete program.modes.idle.wait; });
-  rejects('modes.idle.on.byte', /ignore: the reason/, program => { program.modes.idle.on.byte.ignore = ' '; });
+  rejects('modes.idle.on.byte.ignore', /assumed: the reason/, program => { program.modes.idle.on.byte.ignore = { assumed: ' ' }; });
+  rejects('modes.idle.on.byte.ignore', /say where this comes from/, program => { program.modes.idle.on.byte.ignore = 'late bytes'; });
+  rejects('modes.idle.wait.forever', /say where this comes from/, program => { program.modes.idle.wait.forever = {}; });
+  rejects('modes.idle.wait.forever', /name of a requirement/, program => { program.modes.idle.wait.forever = { from: 'requirements.none' }; });
   rejects('modes.waiting.on.byte.store', /^missing: go$/, program => { delete program.modes.waiting.on.byte.store.go; });
   rejects('modes.waiting.on.byte.store', /last case must have no if/, program => { program.modes.waiting.on.byte.store.if = true; });
   rejects('modes.waiting.on.byte.value', /^missing: if$/, program => { delete program.modes.waiting.on.byte.value.if; });
@@ -247,16 +251,69 @@ test('assumptions lists what no requirement says', t => {
   delete program.scenarios.busy.from;
   program.scenarios.busy.assumed = 'nobody said what a second request does';
   program.requirements = Object.fromEntries(Object.entries(program.requirements).filter(([name]) => name !== 'busy'));
-  delete program.types.tries.from;
-  program.types.tries.assumed = 'counts from the first try';
+  program.types.tries = { range: [1, 'maxTries'], unit: 'times', assumed: 'counts from the first try' };
+  program.modes.idle.on.byte.ignore = { assumed: 'nobody said what a late byte does' };
   writeFileSync(file, JSON.stringify(program));
   const result = zera('assumptions', file);
   assert.equal(result.status, 0, result.stderr);
   const { count, assumptions } = JSON.parse(result.stdout);
-  assert.equal(count, 4);
-  assert.deepEqual(assumptions.map(({ id }) => id), ['settings.replyTimeout', 'settings.maxTries', 'types.tries', 'scenarios.busy']);
-  assert.deepEqual(assumptions[2], { id: 'types.tries', range: [1, 'maxTries'], unit: 'times', assumed: 'counts from the first try' });
+  assert.equal(count, 6);
+  assert.deepEqual(assumptions.map(({ id }) => id), ['settings.replyTimeout', 'settings.maxTries', 'types.tries', 'modes.idle.wait.forever', 'modes.idle.on.byte.ignore', 'scenarios.busy']);
+  assert.deepEqual(assumptions[2], { id: 'types.tries', range: [1, 3], unit: 'times', assumed: 'counts from the first try' });
+  const { origins } = JSON.parse(zera('assumptions', file, 'all').stdout);
+  assert.deepEqual(origins.find(({ id }) => id === 'settings.byteMask'), { id: 'settings.byteMask', value: 255, unit: 'none', derived: ['sub', ['shl', 1, 'byteBits'], 1] });
+  assert.ok(origins.some(({ id, from }) => id === 'scenarios.read' && from === 'requirements.read'));
+  assert.match(zera('assumptions', file, 'some').stderr, /Expected all/);
   assert.match(zera('assumptions', 'crc16.zr').stderr, /takes a machine/);
+});
+
+test('a derived number is calculated, not chosen', t => {
+  const mask = (derived, more = {}) => program => { program.settings.byteMask = { derived, unit: 'none', ...more }; };
+  assert.deepEqual(broken(mask(['sub', ['shl', 1, 'byteBits'], 1])), []);
+  // The order of the settings does not matter.
+  assert.deepEqual(broken(program => {
+    const { byteBits, ...rest } = program.settings;
+    program.settings = { ...rest, half: { derived: ['div', 'byteBits', ['add', 1, 1]], unit: 'bits' }, byteBits };
+    program.settings.byteMask.derived = ['sub', ['shl', 1, ['add', 'half', 'half']], 1];
+  }), []);
+  rejects('settings.byteMask', /must read a setting/, mask(['add', 1, 1]));
+  rejects('settings.byteMask', /must read a setting/, mask(1));
+  rejects('settings.byteMask', /^255 needs a name/, mask(['max', 'byteBits', 255]));
+  rejects('settings.byteMask', /expected a calculation/, mask(['if', true, 'byteBits', 1]));
+  rejects('settings.byteMask', /name of a setting, got "none"/, mask(['add', 'none', 1]));
+  rejects('settings.byteMask', /53-bit integer limit/, mask(['mul', 'maxTime', 'byteBits']));
+  rejects('settings.byteMask', /divisor can be less than 1/, mask(['div', 'byteBits', 0]));
+  rejects('settings.byteMask', /derived from itself/, mask(['add', 'byteMask', 1]));
+  rejects('settings.byteMask', /unknown field: assumed/, mask('byteBits', { assumed: 'x' }));
+  rejects('settings.byteMask', /derived from itself/, program => {
+    program.settings.byteBits = { derived: 'byteMask', unit: 'bits' };
+    program.settings.byteMask = { derived: 'byteBits', unit: 'none' };
+  });
+  rejects('types.tries', /a limit must read a setting/, program => { program.types.tries.derived = [1, 1]; });
+  rejects('types.tries', /^9 needs a name/, program => { program.types.tries.derived = [1, ['add', 'maxTries', 9]]; });
+  rejects('types.tries', /lower limit is above/, program => { program.types.tries.derived = ['maxTries', 1]; });
+  // The result follows its source: with 4 tries the range grows, and only the scenarios disagree.
+  assert.ok(broken(program => { program.settings.maxTries.value = 4; }).every(({ id }) => id.startsWith('scenarios.')));
+  const context = JSON.parse(zera('context', 'rtu.zr', 'settings.byteMask').stdout);
+  assert.equal(context.result, 255);
+  assert.deepEqual(context.uses.map(({ id }) => id), ['settings.byteBits']);
+  assert.ok(context.terms.shl);
+  const file = join(directory(t), 'rtu.zr');
+  const program = JSON.parse(source);
+  program.settings.tick = { value: 100, unit: 'ms', assumed: 'test' };
+  program.settings.replyTimeout = { derived: ['add', 'tick', 'tick'], unit: 'ms' };
+  writeFileSync(file, JSON.stringify(program));
+  const tick = JSON.parse(zera('context', file, 'settings.tick').stdout);
+  assert.deepEqual([tick.usedBy, tick.affects], [['settings.replyTimeout'], ['modes.waiting.wait.ms']]);
+  const { example, form, meaning } = help('derived').meanings[0];
+  assert.ok(example && form);
+  for (const op of ['add', 'sub', 'mul', 'div', 'mod', 'min', 'max', 'band', 'bor', 'xor', 'shl', 'shr']) {
+    assert.ok(meaning.includes(op), op);
+    assert.doesNotMatch(JSON.stringify(broken(mask([op, 'byteBits', 1]))), /expected a calculation/, op);
+  }
+  const late = named(timers);
+  late.settings.number_4503599627370496 = { derived: 'maxTime', unit: 'ms' };
+  assert.deepEqual(compileMachine(late, true).simulate([[0, 'arm', 1, 5], [9]]).outputs, [[5, 'ring', false, true, false, false, 0]]);
 });
 
 test('a value that can leave its range is an error', () => {
@@ -438,7 +495,8 @@ test('edit, get, find and context work on the parts of a machine', t => {
   const state = json('context', file, 'state.length');
   assert.deepEqual(state.indirect.map(({ id }) => id).sort(), ['requirements.protocol', 'settings.replySize']);
   const requirement = json('context', file, 'requirements.silent');
-  assert.deepEqual(requirement.usedBy.sort(), ['scenarios.silent', 'types.tries']);
+  assert.deepEqual(requirement.usedBy, ['scenarios.silent']);
+  assert.ok(json('context', file, 'requirements.read').usedBy.includes('modes.idle.on.byte.ignore'));
   assert.deepEqual(json('find', file, 'replyTimeout').parts.map(({ id }) => id), ['settings.replyTimeout', 'modes.waiting']);
   assert.deepEqual(json('get', file, 'modes.waiting.wait.ms'), { id: 'modes.waiting.wait.ms', value: 'replyTimeout' });
   const context = json('context', file, 'state.tries');
@@ -454,7 +512,7 @@ test('edit, get, find and context work on the parts of a machine', t => {
   assert.equal(readFileSync(file, 'utf8'), source);
   const renamed = JSON.stringify(['add', 'modes.idle.on.byte.x', {}]);
   assert.equal(zera('edit', file, '[' + renamed + ']').status, 2);
-  assert.equal(zera('set', file, 'modes.idle.on.byte.ignore', '"late bytes do not matter"').status, 0);
+  assert.equal(zera('set', file, 'modes.idle.on.byte.ignore', '{"assumed":"late bytes do not matter"}').status, 0);
 });
 
 test('the generated C is accepted by another program and never overwrites the source', t => {
@@ -491,7 +549,7 @@ int main(void) {
 test('the compiler accepts exactly the operators that help explains', () => {
   for (const [name, { form }] of [...machineOperators]) {
     // Not expressions that stand alone. Other tests use them.
-    if (['now', 'call', 'each'].includes(name)) continue;
+    if (['now', 'maxTime', 'call', 'each'].includes(name)) continue;
     const [op, ...operands] = JSON.parse(form.replace(', ...', '').replace(/\b(integer|value|START|NEXT|ROUNDS|RESULT)\b/g, '1')
       .replace(/\bbool\b/g, 'true').replace(/\btype\b/g, '[0,9]').replace('ARRAY', 'list'));
     const value = [op, ...operands];

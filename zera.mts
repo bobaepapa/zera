@@ -17,7 +17,7 @@ type Kind = 'bytes' | 'u16' | 'bool';
 type Block = Record<string, unknown>;
 type Value = number | boolean | Buffer;
 type Frame = { input?: Buffer; acc?: number; byte?: number; values: Map<string, Value> };
-type Types = { types: Map<string, Kind>; nodeTypes?: Map<string, string> };
+type Types = { types: Map<string, Kind>; nodeTypes?: Map<string, string>; results?: Map<string, unknown> };
 type Expression = { type: Kind; evaluate: (frame: Frame) => Value };
 
 function fail(id: string, reason: string): never {
@@ -163,7 +163,10 @@ function compile(program: Block) {
 }
 
 function prepare(path: string, program: Block, draft = false) {
-  if (isMachine(program)) return { program, types: new Map<string, Kind>(), machine: compileMachine(program, draft) };
+  if (isMachine(program)) {
+    const machine = compileMachine(program, draft);
+    return { program, types: new Map<string, Kind>(), machine, results: machine.results };
+  }
   if (!Object.hasOwn(program, 'stream')) return { program, ...compile(program) };
   const { checksum } = program;
   if (typeof checksum !== 'string' || !/^[\w-]+\.zr$/.test(checksum)) throw Error('Expected sibling checksum graph');
@@ -174,7 +177,7 @@ function prepare(path: string, program: Block, draft = false) {
 
 async function cli(args: string[]) {
   const arity = new Map([
-    ['check', [2]], ['run', [3]], ['get', [2, 3]], ['context', [3]], ['set', [4]], ['edit', [3]], ['analyze', [3]], ['build', [4]], ['assumptions', [2]],
+    ['check', [2]], ['run', [3]], ['get', [2, 3]], ['context', [3]], ['set', [4]], ['edit', [3]], ['analyze', [3]], ['build', [4]], ['assumptions', [2, 3]],
   ]);
   const [command, path, arg, replacement] = args;
   if (command === 'help') {
@@ -247,8 +250,10 @@ async function cli(args: string[]) {
   if (command === 'get') console.log(JSON.stringify(describe(path, program, arg)));
   else if (command === 'assumptions') {
     if (!isMachine(program)) throw Error('assumptions takes a machine');
-    const { assumptions } = compileMachine(program, true);
-    console.log(JSON.stringify({ count: assumptions.length, assumptions }));
+    if (arg !== undefined && arg !== 'all') throw Error('Expected all, got ' + arg);
+    const { origins } = compileMachine(program, true);
+    const listed = arg === 'all' ? { origins } : { assumptions: origins.filter(({ assumed }) => assumed !== undefined) };
+    console.log(JSON.stringify({ count: Object.values(listed)[0].length, ...listed }));
   } else if (command === 'find') {
     const plan = prepare(path, program);
     console.log(JSON.stringify(find(program, args.slice(2), id => describePart(program, plan, id))));
@@ -378,7 +383,8 @@ function describePart(program: Block, plan: Types, id: string, part = findPart(p
   if (part.list) return { id };
   const type = !plan.nodeTypes ? plan.types.get(id)
     : id.startsWith('nodes.') ? plan.nodeTypes.get(id.slice('nodes.'.length)) : undefined;
-  return type ? { id, type, instruction: part.value } : { id, value: part.value };
+  const result = plan.results?.has(id) ? { result: plan.results.get(id) } : {};
+  return type ? { id, type, instruction: part.value } : { id, value: part.value, ...result };
 }
 
 try {
