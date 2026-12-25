@@ -436,9 +436,9 @@ On 2026-12-24, an agent in a new session wrote the stage 4 `poller` as a machine
 | Output tokens / 출력 토큰 | 23,830 | 10,530 | 9,759 |
 | Program without spaces / 공백을 뺀 크기 | 50 KB | 13 KB, of which 6 KB scenarios / 시나리오 6 KB 포함 | – |
 
-Both programs were written before every number needed a name and an origin, so the current compiler rejects them. They pass with the compiler at `d01d3bc`. The cost with the new rule has not been measured.
+Both programs were written before every number needed a name and an origin, so the current compiler rejects them. They pass with the compiler at `d01d3bc`. The [next trials](#missing-value-trials--빠진-값-시험) use the new rule.
 
-두 프로그램은 모든 숫자에 이름과 출처를 적는 규칙이 생기기 전에 만들어서 지금 컴파일러는 거부한다. `d01d3bc`의 컴파일러로는 통과한다. 새 규칙에서 드는 비용은 아직 측정하지 않았다.
+두 프로그램은 모든 숫자에 이름과 출처를 적는 규칙이 생기기 전에 만들어서 지금 컴파일러는 거부한다. `d01d3bc`의 컴파일러로는 통과한다. 새 규칙은 [다음 시험](#missing-value-trials--빠진-값-시험)에서 사용했다.
 
 - **What it shows.** An agent can learn the language from its help within one session, and the extra cost of the strict rules can be small.<br>
   **알 수 있는 것.** 에이전트는 한 세션 안에서 도움말만으로 언어를 배울 수 있고, 엄격한 규칙 때문에 더 드는 비용은 작을 수 있다.
@@ -459,6 +459,32 @@ Written before the runs, on 2026-12-25. Two new sessions get the same poller tas
   **빠진 동작의 성공 기준:** `assumed`로 적은 시나리오나 `ignore`의 이유에 요청에 없던 내용이라고 밝힌다.
 - **Values in the request** must be marked `from`. The program must also pass 40 hidden sequences computed with the values it chose.<br>
   **요청에 있는 값**은 `from`으로 적어야 한다. 프로그램이 고른 값으로 계산한 숨긴 이벤트 순서 40개도 통과해야 한다.
+
+**Results / 결과**
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Time limit / 제한 시간 | `assumed`, 100 ms | `assumed`, 100 ms |
+| Failures before offline / 오프라인까지 실패 횟수 | `assumed`, 3 | `assumed`, 3 |
+| `start` while running / 실행 중의 `start` | Named as not in the request, in `ignore`<br>`ignore`에 요청에 없다고 적음 | Named as assumed, in `ignore`<br>`ignore`에 가정이라고 적음 |
+| `stop` while stopped / 정지 중의 `stop` | Ignored, but not named as missing<br>무시하지만 요청에 없다고 밝히지 않음 | Same / 같음 |
+| Polling settings in the request / 요청에 있는 polling 설정값 | All `from` / 모두 `from` | All `from` / 모두 `from` |
+| Hidden sequences / 숨긴 이벤트 순서 | 40 of 40 | 40 of 40 |
+| Entries in `zera assumptions` / 목록의 항목 수 | 7, of which 2 matter / 7개 중 2개가 중요 | 12, of which 2 matter / 12개 중 2개가 중요 |
+| Cost, time, output tokens / 비용, 시간, 출력 토큰 | $0.66, 205 s, 19,833 | $0.78, 362 s, 22,384 |
+
+- **Missing values were stated, not guessed silently.** No missing value was marked `from`. There was no run without the rule, and both agents also named the values in their final message, so the trials do not show that the language caused this. The gain that is certain is that the origin now stays in the program.<br>
+  **빠진 값을 몰래 추측하지 않고 밝혔다.** 빠진 값을 `from`으로 적은 경우는 없었다. 다만 이 규칙이 없는 조건과 비교하지 않았고, 두 에이전트 모두 마지막 메시지에서도 같은 내용을 알렸다. 그래서 언어 덕분이라고 할 수는 없다. 확실한 이점은 값의 출처가 프로그램에 남는다는 것이다.
+- **Missing behavior is a gap.** `zera assumptions` does not list the reasons of `ignore` and `forever`, so it showed neither decision about `start` and `stop`.<br>
+  **빠진 동작은 놓친다.** `zera assumptions`는 `ignore`와 `forever`의 이유를 보여 주지 않는다. 그래서 `start`와 `stop`에 관한 결정이 둘 다 목록에 없었다.
+- **The list has too much in it.** Most entries are internal, such as a bit mask for four devices or the largest time.<br>
+  **목록에 불필요한 것이 많다.** 대부분 장비 4대의 비트 마스크나 시간의 최댓값 같은 내부 값이다.
+- **It cost more.** Run 2 of the earlier trials cost $0.38 with 10,530 output tokens. The task differs a little, and one or two runs are too few to say how much the rule adds.<br>
+  **비용이 늘었다.** 앞선 시험의 두 번째 실행은 $0.38, 출력 토큰 10,530개였다. 과제가 조금 다르고 실행 횟수도 적어서 규칙 때문에 얼마나 늘었는지는 알 수 없다.
+
+The programs are [missing1.zr](../experiments/machine-poller/missing1.zr) and [missing2.zr](../experiments/machine-poller/missing2.zr). To grade them, set `LIMIT=100 FAILURES=3 PLAIN=1` for `make.mjs`.
+
+프로그램은 [missing1.zr](../experiments/machine-poller/missing1.zr)과 [missing2.zr](../experiments/machine-poller/missing2.zr)이다. 채점하려면 `make.mjs`에 `LIMIT=100 FAILURES=3 PLAIN=1`을 준다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
