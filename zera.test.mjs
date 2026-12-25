@@ -1298,7 +1298,7 @@ test('help lists every name and explains each meaning', () => {
     return JSON.parse(result.stdout);
   };
   const { usage, names } = run();
-  assert.deepEqual(Object.keys(usage), ['build', 'run', 'analyze', 'check', 'get', 'find', 'context', 'set', 'edit', 'help']);
+  assert.deepEqual(Object.keys(usage), ['build', 'run', 'analyze', 'check', 'get', 'find', 'assumptions', 'context', 'set', 'edit', 'help']);
   for (const [kind, list] of Object.entries(names)) {
     for (const name of list) assert.ok(vocabulary.help(name).meanings.some(item => item.kind === kind && item.meaning), name);
   }

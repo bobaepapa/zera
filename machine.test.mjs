@@ -41,15 +41,41 @@ function rejects(id, pattern, change) {
   assert.ok(found.some(item => item.id === id && pattern.test(item.problem)), id + ' ' + JSON.stringify(found));
 }
 
+// Gives every number and range in a program a name, so that tests can write them in place.
+function named(program) {
+  const settings = {};
+  const types = {};
+  const origin = { unit: 'ms', assumed: 'test' };
+  function type(range) {
+    const name = 'type_' + range.join('_').replaceAll('-', 'm');
+    types[name] = { range, ...origin };
+    return name;
+  }
+  function walk(value) {
+    if (Array.isArray(value)) return value.length === 2 && value.every(Number.isInteger) ? type(value) : value.map(walk);
+    if (Number.isInteger(value) && value !== 0 && value !== 1) {
+      const name = 'number_' + String(value).replace('-', 'm');
+      settings[name] = { value, ...origin };
+      return name;
+    }
+    if (typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'examples' ? item : walk(item)]));
+  }
+  const result = { requirements: {}, ...program, settings, types };
+  for (const [name, value] of Object.entries(program.types ?? {})) types[name] = { range: value, ...origin };
+  for (const name of ['state', 'events', 'outputs', 'functions', 'handlers', 'modes']) if (program[name]) result[name] = walk(program[name]);
+  return result;
+}
+
 // One event evaluates `value` with a in -9..1000 and b in 0..40.
 function calculator(value, type, steps) {
-  return {
+  return named({
     machine: 'calc', events: { e: { a: [-9, 1000], b: [0, 40] } }, outputs: { r: { v: type } },
     state: { list: { type: [0, 40], start: 3, size: 41 } }, first: 'on',
     functions: { peek: { in: { from: [0, 40] }, out: [0, 41], is: ['add', ['at', 'list', 'from'], 1] } },
     modes: { on: { wait: { forever: 'test' }, on: { e: { all: { set: { list: ['each', 'k', ['if', ['eq', 'k', 'b'], 'b', ['at', 'list', 'k']]] }, emit: [['r', value], ['r', ['call', 'peek', 'b']]], go: 'stay' } } } } },
-    scenarios: { all: { requirement: 'test', steps, expect: [] } },
-  };
+    scenarios: { all: { assumed: 'test', steps, expect: [] } },
+  });
 }
 
 function random(seed) {
@@ -180,12 +206,61 @@ test('leaving something out is an error', () => {
   rejects('state.unit', /^missing: start$/, program => { delete program.state.unit.start; });
   rejects('functions.crcStep', /^missing: examples$/, program => { delete program.functions.crcStep.examples; });
   rejects('functions.crcStep', /examples/, program => { program.functions.crcStep.examples = []; });
-  rejects('scenarios.read', /nonempty sentence, got \["a"\]$/, program => { program.scenarios.read.requirement = ['a']; });
-  rejects('scenarios.read', /^missing: requirement$/, program => { delete program.scenarios.read.requirement; });
+  rejects('requirements.read', /nonempty sentence, got \["a"\]$/, program => { program.requirements.read = ['a']; });
+  rejects('machine', /^missing: requirements$/, program => { delete program.requirements; });
+});
+
+test('a number without a name, unit or origin is an error', () => {
+  const retry = 'modes.waiting.wait.then.retry';
+  rejects(retry + '.if', /^3 needs a name/, program => { program.modes.waiting.wait.then.retry.if[2] = 3; });
+  rejects(retry + '.set.tries', /^-2 needs a name/, program => { program.modes.waiting.wait.then.retry.set.tries = ['sub', 'tries', -2]; });
+  rejects('modes.waiting.wait.ms', /expected the name of a setting.*got 200/, program => { program.modes.waiting.wait.ms = 200; });
+  rejects('modes.waiting.wait.ms', /expected the name of a setting.*got 1/, program => { program.modes.waiting.wait.ms = 1; });
+  rejects('modes.waiting.wait.ms', /has the unit "times", not "ms"/, program => { program.modes.waiting.wait.ms = 'maxTries'; });
+  rejects('modes.waiting.wait.ms', /replyTimeout must be 1\.\.2147483648/, program => { program.settings.replyTimeout.value = 0; });
+  rejects('state.reply', /^7 needs a name/, program => { program.state.reply.size = 7; });
+  rejects('state.crc', /^65535 needs a name/, program => { program.state.crc.start = 65535; });
+  rejects('functions.crcStep.is', /^8 needs a name/, program => { program.functions.crcStep.is[2] = 8; });
+  rejects('state.length', /unknown type: \[0,7\]/, program => { program.state.length.type = [0, 7]; });
+  rejects('types.byte', /expected \{"range"/, program => { program.types.byte = [0, 255]; });
+  rejects('types.byte', /^missing: unit$/, program => { delete program.types.byte.unit; });
+  rejects('types.byte', /say where this comes from/, program => { delete program.types.byte.from; });
+  rejects('settings.maxTries', /^missing: unit$/, program => { delete program.settings.maxTries.unit; });
+  rejects('settings.maxTries', /say where this comes from/, program => { delete program.settings.maxTries.assumed; });
+  rejects('settings.maxTries', /say where this comes from/, program => { program.settings.maxTries.from = 'requirements.silent'; });
+  rejects('settings.maxTries', /assumed: the reason must be/, program => { program.settings.maxTries.assumed = ''; });
+  rejects('settings.byteBits', /with the name of a requirement, got "requirements\.none"/, program => { program.settings.byteBits.from = 'requirements.none'; });
+  rejects('settings.byteBits', /with the name of a requirement, got "protocol"/, program => { program.settings.byteBits.from = 'protocol'; });
+  rejects('scenarios.read', /say where this comes from/, program => { delete program.scenarios.read.from; });
+  rejects('requirements.busy', /no scenario comes from/, program => { program.scenarios.busy = { ...program.scenarios.busy, from: 'requirements.read' }; });
+  rejects('settings.spare', /unused setting/, program => { program.settings.spare = { value: 5, unit: 'none', assumed: 'test' }; });
+  rejects('state.maxTries', /also the name of a setting/, program => { program.state.maxTries = { type: 'byte', start: 0 }; });
+  rejects('events.byte', /byteBits is also the name of a setting/, program => { program.events.byte = { byteBits: 'byte' }; });
+  // Both numbers are reported, although they are in one expression.
+  const both = broken(program => { program.modes.waiting.on.byte.value.if.push(['lt', ['at', 'reply', 2], 9]); });
+  assert.deepEqual(both.filter(({ id }) => id === 'modes.waiting.on.byte.value.if').map(({ problem }) => problem.split(' ')[0]).sort(), ['2', '9']);
+});
+
+test('assumptions lists what no requirement says', t => {
+  const file = join(directory(t), 'rtu.zr');
+  const program = JSON.parse(source);
+  delete program.scenarios.busy.from;
+  program.scenarios.busy.assumed = 'nobody said what a second request does';
+  program.requirements = Object.fromEntries(Object.entries(program.requirements).filter(([name]) => name !== 'busy'));
+  delete program.types.tries.from;
+  program.types.tries.assumed = 'counts from the first try';
+  writeFileSync(file, JSON.stringify(program));
+  const result = zera('assumptions', file);
+  assert.equal(result.status, 0, result.stderr);
+  const { count, assumptions } = JSON.parse(result.stdout);
+  assert.equal(count, 4);
+  assert.deepEqual(assumptions.map(({ id }) => id), ['settings.replyTimeout', 'settings.maxTries', 'types.tries', 'scenarios.busy']);
+  assert.deepEqual(assumptions[2], { id: 'types.tries', range: [1, 'maxTries'], unit: 'times', assumed: 'counts from the first try' });
+  assert.match(zera('assumptions', 'crc16.zr').stderr, /takes a machine/);
 });
 
 test('a value that can leave its range is an error', () => {
-  rejects('modes.waiting.wait.then.retry.set.tries', /can be 2\.\.4, but tries takes 1\.\.3/, program => { program.modes.waiting.wait.then.retry.if = ['lt', 'length', 7]; });
+  rejects('modes.waiting.wait.then.retry.set.tries', /can be 2\.\.4, but tries takes 1\.\.3/, program => { program.modes.waiting.wait.then.retry.if = ['lt', 'length', 'replySize']; });
   rejects('modes.waiting.on.byte.store.set.reply', /can be 0\.\.7, but an index of reply takes 0\.\.6/, program => { delete program.modes.waiting.on.byte.extra; });
   rejects('state.unit', /0 is not in 1\.\.247/, program => { program.state.unit.start = 0; });
   assert.match(problems(calculator(['div', 'a', 'b'], [0, 9], [[0]]))[0].problem, /first operand can be negative/);
@@ -198,20 +273,21 @@ test('a value that can leave its range is an error', () => {
 test('code that no scenario runs, unused parts and recursion are errors', () => {
   assert.deepEqual(broken(program => { delete program.scenarios.exception; }), [
     { id: 'modes.waiting.on.byte.exception', problem: 'no scenario runs this case' },
+    { id: 'requirements.exception', problem: 'no scenario comes from this requirement' },
   ]);
   rejects('state.spare', /nothing reads/, program => { program.state.spare = { type: 'bool', start: false }; });
-  rejects('types.spare', /unused/, program => { program.types.spare = [0, 1]; });
+  rejects('types.spare', /unused/, program => { program.types.spare = { range: [0, 1], unit: 'none', assumed: 'test' }; });
   rejects('outputs.spare', /nothing emits/, program => { program.outputs.spare = {}; });
   rejects('functions.crcStep', /recursion/, program => { program.functions.crcStep.is = ['call', 'requestCrc', 1, 'before']; });
-  rejects('modes.waiting.on.byte.value.if', /can never run/, program => { program.modes.waiting.on.byte.value.if = ['eq', 'length', 7]; });
+  rejects('modes.waiting.on.byte.value.if', /can never run/, program => { program.modes.waiting.on.byte.value.if = ['eq', 'length', 'replySize']; });
   rejects('scenarios.silent', /^expected .* got /, program => { program.scenarios.silent.expect.pop(); });
   rejects('functions.crcStep.examples', /expected 1, got 32894/, program => { program.functions.crcStep.examples[0][1] = 1; });
 });
 
 test('an assignment that no scenario needs is an error', () => {
-  const forgotten = broken(program => { delete program.scenarios.again; });
+  const forgotten = broken(program => { delete program.scenarios.again; delete program.requirements.fresh; });
   const start = 'modes.idle.on.request.start.set.';
-  assert.deepEqual(forgotten.map(({ id }) => id), ['unit', 'tries', 'crc', 'length'].map(name => start + name));
+  assert.deepEqual(forgotten.map(({ id }) => id), ['tries', 'crc', 'length'].map(name => start + name));
   for (const { problem } of forgotten) assert.match(problem, /^every scenario passes without this assignment/);
   for (const name of ['unit', 'address', 'tries', 'crc', 'length']) {
     rejects('scenarios.again', /^expected /, program => { delete program.modes.idle.on.request.start.set[name]; });
@@ -245,8 +321,8 @@ const timers = {
 };
 
 test('computed waits, shared handlers and draft runs agree in the checker and in native code', t => {
-  assert.throws(() => compileMachine(timers), Problems);
-  const machine = compileMachine(timers, true);
+  assert.throws(() => compileMachine(named(timers)), Problems);
+  const machine = compileMachine(named(timers), true);
   assert.ok(machine.incomplete.length > 0);
   const pick = random(3);
   const steps = [];
@@ -291,17 +367,17 @@ test('an input of a function hides a state value with the same name', t => {
   program.modes.run.wait.then.ring.set.rings = ['min', 9, ['add', 'rings', 1]];
   program.outputs.ring.wait = [0, 2 ** 52];
   program.modes.run.wait.then.ring.emit.push(['count', ['min', 8, 'rings']]);
-  assert.deepEqual(native(t, compileMachine(program, true), [[0, 'again'], [1, 'arm', 0, 1], [2]]),
+  assert.deepEqual(native(t, compileMachine(named(program), true), [[0, 'again'], [1, 'arm', 0, 1], [2]]),
     [[0, 'count', 5], [1, 'ring', true, false, false, false, 0], [1, 'count', 0]]);
   program.functions.twice.is = ['at', 'due', 0];
-  assert.match(JSON.stringify(problems(program)), /unknown array: due/);
+  assert.match(JSON.stringify(problems(named(program))), /unknown array: due/);
 });
 
 test('a machine can run before its scenarios are complete, but not build', t => {
   const dir = directory(t);
   const file = join(dir, 'draft.zr');
   const input = join(dir, 'input');
-  writeFileSync(file, JSON.stringify(timers));
+  writeFileSync(file, JSON.stringify(named(timers)));
   writeFileSync(input, '0 arm 2 5\n9\n');
   const run = zera('run', file, input);
   assert.equal(run.status, 0, run.stderr);
@@ -315,7 +391,7 @@ test('the new parts of a machine are checked', () => {
   function found(change) {
     const program = structuredClone(timers);
     change(program);
-    return JSON.stringify(problems(program));
+    return JSON.stringify(problems(named(program)));
   }
   assert.match(found(program => { program.modes.run.wait.until = 'now'; }), /unknown name: now/);
   assert.match(found(program => { program.functions.next.is = 'now'; }), /unknown name: now/);
@@ -354,17 +430,27 @@ test('edit, get, find and context work on the parts of a machine', t => {
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
   };
-  assert.deepEqual(json('get', file, 'modes.waiting.wait.ms'), { id: 'modes.waiting.wait.ms', value: 200 });
+  const wait = json('context', file, 'modes.waiting.wait.ms');
+  assert.deepEqual(wait.uses.map(({ id, value }) => [id, value.value, value.unit]), [['settings.replyTimeout', 200, 'ms']]);
+  const tries = json('context', file, 'settings.maxTries');
+  assert.deepEqual(tries.usedBy.sort(), ['modes.waiting.wait.then.retry.if', 'types.tries']);
+  assert.deepEqual(tries.affects, ['state.tries']);
+  const state = json('context', file, 'state.length');
+  assert.deepEqual(state.indirect.map(({ id }) => id).sort(), ['requirements.protocol', 'settings.replySize']);
+  const requirement = json('context', file, 'requirements.silent');
+  assert.deepEqual(requirement.usedBy.sort(), ['scenarios.silent', 'types.tries']);
+  assert.deepEqual(json('find', file, 'replyTimeout').parts.map(({ id }) => id), ['settings.replyTimeout', 'modes.waiting']);
+  assert.deepEqual(json('get', file, 'modes.waiting.wait.ms'), { id: 'modes.waiting.wait.ms', value: 'replyTimeout' });
   const context = json('context', file, 'state.tries');
-  assert.deepEqual(context.uses, []);
+  assert.deepEqual(context.uses.map(({ id }) => id), ['types.tries']);
   assert.deepEqual(context.usedBy.sort(), ['modes.idle.on.request.start.set.tries', 'modes.waiting.wait.then.retry.if', 'modes.waiting.wait.then.retry.set.tries']);
   const step = json('context', file, 'functions.crcStep');
-  assert.deepEqual(step.uses.map(({ id }) => id).sort(), ['types.byte', 'types.word']);
+  assert.deepEqual(step.uses.map(({ id }) => id).sort(), ['settings.byteBits', 'settings.crcPolynomial', 'types.byte', 'types.word']);
   assert.ok(step.usedBy.includes('functions.requestCrc.is'));
   assert.ok(step.affects.includes('modes.idle.on.request.start.emit'));
   assert.ok(step.terms.loop && step.terms.shr);
   assert.ok(json('find', file, 'crcStep').parts.some(({ id }) => id === 'functions.requestCrc'));
-  assert.equal(zera('set', file, 'modes.waiting.wait.ms', '100').status, 2);
+  assert.equal(zera('set', file, 'settings.replyTimeout.value', '100').status, 2);
   assert.equal(readFileSync(file, 'utf8'), source);
   const renamed = JSON.stringify(['add', 'modes.idle.on.byte.x', {}]);
   assert.equal(zera('edit', file, '[' + renamed + ']').status, 2);

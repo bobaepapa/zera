@@ -208,6 +208,7 @@ function present(fields: Record<string, unknown[]>) {
 
 export function context(program: Fields, id: string, describe: (id: string, linked?: Linked) => Part, files: Linked[]) {
   const stream = isStream(program);
+  const machine = isMachine(program);
   const edges = programEdges(program);
   const { uses, usedBy } = references(program, id, edges);
   const { before, after } = neighbors(program, id);
@@ -217,7 +218,7 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   function follow(source: string) {
     for (const [from, to] of edges) {
-      if (isMachine(program) || from !== source || (!stream && !to.startsWith(section + '.'))) continue;
+      if (from !== source || (!stream && !machine && !to.startsWith(section + '.'))) continue;
       reads.add(to);
       if (uses.includes(to) || indirect.includes(to)) continue;
       indirect.push(to);
@@ -225,7 +226,7 @@ export function context(program: Fields, id: string, describe: (id: string, link
     }
   }
   function followNode(part: string) {
-    if (part.startsWith((stream ? 'nodes' : section) + '.')) follow(part);
+    if (machine ? /^(settings|types)\./.test(part) : part.startsWith((stream ? 'nodes' : section) + '.')) follow(part);
   }
   uses.forEach(followNode);
   for (const rule of before) follow(rule.id + '.when');
@@ -256,9 +257,9 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   const users = [...usedBy];
   const affects: string[] = [];
-  if (isMachine(program)) {
+  if (machine) {
     const bodies = Object.keys((program.functions ?? {}) as Fields).map((key): Edge => ['functions.' + key, 'functions.' + key + '.is']);
-    affects.push(...[...reach([...edges, ...bodies], usedBy, part => part.startsWith('functions.'))]
+    affects.push(...[...reach([...edges, ...bodies], usedBy, part => /^(functions|settings|types)\./.test(part))]
       .filter(from => !usedBy.includes(from) && !contains(program, id, from)));
   } else if (stream) {
     affects.push(...streamEffects(edges, usedBy).filter(from => !usedBy.includes(from) && !contains(program, id, from)));

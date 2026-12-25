@@ -20,7 +20,8 @@ type Wait = Handler & { due: (machine: Running) => number; code: string };
 type Running = Frame & { mode: string; entered: number; fired: number; outputs: unknown[][] };
 type Edge = [from: string, to: string, write?: 'write'];
 export type Problem = { id: string; problem: string };
-export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[]; incomplete: Problem[] };
+export type Assumption = { id: string; assumed: string; value?: number; range?: unknown; unit?: string };
+export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[]; incomplete: Problem[]; assumptions: Assumption[] };
 
 export class Problems extends Error {
   problems: Problem[];
@@ -190,6 +191,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
   const edges: Edge[] = [];
   const branches: Branch[] = [];
   const assignments: string[] = [];
+  const assumptions: Assumption[] = [];
   let skipped: string | undefined;
   let location = 'machine';
 
@@ -227,25 +229,65 @@ export function compileMachine(program: Fields, draft = false): Machine {
   }
 
   part('machine', () => {
-    shape(program, ['machine', 'events', 'outputs', 'first', 'modes', 'scenarios'], ['types', 'state', 'functions', 'handlers']);
+    shape(program, ['machine', 'requirements', 'events', 'outputs', 'first', 'modes', 'scenarios'], ['settings', 'types', 'state', 'functions', 'handlers']);
     if (typeof program.machine !== 'string') fail('expected a name');
     checkName(program.machine);
   });
   finish();
   const prefix = program.machine + '_';
 
+  const requirements = new Set<string>();
+  for (const [name, value] of section('requirements')) {
+    part('requirements.' + name, () => {
+      requirements.add(name);
+      sentence(value, 'a requirement');
+    });
+  }
+  function origin({ from, assumed }: Fields, shown: Omit<Assumption, 'id' | 'assumed'> = {}) {
+    if ((from === undefined) === (assumed === undefined)) {
+      fail('say where this comes from: {"from": "requirements.NAME"}, or {"assumed": REASON} if no requirement says it');
+    }
+    if (assumed !== undefined) {
+      assumptions.push({ id: location, ...shown, assumed: sentence(assumed, 'assumed: the reason') });
+      return;
+    }
+    const name = typeof from === 'string' && from.startsWith('requirements.') ? from.slice('requirements.'.length) : '';
+    if (!requirements.has(name)) fail('from: expected "requirements.NAME" with the name of a requirement, got ' + JSON.stringify(from));
+    edges.push([location, 'requirements.' + name]);
+  }
+
+  const settings = new Map<string, { value: number; unit: string }>();
+  for (const [name, item] of section('settings')) {
+    part('settings.' + name, () => {
+      const fields = shape(item, ['value', 'unit'], ['from', 'assumed']);
+      const { value } = fields;
+      if (typeof value !== 'number' || !Number.isSafeInteger(value)) fail('value: expected an integer of at most 53 bits');
+      const unit = sentence(fields.unit, 'unit');
+      settings.set(name, { value, unit });
+      origin(fields, { value, unit });
+    });
+  }
+  // Reports the number and goes on, so that every number without a name is listed at once.
+  function plain(value: number): number {
+    const problem = value + ' needs a name; add it to settings with its unit and where it comes from, and write the name here';
+    if (value !== 0 && value !== 1 && !problems.some(item => item.id === location && item.problem === problem)) problems.push({ id: location, problem });
+    return value;
+  }
+  function fixed(value: unknown, what: string): number {
+    if (typeof value === 'number' && Number.isSafeInteger(value)) return plain(value);
+    const setting = typeof value === 'string' ? settings.get(value) : undefined;
+    if (!setting) fail(what + ' must be 0, 1 or the name of a setting, got ' + JSON.stringify(value));
+    edges.push([location, 'settings.' + value]);
+    return setting.value;
+  }
+
   const enums = new Map<string, string[]>();
   const types = new Map<string, Type>();
-  function bounds(value: unknown): Range | undefined {
-    if (!Array.isArray(value) || value.length !== 2 || !value.every(Number.isSafeInteger)) return undefined;
-    if (value[0] > value[1]) fail('the lower limit is above the upper limit');
-    return { kind: 'int', lo: value[0], hi: value[1] };
-  }
   function typeOf(value: unknown): Type {
     if (value === 'bool') return { kind: 'bool' };
-    const known = typeof value === 'string' ? types.get(value) : bounds(value);
-    if (!known) fail('unknown type: ' + JSON.stringify(value) + '; expected [LOWEST, HIGHEST], "bool" or the name of a type');
-    if (typeof value === 'string') edges.push([location, 'types.' + value]);
+    const known = typeof value === 'string' ? types.get(value) : undefined;
+    if (!known) fail('unknown type: ' + JSON.stringify(value) + '; expected "bool" or the name of a type, which has the range and unit of a number');
+    edges.push([location, 'types.' + value]);
     return known;
   }
   function constant(value: unknown, type: Type): Value {
@@ -261,14 +303,20 @@ export function compileMachine(program: Fields, draft = false): Machine {
 
   for (const [name, value] of section('types')) {
     part('types.' + name, () => {
-      const numeric = bounds(value);
-      if (numeric) {
-        types.set(name, numeric);
+      if (object(value)) {
+        const fields = shape(value, ['range', 'unit'], ['from', 'assumed']);
+        const { range } = fields;
+        if (!Array.isArray(range) || range.length !== 2) fail('range: expected [LOWEST, HIGHEST]');
+        // A range is written with its unit and origin, so its limits need no other name.
+        const [lo, hi] = range.map(limit => typeof limit === 'number' && Number.isSafeInteger(limit) ? limit : fixed(limit, 'a limit'));
+        if (lo > hi) fail('the lower limit is above the upper limit');
+        types.set(name, { kind: 'int', lo, hi });
+        origin(fields, { range, unit: sentence(fields.unit, 'unit') });
         return;
       }
       if (!Array.isArray(value) || !value.length || value.length > 65535 || new Set(value).size !== value.length ||
         !value.every(item => typeof item === 'string' && /^[a-zA-Z_]\w*$/.test(item))) {
-        fail('expected [LOWEST, HIGHEST] or a list of different names');
+        fail('expected {"range": [LOWEST, HIGHEST], "unit": UNIT, "from" or "assumed": ...} or a list of different names');
       }
       enums.set(name, value);
       types.set(name, { kind: 'enum', name });
@@ -287,9 +335,11 @@ export function compileMachine(program: Fields, draft = false): Machine {
   for (const [name, value] of section('state')) {
     part('state.' + name, () => {
       const { type: declared, start, size } = shape(value, ['type', 'start'], ['size']);
-      if (size !== undefined && (!Number.isInteger(size) || Number(size) < 1 || Number(size) > 65535)) fail('size must be 1..65535');
+      if (settings.has(name)) fail(name + ' is also the name of a setting');
+      const count = size === undefined ? {} : { size: fixed(size, 'size') };
+      if (count.size !== undefined && (count.size < 1 || count.size > 65535)) fail('size must be 1..65535');
       const type = typeOf(declared);
-      states.set(name, { type, start: constant(start, type), ...(size === undefined ? {} : { size: Number(size) }) });
+      states.set(name, { type, start: constant(type.kind === 'int' ? fixed(start, 'start') : start, type), ...count });
     });
   }
   function signatures(name: string) {
@@ -303,8 +353,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
   const events = signatures('events');
   const outputs = signatures('outputs');
   for (const [name, list] of events) {
-    const taken = list.find(param => states.has(param.name));
-    if (taken) problems.push({ id: 'events.' + name, problem: taken.name + ' is also the name of a state value' });
+    const taken = list.find(param => states.has(param.name) || settings.has(param.name));
+    if (taken) problems.push({ id: 'events.' + name, problem: taken.name + ' is also the name of a ' + (states.has(taken.name) ? 'state value' : 'setting') });
     if (name === 'timeout') problems.push({ id: 'events.timeout', problem: 'reserved name: timeout' });
   }
   const functions = new Map<string, { params: Param[]; out: Type; body: unknown; examples?: unknown[]; run?: Expr['run']; code?: string }>();
@@ -347,11 +397,14 @@ export function compileMachine(program: Fields, draft = false): Machine {
     if (!fact || expr.type.kind !== 'int') return expr;
     return { ...expr, type: { kind: 'int', lo: Math.max(expr.type.lo, fact[0]), hi: Math.min(expr.type.hi, fact[1]) } };
   }
+  function exact(value: number): Expr {
+    return { type: { kind: 'int', lo: value, hi: value }, code: value < 0 ? `(-INT64_C(${-value}))` : `INT64_C(${value})`, run: () => value };
+  }
   function operation(value: unknown, scope: Scope): Expr {
     if (typeof value === 'boolean') return { type: { kind: 'bool' }, code: String(value), run: () => value };
     if (typeof value === 'number') {
       if (!Number.isSafeInteger(value)) fail('expected an integer of at most 53 bits: ' + value);
-      return { type: { kind: 'int', lo: value, hi: value }, code: value < 0 ? `(-INT64_C(${-value}))` : `INT64_C(${value})`, run: () => value };
+      return exact(plain(value));
     }
     if (typeof value === 'string') return reference(value, scope);
     if (!Array.isArray(value) || typeof value[0] !== 'string' || !machineOperators.has(value[0])) {
@@ -462,9 +515,10 @@ export function compileMachine(program: Fields, draft = false): Machine {
       }
       default: {
         arity(args.length === 6 && typeof args[0] === 'string' && typeof args[2] === 'string' && args[0] !== args[2]);
-        const [index, count, carried, declared, start, body] = args;
+        const [index, rounds, carried, declared, start, body] = args;
         for (const name of [index, carried]) newName(name, scope);
-        if (!Number.isInteger(count) || count < 1 || count > 65535) fail('the number of rounds must be a constant 1..65535');
+        const count = fixed(rounds, 'the number of rounds');
+        if (count < 1 || count > 65535) fail('the number of rounds must be 1..65535');
         const type = typeOf(declared);
         const first = typed(start, type, scope, carried);
         const names = new Map(scope.names).set(index, variable(index, { kind: 'int', lo: 0, hi: count - 1 })).set(carried, variable(carried, type));
@@ -562,7 +616,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
   }
 
   const arrays: Scope['arrays'] = new Map();
-  const readable: Scope['names'] = new Map();
+  const readable: Scope['names'] = new Map([...settings].map(([name, { value }]) => [name, { ...exact(value), id: 'settings.' + name }]));
   for (const [name, { type, size }] of states) {
     if (size !== undefined) arrays.set(name, { type, size });
     else readable.set(name, { type, code: read(type, 'm->s_' + name), run: frame => frame.state.get(name)!, id: 'state.' + name });
@@ -801,10 +855,17 @@ export function compileMachine(program: Fields, draft = false): Machine {
         }
         return;
       }
-      const { ms } = shape(wait, ['ms', 'then']);
-      if (!Number.isInteger(ms) || Number(ms) < 1 || Number(ms) > 2 ** 31) fail('ms must be a constant 1..' + 2 ** 31 + '; use until for a computed time');
+      const { ms: limit } = shape(wait, ['ms', 'then']);
+      const ms = part(id + '.wait.ms', () => {
+        const setting = typeof limit === 'string' ? settings.get(limit) : undefined;
+        if (!setting) fail('expected the name of a setting, which says where the time comes from, got ' + JSON.stringify(limit) + '; use until for a computed time');
+        edges.push([location, 'settings.' + limit]);
+        if (setting.unit !== 'ms') fail(limit + ' has the unit ' + JSON.stringify(setting.unit) + ', not "ms"');
+        if (setting.value < 1 || setting.value > 2 ** 31) fail(limit + ' must be 1..' + 2 ** 31);
+        return setting.value;
+      });
       const handler = compile();
-      if (handler) waits.set(mode, { ...handler, due: machine => machine.entered + Number(ms), code: `return m->entered + ${ms};` });
+      if (handler && ms !== undefined) waits.set(mode, { ...handler, due: machine => machine.entered + ms, code: `return m->entered + ${ms};` });
     });
     const known = new Map<string, Handler>();
     handlers.set(mode, known);
@@ -835,6 +896,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
   }
   // A part that failed did not record its references, so unused parts are only reported for a program that is otherwise valid.
   if (!problems.length) {
+    unused('settings', settings.keys(), 'unused setting');
     unused('types', types.keys(), 'unused type');
     unused('state', states.keys(), 'nothing reads this value');
     unused('functions', functions.keys(), 'nothing calls this function');
@@ -903,8 +965,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
   for (const [name, value] of section('scenarios')) {
     const id = 'scenarios.' + name;
     part(id, () => {
-      const { requirement, steps, expect } = shape(value, ['requirement', 'steps', 'expect']);
-      sentence(requirement, 'requirement');
+      const { steps, expect, ...source } = shape(value, ['steps', 'expect'], ['from', 'assumed']);
+      origin(source);
       const { outputs: actual, input } = simulate(steps);
       if (JSON.stringify(actual) !== JSON.stringify(expect)) fail('expected ' + JSON.stringify(expect) + ', got ' + JSON.stringify(actual));
       scenarios.push({ id, input, output: lines(actual) });
@@ -923,6 +985,10 @@ export function compileMachine(program: Fields, draft = false): Machine {
   skipped = undefined;
   for (const [i, item] of branches.entries()) item.hit = hits[i];
   problems.push(...branches.filter(({ hit }) => !hit).map(({ id, problem }) => ({ id, problem })));
+  const covered = new Set(edges.filter(([from]) => from.startsWith('scenarios.')).map(([, to]) => to));
+  for (const name of requirements) {
+    if (!covered.has('requirements.' + name)) problems.push({ id: 'requirements.' + name, problem: 'no scenario comes from this requirement' });
+  }
   if (!draft) finish();
 
   const machineType = prefix + 'Machine';
@@ -1008,5 +1074,5 @@ ${items.map((param, i) => `    if (!read_value(words[${i + 1}], ${tableOf(param.
 }
 int main(int argc, char **argv) { return run_lines(argc, argv, start, handle); }`,
   ].join('\n\n') + '\n';
-  return { simulate, edges, code: source, driver, scenarios, incomplete: problems };
+  return { simulate, edges, code: source, driver, scenarios, incomplete: problems, assumptions };
 }

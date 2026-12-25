@@ -174,7 +174,7 @@ function prepare(path: string, program: Block, draft = false) {
 
 async function cli(args: string[]) {
   const arity = new Map([
-    ['check', [2]], ['run', [3]], ['get', [2, 3]], ['context', [3]], ['set', [4]], ['edit', [3]], ['analyze', [3]], ['build', [4]],
+    ['check', [2]], ['run', [3]], ['get', [2, 3]], ['context', [3]], ['set', [4]], ['edit', [3]], ['analyze', [3]], ['build', [4]], ['assumptions', [2]],
   ]);
   const [command, path, arg, replacement] = args;
   if (command === 'help') {
@@ -245,7 +245,11 @@ async function cli(args: string[]) {
   }
   const program = readProgram(path);
   if (command === 'get') console.log(JSON.stringify(describe(path, program, arg)));
-  else if (command === 'find') {
+  else if (command === 'assumptions') {
+    if (!isMachine(program)) throw Error('assumptions takes a machine');
+    const { assumptions } = compileMachine(program, true);
+    console.log(JSON.stringify({ count: assumptions.length, assumptions }));
+  } else if (command === 'find') {
     const plan = prepare(path, program);
     console.log(JSON.stringify(find(program, args.slice(2), id => describePart(program, plan, id))));
   } else if (command === 'context') console.log(JSON.stringify(explain(path, program, arg)));

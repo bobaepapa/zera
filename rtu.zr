@@ -1,18 +1,45 @@
 {
   "machine": "rtu",
+  "requirements": {
+    "protocol": "Requests and replies are Modbus RTU frames that read one holding register (function 3).",
+    "read": "A valid reply returns the register value, and bytes that arrive later are ignored.",
+    "exception": "An exception reply is reported at once, without another try.",
+    "silent": "A silent device is asked again a limited number of times and then reported.",
+    "damaged": "A reply with a wrong CRC is dropped and the request is sent again.",
+    "busy": "A request during another one is refused and does not disturb it.",
+    "fresh": "A new request starts fresh, whatever the previous one left behind."
+  },
+  "settings": {
+    "replyTimeout": {"value": 200, "unit": "ms", "assumed": "no requirement or device manual gives a time; 200 ms was chosen for the example"},
+    "maxTries": {"value": 3, "unit": "times", "assumed": "the requirement only says that the number is limited; 3 was chosen for the example"},
+    "readRegisters": {"value": 3, "unit": "function code", "from": "requirements.protocol"},
+    "readException": {"value": 131, "unit": "function code", "from": "requirements.protocol"},
+    "replySize": {"value": 7, "unit": "bytes", "from": "requirements.protocol"},
+    "exceptionSize": {"value": 5, "unit": "bytes", "from": "requirements.protocol"},
+    "countIndex": {"value": 2, "unit": "byte position", "from": "requirements.protocol"},
+    "highIndex": {"value": 3, "unit": "byte position", "from": "requirements.protocol"},
+    "lowIndex": {"value": 4, "unit": "byte position", "from": "requirements.protocol"},
+    "registerBytes": {"value": 2, "unit": "bytes", "from": "requirements.protocol"},
+    "crcStart": {"value": 65535, "unit": "none", "from": "requirements.protocol"},
+    "crcPolynomial": {"value": 40961, "unit": "none", "from": "requirements.protocol"},
+    "byteBits": {"value": 8, "unit": "bits", "from": "requirements.protocol"},
+    "byteMask": {"value": 255, "unit": "none", "from": "requirements.protocol"}
+  },
   "types": {
-    "byte": [0, 255],
-    "word": [0, 65535],
-    "unit": [1, 247],
+    "byte": {"range": [0, 255], "unit": "none", "from": "requirements.protocol"},
+    "word": {"range": [0, 65535], "unit": "none", "from": "requirements.protocol"},
+    "unit": {"range": [1, 247], "unit": "device address", "from": "requirements.protocol"},
+    "tries": {"range": [1, "maxTries"], "unit": "times", "from": "requirements.silent"},
+    "length": {"range": [0, "replySize"], "unit": "bytes", "from": "requirements.protocol"},
     "reason": ["timeout", "exception"]
   },
   "state": {
     "unit": {"type": "unit", "start": 1},
     "address": {"type": "word", "start": 0},
-    "tries": {"type": [1, 3], "start": 1},
-    "crc": {"type": "word", "start": 65535},
-    "length": {"type": [0, 7], "start": 0},
-    "reply": {"type": "byte", "start": 0, "size": 7}
+    "tries": {"type": "tries", "start": 1},
+    "crc": {"type": "word", "start": "crcStart"},
+    "length": {"type": "length", "start": 0},
+    "reply": {"type": "byte", "start": 0, "size": "replySize"}
   },
   "events": {
     "request": {"newUnit": "unit", "newAddress": "word"},
@@ -25,20 +52,21 @@
     "busy": {}
   },
   "functions": {
-    "crcStep": {"in": {"before": "word", "next": "byte"}, "out": "word", "is": ["loop", "bit", 8, "sum", "word", ["xor", "before", "next"], ["if", ["eq", ["band", "sum", 1], 1], ["xor", ["shr", "sum", 1], 40961], ["shr", "sum", 1]]], "examples": [[[65535, 1], 32894]]},
-    "requestCrc": {"in": {"to": "unit", "register": "word"}, "out": "word", "is": ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", 65535, "to"], 3], ["shr", "register", 8]], ["band", "register", 255]], 0], 1], "examples": [[[1, 16], 53125]]}
+    "crcStep": {"in": {"before": "word", "next": "byte"}, "out": "word", "is": ["loop", "bit", "byteBits", "sum", "word", ["xor", "before", "next"], ["if", ["eq", ["band", "sum", 1], 1], ["xor", ["shr", "sum", 1], "crcPolynomial"], ["shr", "sum", 1]]], "examples": [[[65535, 1], 32894]]},
+    "requestCrc": {"in": {"to": "unit", "register": "word"}, "out": "word", "is": ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", ["call", "crcStep", "crcStart", "to"], "readRegisters"], ["shr", "register", "byteBits"]], ["band", "register", "byteMask"]], 0], 1], "examples": [[[1, 16], 53125]]}
   },
   "first": "idle",
   "modes": {
-    "idle": {"wait": {"forever": "nothing happens until the host asks for a register"}, "on": {"request": {"start": {"set": {"unit": "newUnit", "address": "newAddress", "tries": 1, "crc": 65535, "length": 0}, "emit": [["send", "newUnit", 3, ["shr", "newAddress", 8], ["band", "newAddress", 255], 0, 1, ["band", ["call", "requestCrc", "newUnit", "newAddress"], 255], ["shr", ["call", "requestCrc", "newUnit", "newAddress"], 8]]], "go": "waiting"}}, "byte": {"ignore": "no request is waiting, so this is a late reply or noise"}}},
-    "waiting": {"wait": {"ms": 200, "then": {"retry": {"if": ["lt", "tries", 3], "set": {"tries": ["add", "tries", 1], "crc": 65535, "length": 0}, "emit": [["send", "unit", 3, ["shr", "address", 8], ["band", "address", 255], 0, 1, ["band", ["call", "requestCrc", "unit", "address"], 255], ["shr", ["call", "requestCrc", "unit", "address"], 8]]], "go": "waiting"}, "giveUp": {"emit": [["failed", "unit", "address", "reason.timeout"]], "go": "idle"}}}, "on": {"request": {"refuse": {"emit": [["busy"]], "go": "stay"}}, "byte": {"extra": {"if": ["eq", "length", 7], "go": "stay"}, "exception": {"if": ["and", ["eq", "length", 4], ["eq", ["at", "reply", 0], "unit"], ["eq", ["at", "reply", 1], 131], ["eq", ["call", "crcStep", "crc", "value"], 0]], "emit": [["failed", "unit", "address", "reason.exception"]], "go": "idle"}, "value": {"if": ["and", ["eq", "length", 6], ["eq", ["at", "reply", 0], "unit"], ["eq", ["at", "reply", 1], 3], ["eq", ["at", "reply", 2], 2], ["eq", ["call", "crcStep", "crc", "value"], 0]], "emit": [["register", "unit", "address", ["add", ["mul", ["at", "reply", 3], 256], ["at", "reply", 4]]]], "go": "idle"}, "store": {"set": {"reply": [["length", "value"]], "length": ["add", "length", 1], "crc": ["call", "crcStep", "crc", "value"]}, "go": "stay"}}}}
+    "idle": {"wait": {"forever": "nothing happens until the host asks for a register"}, "on": {"request": {"start": {"set": {"unit": "newUnit", "address": "newAddress", "tries": 1, "crc": "crcStart", "length": 0}, "emit": [["send", "newUnit", "readRegisters", ["shr", "newAddress", "byteBits"], ["band", "newAddress", "byteMask"], 0, 1, ["band", ["call", "requestCrc", "newUnit", "newAddress"], "byteMask"], ["shr", ["call", "requestCrc", "newUnit", "newAddress"], "byteBits"]]], "go": "waiting"}}, "byte": {"ignore": "no request is waiting, so this is a late reply or noise"}}},
+    "waiting": {"wait": {"ms": "replyTimeout", "then": {"retry": {"if": ["lt", "tries", "maxTries"], "set": {"tries": ["add", "tries", 1], "crc": "crcStart", "length": 0}, "emit": [["send", "unit", "readRegisters", ["shr", "address", "byteBits"], ["band", "address", "byteMask"], 0, 1, ["band", ["call", "requestCrc", "unit", "address"], "byteMask"], ["shr", ["call", "requestCrc", "unit", "address"], "byteBits"]]], "go": "waiting"}, "giveUp": {"emit": [["failed", "unit", "address", "reason.timeout"]], "go": "idle"}}}, "on": {"request": {"refuse": {"emit": [["busy"]], "go": "stay"}}, "byte": {"extra": {"if": ["eq", "length", "replySize"], "go": "stay"}, "exception": {"if": ["and", ["eq", "length", ["sub", "exceptionSize", 1]], ["eq", ["at", "reply", 0], "unit"], ["eq", ["at", "reply", 1], "readException"], ["eq", ["call", "crcStep", "crc", "value"], 0]], "emit": [["failed", "unit", "address", "reason.exception"]], "go": "idle"}, "value": {"if": ["and", ["eq", "length", ["sub", "replySize", 1]], ["eq", ["at", "reply", 0], "unit"], ["eq", ["at", "reply", 1], "readRegisters"], ["eq", ["at", "reply", "countIndex"], "registerBytes"], ["eq", ["call", "crcStep", "crc", "value"], 0]], "emit": [["register", "unit", "address", ["add", ["shl", ["at", "reply", "highIndex"], "byteBits"], ["at", "reply", "lowIndex"]]]], "go": "idle"}, "store": {"set": {"reply": [["length", "value"]], "length": ["add", "length", 1], "crc": ["call", "crcStep", "crc", "value"]}, "go": "stay"}}}}
   },
   "scenarios": {
-    "read": {"requirement": "A valid reply returns the register value, and bytes that arrive later are ignored.", "steps": [[0, "request", 1, 16], [20, "byte", 1], [21, "byte", 3], [22, "byte", 2], [23, "byte", 8], [24, "byte", 253], [25, "byte", 126], [26, "byte", 5], [40, "byte", 9]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [26, "register", 1, 16, 2301]]},
-    "exception": {"requirement": "An exception reply is reported at once, without another try.", "steps": [[0, "request", 1, 16], [20, "byte", 1], [21, "byte", 131], [22, "byte", 2], [23, "byte", 192], [24, "byte", 241], [1000]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [24, "failed", 1, 16, "exception"]]},
-    "silent": {"requirement": "A silent device is asked three times, 200 ms apart, and then reported.", "steps": [[0, "request", 1, 16], [1000]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [200, "send", 1, 3, 0, 16, 0, 1, 133, 207], [400, "send", 1, 3, 0, 16, 0, 1, 133, 207], [600, "failed", 1, 16, "timeout"]]},
-    "damaged": {"requirement": "A reply with a wrong CRC is dropped and the request is sent again.", "steps": [[0, "request", 1, 16], [20, "byte", 1], [21, "byte", 3], [22, "byte", 2], [23, "byte", 8], [24, "byte", 253], [25, "byte", 126], [26, "byte", 4], [30, "byte", 0], [220, "byte", 1], [221, "byte", 3], [222, "byte", 2], [223, "byte", 8], [224, "byte", 253], [225, "byte", 126], [226, "byte", 5]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [200, "send", 1, 3, 0, 16, 0, 1, 133, 207], [226, "register", 1, 16, 2301]]},
-    "busy": {"requirement": "A request during another one is refused and does not disturb it.", "steps": [[0, "request", 1, 16], [10, "request", 2, 5], [20, "byte", 1], [21, "byte", 3], [22, "byte", 2], [23, "byte", 8], [24, "byte", 253], [25, "byte", 126], [26, "byte", 5]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [10, "busy"], [26, "register", 1, 16, 2301]]},
-    "again": {"requirement": "A new request starts fresh, whatever the previous one left behind.", "steps": [[0, "request", 1, 16], [590, "byte", 7], [700, "request", 2, 4660], [710, "byte", 2], [711, "byte", 3], [712, "byte", 2], [713, "byte", 0], [714, "byte", 5], [715, "byte", 60], [716, "byte", 71], [800, "request", 2, 4660], [1000]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [200, "send", 1, 3, 0, 16, 0, 1, 133, 207], [400, "send", 1, 3, 0, 16, 0, 1, 133, 207], [600, "failed", 1, 16, "timeout"], [700, "send", 2, 3, 18, 52, 0, 1, 192, 143], [716, "register", 2, 4660, 5], [800, "send", 2, 3, 18, 52, 0, 1, 192, 143], [1000, "send", 2, 3, 18, 52, 0, 1, 192, 143]]}
+    "read": {"from": "requirements.read", "steps": [[0, "request", 1, 16], [20, "byte", 1], [21, "byte", 3], [22, "byte", 2], [23, "byte", 8], [24, "byte", 253], [25, "byte", 126], [26, "byte", 5], [40, "byte", 9]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [26, "register", 1, 16, 2301]]},
+    "exception": {"from": "requirements.exception", "steps": [[0, "request", 1, 16], [20, "byte", 1], [21, "byte", 131], [22, "byte", 2], [23, "byte", 192], [24, "byte", 241], [1000]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [24, "failed", 1, 16, "exception"]]},
+    "silent": {"from": "requirements.silent", "steps": [[0, "request", 1, 16], [1000]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [200, "send", 1, 3, 0, 16, 0, 1, 133, 207], [400, "send", 1, 3, 0, 16, 0, 1, 133, 207], [600, "failed", 1, 16, "timeout"]]},
+    "damaged": {"from": "requirements.damaged", "steps": [[0, "request", 1, 16], [20, "byte", 1], [21, "byte", 3], [22, "byte", 2], [23, "byte", 8], [24, "byte", 253], [25, "byte", 126], [26, "byte", 4], [30, "byte", 0], [220, "byte", 1], [221, "byte", 3], [222, "byte", 2], [223, "byte", 8], [224, "byte", 253], [225, "byte", 126], [226, "byte", 5]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [200, "send", 1, 3, 0, 16, 0, 1, 133, 207], [226, "register", 1, 16, 2301]]},
+    "busy": {"from": "requirements.busy", "steps": [[0, "request", 1, 16], [10, "request", 2, 5], [20, "byte", 1], [21, "byte", 3], [22, "byte", 2], [23, "byte", 8], [24, "byte", 253], [25, "byte", 126], [26, "byte", 5]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [10, "busy"], [26, "register", 1, 16, 2301]]},
+    "again": {"from": "requirements.fresh", "steps": [[0, "request", 1, 16], [590, "byte", 7], [700, "request", 2, 4660], [710, "byte", 2], [711, "byte", 3], [712, "byte", 2], [713, "byte", 0], [714, "byte", 5], [715, "byte", 60], [716, "byte", 71], [800, "request", 2, 4660], [1000]], "expect": [[0, "send", 1, 3, 0, 16, 0, 1, 133, 207], [200, "send", 1, 3, 0, 16, 0, 1, 133, 207], [400, "send", 1, 3, 0, 16, 0, 1, 133, 207], [600, "failed", 1, 16, "timeout"], [700, "send", 2, 3, 18, 52, 0, 1, 192, 143], [716, "register", 2, 4660, 5], [800, "send", 2, 3, 18, 52, 0, 1, 192, 143], [1000, "send", 2, 3, 18, 52, 0, 1, 192, 143]]},
+    "protocol": {"from": "requirements.protocol", "steps": [[700, "request", 2, 4660], [710, "byte", 2], [711, "byte", 3], [712, "byte", 2], [713, "byte", 0], [714, "byte", 5], [715, "byte", 60], [716, "byte", 71]], "expect": [[700, "send", 2, 3, 18, 52, 0, 1, 192, 143], [716, "register", 2, 4660, 5]]}
   }
 }
