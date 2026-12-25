@@ -482,9 +482,13 @@ Written before the runs, on 2026-12-25. Two new sessions get the same poller tas
 - **It cost more.** Run 2 of the earlier trials cost $0.38 with 10,530 output tokens. The task differs a little, and one or two runs are too few to say how much the rule adds.<br>
   **비용이 늘었다.** 앞선 시험의 두 번째 실행은 $0.38, 출력 토큰 10,530개였다. 과제가 조금 다르고 실행 횟수도 적어서 규칙 때문에 얼마나 늘었는지는 알 수 없다.
 
-The programs are [missing1.zr](../experiments/machine-poller/missing1.zr) and [missing2.zr](../experiments/machine-poller/missing2.zr). To grade them, set `LIMIT=100 FAILURES=3 PLAIN=1` for `make.mjs`.
+Both problems were then fixed: `ignore` and `forever` need an origin, and [derived numbers](design.md#machines--머신) are calculated and left out of the list. The effect has not been tested with an agent.
 
-프로그램은 [missing1.zr](../experiments/machine-poller/missing1.zr)과 [missing2.zr](../experiments/machine-poller/missing2.zr)이다. 채점하려면 `make.mjs`에 `LIMIT=100 FAILURES=3 PLAIN=1`을 준다.
+두 문제는 이후에 고쳤다. `ignore`와 `forever`에도 출처를 적고, [계산한 숫자](design.md#machines--머신)는 컴파일러가 구해 목록에서 뺀다. 효과를 에이전트로 다시 시험하지는 않았다.
+
+The programs pass with the compiler at `b9cf8bb` and are rejected by later ones. They are [missing1.zr](../experiments/machine-poller/missing1.zr) and [missing2.zr](../experiments/machine-poller/missing2.zr). To grade them, set `LIMIT=100 FAILURES=3 PLAIN=1` for `make.mjs`.
+
+프로그램은 `b9cf8bb`의 컴파일러로 통과하며 이후 컴파일러는 거부한다. 파일은 [missing1.zr](../experiments/machine-poller/missing1.zr)과 [missing2.zr](../experiments/machine-poller/missing2.zr)이다. 채점하려면 `make.mjs`에 `LIMIT=100 FAILURES=3 PLAIN=1`을 준다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 

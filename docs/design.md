@@ -32,20 +32,9 @@ The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no gu
 
 **사람은 요구 조건만 확인한다. 에이전트는 프로그램에 필요한 내용을 모두 적고, 컴파일러는 빠진 것이 있는 프로그램을 거부한다.** 완성한 프로그램이 따로 만든 테스트에서 얼마나 자주 실패하는지와 그 비용을 측정한다.
 
-**What to work on first.** The order follows from one question: if this goes wrong, does anyone notice? A failed edit or a compile error is noticed and retried. A wrong guess that still compiles can reach the field. This order is our judgment, not a measurement.
+**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
 
-**먼저 할 일의 순서.** 기준은 "틀렸을 때 알아차릴 수 있는가"다. 수정 실패나 컴파일 오류는 바로 알고 다시 할 수 있지만, 컴파일되는 잘못된 추측은 현장까지 갈 수 있다. 이 순서는 측정한 결과가 아니라 판단이다.
-
-| | What costs an agent time and causes mistakes / 에이전트의 시간을 쓰고 실수를 일으키는 것 | Examples / 예 |
-|---|---|---|
-| 1 | What it has to guess / 추측하게 만드는 것 | Why a value was chosen, its unit, a case nobody handled, time and order<br>값을 정한 이유, 단위, 빠뜨린 처리, 시간과 순서 |
-| 2 | What can disagree without notice / 모르는 사이에 서로 어긋나는 것 | Requirements, code and tests kept apart; hidden dependencies<br>따로 관리하는 요구 조건·코드·테스트, 드러나지 않는 의존 관계 |
-| 3 | What it has to read again / 다시 읽게 만드는 것 | Many files, limited context, error messages<br>여러 파일, 컨텍스트 한계, 오류 메시지 |
-| 4 | How the program is written / 표현 방식 | Text, syntax, edits by matching strings<br>텍스트, 문법, 문자열로 찾아 고치기 |
-
-A feature is also worth less here if a tool for an existing language can already do it.
-
-기존 언어에 도구를 더해 해결할 수 있는 것은 순서를 뒤로 미룬다.
+**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
 
 The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler would require:
 
@@ -353,8 +342,10 @@ A machine is a program that reacts to events, changes its state and emits output
 | Some scenario must fail when any one assignment is removed<br>대입을 하나라도 빼면 실패하는 시나리오가 있어야 한다 | Too many tests to think of / 떠올려야 할 시험이 많다 | State left over from earlier work / 이전 작업에서 남은 상태 |
 | One flat program with no modules, imports or declaration order<br>모듈, import, 선언 순서가 없는 프로그램 하나 | Hard to read / 읽기 어렵다 | Choices that do not change behavior / 동작과 무관한 선택 |
 
-- **Where a value comes from.** A setting, a type with a range or a scenario says either `"from": "requirements.NAME"` or `"assumed": REASON`. `zera assumptions` lists everything assumed, so a person can approve those decisions without reading the program. In [rtu.zr](../rtu.zr), the 200 ms timeout and the three tries are assumed.<br>
-  **값의 출처.** 설정값, 범위가 있는 타입, 시나리오에는 `"from": "requirements.이름"`이나 `"assumed": 이유` 중 하나를 적는다. `zera assumptions`는 에이전트가 정한 것만 모아 보여 주므로, 사람은 프로그램을 읽지 않고 그 결정을 확인할 수 있다. [rtu.zr](../rtu.zr)에서는 200 ms timeout과 재시도 3번이 여기에 해당한다.
+- **Where a value comes from.** A setting, a type with a range, a scenario, an ignored event or a wait without an end says either `"from": "requirements.NAME"` or `"assumed": REASON`. `zera assumptions` lists everything assumed, so a person can approve those decisions without reading the program. In [rtu.zr](../rtu.zr), the 200 ms timeout and the three tries are assumed.<br>
+  **값의 출처.** 설정값, 범위가 있는 타입, 시나리오, 무시하는 이벤트, 끝없이 기다리는 곳에는 `"from": "requirements.이름"`이나 `"assumed": 이유` 중 하나를 적는다. `zera assumptions`는 에이전트가 정한 것만 모아 보여 주므로, 사람은 프로그램을 읽지 않고 그 결정을 확인할 수 있다. [rtu.zr](../rtu.zr)에서는 200 ms timeout과 재시도 3번이 여기에 해당한다.
+- **Derived numbers.** A setting or a range can be a calculation, such as `{"derived": ["sub", ["shl", 1, "devices"], 1], "unit": "bit mask"}`. The compiler works out the value, so it is not a decision and is left out of the list. A plain number cannot be marked as derived. `zera assumptions FILE all` shows every origin.<br>
+  **계산한 숫자.** 설정값이나 범위를 `{"derived": ["sub", ["shl", 1, "devices"], 1], "unit": "bit mask"}`처럼 계산식으로 적을 수 있다. 컴파일러가 값을 구하므로 에이전트의 결정이 아니며 목록에서 빠진다. 숫자를 직접 적고 `derived`라고 할 수는 없다. `zera assumptions FILE all`은 모든 출처를 보여 준다.
 - **How a range is proven.** The compiler computes the lowest and highest possible result of each expression. It uses the conditions already checked: after `["lt", "tries", "maxTries"]`, where `maxTries` is 3, `tries` is at most 2. All integers stay within 53 bits, so the checker in TypeScript and the generated C give the same results.<br>
   **범위를 증명하는 방법.** 식마다 가능한 최솟값과 최댓값을 계산하고, 앞에서 확인한 조건을 이용한다. `maxTries`가 3이면 `["lt", "tries", "maxTries"]` 뒤에서 `tries`는 2 이하다. 모든 정수가 53비트 안에 있어 TypeScript 검사기와 생성한 C의 결과가 같다.
 - **Time is an input.** Each event carries its time in milliseconds, so scenarios need no real waiting. A timeout runs at its exact deadline, before an event with the same time.<br>
@@ -364,9 +355,9 @@ A machine is a program that reacts to events, changes its state and emits output
 - **All problems at once.** An error lists every problem as `{"id", "problem"}`, so an agent can fix them in one edit. Coverage is reported after the types and scenarios pass.<br>
   **문제를 한꺼번에 알린다.** 모든 문제를 `{"id", "problem"}`으로 알려 한 번에 고칠 수 있다. 실행되지 않은 부분은 타입과 시나리오를 통과한 뒤에 알린다.
 
-**Check on the example.** We changed [rtu.zr](../rtu.zr) in 322 ways, one at a time: removed a part, changed a number by 1 or swapped an operator. The compiler refused 306. Of the 16 it missed, 9 replace `eq` with `le` in the check of a reply, 3 move a limit of the device address by 1, 1 lets the number of tries start at 0 and 3 change a start value that is always overwritten. The first two groups are real gaps: no scenario sends a reply with a smaller value there or uses a device address at the limit. An earlier check of the first version missed forgotten resets, which led to the rule about assignments. This is one small program that we wrote ourselves, so the numbers do not show how agents do with the language.
+**Check on the example.** We changed [rtu.zr](../rtu.zr) in 325 ways, one at a time: removed a part, changed a number by 1 or swapped an operator. The compiler refused 309. Of the 16 it missed, 9 replace `eq` with `le` in the check of a reply, 3 move a limit of the device address by 1, 1 lets the number of tries start at 0 and 3 change a start value that is always overwritten. The first two groups are real gaps: no scenario sends a reply with a smaller value there or uses a device address at the limit. An earlier check of the first version missed forgotten resets, which led to the rule about assignments. This is one small program that we wrote ourselves, so the numbers do not show how agents do with the language.
 
-**예제로 확인한 결과.** [rtu.zr](../rtu.zr)에서 한 번에 한 곳씩 322가지로 바꿔 보았다. 부분을 지우거나, 숫자를 1만큼 바꾸거나, 연산자를 바꿨다. 컴파일러는 306개를 거부했다. 놓친 16개 중 9개는 응답을 확인하는 조건의 `eq`를 `le`로 바꾼 것, 3개는 장비 주소의 한계를 1만큼 바꾼 것, 1개는 시도 횟수의 최솟값을 0으로 바꾼 것, 3개는 항상 덮어쓰는 시작값을 바꾼 것이다. 앞의 두 가지는 실제로 빠진 부분이다. 그 자리에 더 작은 값이 오는 응답이나 한계에 있는 장비 주소를 쓰는 시나리오가 없다. 첫 버전을 확인했을 때는 상태 초기화를 빠뜨린 경우를 놓쳐서 대입에 관한 규칙을 추가했다. 직접 만든 작은 프로그램 하나로 확인한 것이라, 에이전트가 이 언어를 얼마나 잘 쓰는지는 알 수 없다.
+**예제로 확인한 결과.** [rtu.zr](../rtu.zr)에서 한 번에 한 곳씩 325가지로 바꿔 보았다. 부분을 지우거나, 숫자를 1만큼 바꾸거나, 연산자를 바꿨다. 컴파일러는 309개를 거부했다. 놓친 16개 중 9개는 응답을 확인하는 조건의 `eq`를 `le`로 바꾼 것, 3개는 장비 주소의 한계를 1만큼 바꾼 것, 1개는 시도 횟수의 최솟값을 0으로 바꾼 것, 3개는 항상 덮어쓰는 시작값을 바꾼 것이다. 앞의 두 가지는 실제로 빠진 부분이다. 그 자리에 더 작은 값이 오는 응답이나 한계에 있는 장비 주소를 쓰는 시나리오가 없다. 첫 버전을 확인했을 때는 상태 초기화를 빠뜨린 경우를 놓쳐서 대입에 관한 규칙을 추가했다. 직접 만든 작은 프로그램 하나로 확인한 것이라, 에이전트가 이 언어를 얼마나 잘 쓰는지는 알 수 없다.
 
 **Less repetition.** The first agent to write a machine produced 50 KB for a part that takes about 4 KB in TypeScript, so these were added. None of them relaxes a rule.
 
