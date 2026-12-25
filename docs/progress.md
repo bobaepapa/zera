@@ -436,6 +436,10 @@ On 2026-12-24, an agent in a new session wrote the stage 4 `poller` as a machine
 | Output tokens / 출력 토큰 | 23,830 | 10,530 | 9,759 |
 | Program without spaces / 공백을 뺀 크기 | 50 KB | 13 KB, of which 6 KB scenarios / 시나리오 6 KB 포함 | – |
 
+Both programs were written before every number needed a name and an origin, so the current compiler rejects them. They pass with the compiler at `d01d3bc`. The cost with the new rule has not been measured.
+
+두 프로그램은 모든 숫자에 이름과 출처를 적는 규칙이 생기기 전에 만들어서 지금 컴파일러는 거부한다. `d01d3bc`의 컴파일러로는 통과한다. 새 규칙에서 드는 비용은 아직 측정하지 않았다.
+
 - **What it shows.** An agent can learn the language from its help within one session, and the extra cost of the strict rules can be small.<br>
   **알 수 있는 것.** 에이전트는 한 세션 안에서 도움말만으로 언어를 배울 수 있고, 엄격한 규칙 때문에 더 드는 비용은 작을 수 있다.
 - **What it does not show.** The compiler caught no mistake in behavior in either run, so there is still no evidence that the language prevents mistakes agents make. There was one run of each, the language was improved from the first run on the same task, and the TypeScript task had a different interface and tests.<br>

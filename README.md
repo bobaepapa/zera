@@ -63,6 +63,8 @@ The aim is practical: replace existing languages early, one real workload at a t
 A machine reacts to events, changes its state and emits outputs. [rtu.zr](rtu.zr) reads a register over Modbus RTU, with a CRC check, a timeout and retries. The compiler refuses a machine unless:
 
 - every mode says what every event does and how long it may wait,
+- every number except 0 and 1 has a name, a unit and an origin: a requirement, or an assumption with its reason,
+- every requirement has a scenario that shows it,
 - every number has a range, and every calculation, array index and assignment is proven to stay inside it,
 - examples and scenarios run every case and both sides of every `if`,
 - every assignment matters: the compiler removes each one in turn, and some scenario must then fail.
@@ -77,6 +79,8 @@ $ printf '0 request 1 16\n1000\n' | ./rtu
 400 send 1 3 0 16 0 1 133 207
 600 failed 1 16 timeout
 $ ./zera build rtu.zr -o rtu.c     # C to include in another program
+$ ./zera assumptions rtu.zr        # what no requirement says, for a person to approve
+{"count":2,"assumptions":[{"id":"settings.replyTimeout","value":200,"unit":"ms","assumed":"no requirement or device manual gives a time; 200 ms was chosen for the example"},...]}
 ```
 
 ## What works today
@@ -95,7 +99,7 @@ $ ./zera build rtu.zr -o rtu.c     # C to include in another program
 **Current limits**
 
 - The [edit commands](docs/design.md#edit-commands--수정-명령) cannot rename a part together with its references.
-- [`context`](docs/design.md#context--맥락-조회) shows what a part does, but not why it was written that way. A program has no place for descriptions.
+- [`context`](docs/design.md#context--맥락-조회) shows what a part does, but not why it was written that way. Only machines record where their numbers and scenarios come from.
 - A program is [one file](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나). Only the `checksum` graph is separate. Two versions of a program cannot be merged by ID yet.
 - If two commands `set` the same ID, the later one wins.
 - On a small program, one `context` result can be close to the size of the whole file. Larger Zera programs have not been measured.

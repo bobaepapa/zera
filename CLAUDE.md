@@ -4,6 +4,8 @@ Only AI agents write and edit Zera programs. The main goal is that an agent can 
 
 The user resumed work on the language on 2026-12-24, after stage 4 had stopped it. It is now an intermediate language: Zera checks the program and generates C, and clang makes the machine code. New work goes into machines (`machine.mts`, example `rtu.zr`). Do not work on code indexing or lookup tools for other languages. The gateway is on hold.
 
+Work on what an agent has to guess first, then on what can disagree without notice, then on what it has to read again, and last on how the program is written. The reasons are in the Goals section of `docs/design.md`.
+
 When choosing a rule, first ask what an agent would otherwise have to guess. Then ask what a language could require if no person had to write or read the code. Leave out features that exist only for people, such as modules, imports and file layout.
 
 Apply this to every change to the language, compiler or CLI:
