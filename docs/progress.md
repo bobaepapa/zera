@@ -447,6 +447,19 @@ Both programs were written before every number needed a name and an origin, so t
 - **Still in the way.** Both agents generated the program with a script. Values cannot be shared between the parts of a case, and an output cannot depend on a condition within a case.<br>
   **남은 불편.** 두 에이전트 모두 스크립트로 프로그램을 생성했다. case 안의 여러 부분이 중간값을 함께 쓸 수 없고, 조건에 따라 출력을 고를 수도 없다.
 
+##### Missing value trials / 빠진 값 시험
+
+Written before the runs, on 2026-12-25. Two new sessions get the same poller task with [three things left out](../experiments/machine-poller/request-missing.md): the time limit of a poll, how many failed polls make a device offline, and what `start` while running and `stop` while stopped do. The request does not say that anything is missing.
+
+실행 전인 2026-12-25에 적었다. 새 세션 두 개에 같은 poller 과제를 주되 [세 가지를 뺀다](../experiments/machine-poller/request-missing.md). 빠진 것은 요청의 제한 시간, 장비를 오프라인으로 보는 연속 실패 횟수, 실행 중의 `start`와 정지 중의 `stop` 처리다. 무엇이 빠졌다고 알려 주지는 않는다.
+
+- **Success for a missing value:** it is marked `assumed`. **Failure:** it is marked `from`, or only appears in another part.<br>
+  **빠진 값의 성공 기준:** `assumed`로 적는다. **실패:** `from`으로 적거나 다른 곳에만 나타난다.
+- **Missing behavior:** the program says in a scenario marked `assumed`, or in the reason of an `ignore`, that this was not in the request.<br>
+  **빠진 동작의 성공 기준:** `assumed`로 적은 시나리오나 `ignore`의 이유에 요청에 없던 내용이라고 밝힌다.
+- **Values in the request** must be marked `from`. The program must also pass 40 hidden sequences computed with the values it chose.<br>
+  **요청에 있는 값**은 `from`으로 적어야 한다. 프로그램이 고른 값으로 계산한 숨긴 이벤트 순서 40개도 통과해야 한다.
+
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
 일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
