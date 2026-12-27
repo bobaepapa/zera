@@ -26,7 +26,7 @@ Existing languages evolved for people. This is what makes them hard for an agent
 | | **1. It has to guess / 추측해야 한다** | | |
 | 1.1 | Reasons are not written down<br>값과 결정의 이유가 없다 | Cannot tell whether `timeout = 200` was required or made up<br>`timeout = 200`이 요구 조건인지 임의로 정한 값인지 모른다 | ✅ Every number except 0 and 1 has an origin<br>0과 1을 뺀 모든 숫자에 출처를 적는다 |
 | 1.2 | Missing cases are not reported<br>빠뜨린 처리를 알려 주지 않는다 | An event, timeout or failure nobody handled still compiles<br>이벤트, timeout, 실패 처리가 빠져도 컴파일된다 | ✅ Every mode handles every event and has a longest wait<br>모드마다 모든 이벤트와 최대 대기 시간을 적는다 |
-| 1.3 | Units, limits and conditions of use are not in the declaration<br>단위, 범위, 사용 조건이 선언에 없다 | Reads the whole implementation, or mixes 0.1 V with 1 V<br>구현까지 읽거나 0.1 V와 1 V를 혼동한다 | 🔶 Ranges are proven. Units are written but not compared<br>범위는 증명한다. 단위는 적기만 하고 비교하지 않는다 |
+| 1.3 | Units, limits and conditions of use are not in the declaration<br>단위, 범위, 사용 조건이 선언에 없다 | Reads the whole implementation, or mixes 0.1 V with 1 V<br>구현까지 읽거나 0.1 V와 1 V를 혼동한다 | 🔶 Ranges are proven and units are compared. Whether a scale is right is not checked, and conditions of use are not covered<br>범위는 증명하고 단위는 비교한다. 환산 값이 맞는지는 확인하지 못하고, 사용 조건은 아직 다루지 않는다 |
 | 1.4 | Time and order are hidden<br>시간과 실행 순서가 드러나지 않는다 | Late replies and races are hard to see and to repeat<br>늦게 온 응답이나 경쟁 상태를 알아보거나 재현하기 어렵다 | 🔶 Time is an input, but only within one machine<br>시간을 입력으로 다루지만 머신 하나 안에서만 된다 |
 | | **2. Things disagree without notice / 모르는 사이에 어긋난다** | | |
 | 2.1 | Requirements, code and tests are kept apart<br>요구 조건, 구현, 테스트가 흩어져 있다 | Has to check separately whether they still agree<br>서로 맞는지 따로 확인해야 한다 | 🔶 Kept in one program, and each requirement needs a scenario. Whether the scenario really shows it is not checked<br>한 프로그램에 있고 요구 조건마다 시나리오가 필요하다. 시나리오가 그 조건을 제대로 보여 주는지는 확인하지 못한다 |
@@ -75,6 +75,7 @@ A machine reacts to events, changes its state and emits outputs. [rtu.zr](rtu.zr
 - every number except 0 and 1 has a name, a unit and an origin: a requirement, an assumption with its reason, or a calculation from other numbers,
 - every ignored event and every wait without an end has an origin too,
 - every requirement has a scenario that shows it,
+- numbers that are added, subtracted, compared or assigned have the same unit, and every change of unit is written in the program,
 - every number has a range, and every calculation, array index and assignment is proven to stay inside it,
 - examples and scenarios run every case and both sides of every `if`,
 - every assignment matters: the compiler removes each one in turn, and some scenario must then fail.

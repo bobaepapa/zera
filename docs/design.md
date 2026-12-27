@@ -346,6 +346,22 @@ A machine is a program that reacts to events, changes its state and emits output
   **값의 출처.** 설정값, 범위가 있는 타입, 시나리오, 무시하는 이벤트, 끝없이 기다리는 곳에는 `"from": "requirements.이름"`이나 `"assumed": 이유` 중 하나를 적는다. `zera assumptions`는 에이전트가 정한 것만 모아 보여 주므로, 사람은 프로그램을 읽지 않고 그 결정을 확인할 수 있다. [rtu.zr](../rtu.zr)에서는 200 ms timeout과 재시도 3번이 여기에 해당한다.
 - **Derived numbers.** A setting or a range can be a calculation, such as `{"derived": ["sub", ["shl", 1, "devices"], 1], "unit": "bit mask"}`. The compiler works out the value, so it is not a decision and is left out of the list. A plain number cannot be marked as derived. `zera assumptions FILE all` shows every origin.<br>
   **계산한 숫자.** 설정값이나 범위를 `{"derived": ["sub", ["shl", 1, "devices"], 1], "unit": "bit mask"}`처럼 계산식으로 적을 수 있다. 컴파일러가 값을 구하므로 에이전트의 결정이 아니며 목록에서 빠진다. 숫자를 직접 적고 `derived`라고 할 수는 없다. `zera assumptions FILE all`은 모든 출처를 보여 준다.
+- **Units (problem 1.3).** Numbers with different units cannot be added, subtracted, compared or assigned, and nothing is converted automatically. Two units are equal only if their text is identical. The check happens only at compile time and does not change the generated C.<br>
+  **단위(문제 1.3).** 단위가 다른 숫자는 더하거나 빼거나 비교하거나 대입할 수 없고, 자동으로 바꿔 주지 않는다. 글자가 똑같아야 같은 단위다. 컴파일할 때만 검사하므로 생성한 C는 달라지지 않는다.
+
+  | Operation / 연산 | Units / 단위 | Result / 결과 |
+  |---|---|---|
+  | `add` `sub` `min` `max` `mod` `band` `bor` `xor`, results of `if` | The same / 같아야 한다 | That unit / 그 단위 |
+  | `eq` `lt` `le` | The same / 같아야 한다 | bool |
+  | `mul` | `none` on one side, or `A` and `B per A` | The other unit, or `B` / 다른 쪽 단위 또는 `B` |
+  | `div` | A / none, A / A, B / (B per A), A / B | A, none, A, `A per B` |
+  | `shl` `shr` | The unit of the shift is ignored / 이동할 비트 수의 단위는 보지 않는다 | The first unit / 첫 값의 단위 |
+  | State, arrays, inputs and results of functions, `loop`, outputs, `start`, limits, `derived` | The unit of the target / 값을 받는 쪽의 단위 | |
+
+  The literals 0 and 1 and the index of `loop` and `each` fit any unit. `now`, `maxTime` and the time of a wait are in `ms`. The unit of an array index, a size or a number of rounds is ignored. Examples and scenarios hold plain values and are not checked.<br>
+  0과 1, `loop`와 `each`의 인덱스는 어떤 단위에도 맞는다. `now`, `maxTime`, 대기 시간의 단위는 `ms`다. 배열 인덱스, 크기, 반복 횟수의 단위는 보지 않는다. 예제와 시나리오에는 값만 적으며 단위를 검사하지 않는다.
+- **Changing a unit.** A scale is an ordinary setting whose unit has one ` per `, such as `"mvPerStep": {"value": 100, "unit": "mV per 0.1 V", "from": "requirements.scale"}`, so `["mul", "voltage", "mvPerStep"]` turns 0.1 V into mV. `["as", "0.1 V", value]` puts a unit on a value of `none`, and `["as", "none", value]` takes it off. `as` never goes from one unit to another in one step. A raw register value is `none` and cannot be stored in a voltage without `as`, so every place where a unit is decided is visible.<br>
+  **단위 바꾸기.** 환산 값은 ` per `가 하나 들어간 단위를 가진 설정값으로 적는다. `"mvPerStep": {"value": 100, "unit": "mV per 0.1 V", "from": "requirements.scale"}`이면 `["mul", "voltage", "mvPerStep"]`가 0.1 V를 mV로 바꾼다. `["as", "0.1 V", value]`는 `none`인 값에 단위를 붙이고 `["as", "none", value]`는 단위를 뗀다. `as` 한 번으로 다른 단위로 바꿀 수는 없다. 레지스터에서 읽은 값은 `none`이라 `as` 없이 전압에 저장할 수 없으므로, 단위를 정한 곳이 모두 드러난다.
 - **How a range is proven.** The compiler computes the lowest and highest possible result of each expression. It uses the conditions already checked: after `["lt", "tries", "maxTries"]`, where `maxTries` is 3, `tries` is at most 2. All integers stay within 53 bits, so the checker in TypeScript and the generated C give the same results.<br>
   **범위를 증명하는 방법.** 식마다 가능한 최솟값과 최댓값을 계산하고, 앞에서 확인한 조건을 이용한다. `maxTries`가 3이면 `["lt", "tries", "maxTries"]` 뒤에서 `tries`는 2 이하다. 모든 정수가 53비트 안에 있어 TypeScript 검사기와 생성한 C의 결과가 같다.
 - **Time is an input.** Each event carries its time in milliseconds, so scenarios need no real waiting. A timeout runs at its exact deadline, before an event with the same time.<br>
@@ -374,9 +390,9 @@ A machine can `run` before its scenarios are complete. `check`, `build` and savi
 
 시나리오를 다 채우지 않아도 `run`은 할 수 있다. `check`, `build`, 저장에는 여전히 모두 필요하다. 효과는 [시험 결과](progress.md#machine-trials--머신-시험)에 있다.
 
-**Limits.** A machine cannot tell that a requirement was misunderstood, that a chosen timeout is wrong, or that a value marked `from` is not really in the requirement. Units are text: only the unit of a wait is checked, so adding volts to milliseconds is not an error. It has no text, floating point or variable-length data, one wait per mode, no output that depends on a condition within a case, and no way to combine two machines. The host program still handles serial ports and sockets.
+**Limits.** A machine cannot tell that a requirement was misunderstood, that a chosen timeout is wrong, or that a value marked `from` is not really in the requirement. It compares units but does not know what they mean: a wrong scale, such as 10 instead of 100 in `mV per 0.1 V`, or a wrong unit in `as` is not noticed, although the place is visible. Volts times amperes needs `as`. A unit used only for an index, a size, a number of rounds or a shift can be wrong: that is true of 4 of the 19 units declared in [rtu.zr](../rtu.zr), and changing any of the other 15 is refused. Conditions of use, such as when a value is valid, are not covered. It has no text, floating point or variable-length data, one wait per mode, no output that depends on a condition within a case, and no way to combine two machines. The host program still handles serial ports and sockets.
 
-**한계.** 요구 조건을 잘못 이해했거나, timeout 값이 틀렸거나, `from`으로 적은 값이 실제로는 요구 조건에 없는 것은 알 수 없다. 단위는 글자로만 적으며 대기 시간의 단위만 검사한다. 전압과 시간을 더해도 오류가 나지 않는다. 문자열, 실수, 길이가 변하는 데이터가 없고, 대기는 모드마다 하나다. case 안에서 조건에 따라 출력을 고를 수 없고, 머신 두 개를 합칠 수 없다. 시리얼 포트와 소켓은 머신을 실행하는 프로그램이 처리한다.
+**한계.** 요구 조건을 잘못 이해했거나, timeout 값이 틀렸거나, `from`으로 적은 값이 실제로는 요구 조건에 없는 것은 알 수 없다. 단위를 비교하지만 뜻은 모른다. `mV per 0.1 V`에 100 대신 10을 적거나 `as`에 틀린 단위를 적어도 알아채지 못한다. 다만 그 위치는 드러난다. 전압과 전류를 곱하려면 `as`가 필요하다. 인덱스, 크기, 반복 횟수, 비트 이동에만 쓰는 값은 단위가 틀려도 알 수 없다. [rtu.zr](../rtu.zr)에 적힌 단위 19개 중 4개가 그렇고, 나머지 15개는 바꾸면 거부한다. 값이 언제 유효한지 같은 사용 조건은 다루지 않는다. 문자열, 실수, 길이가 변하는 데이터가 없고, 대기는 모드마다 하나다. case 안에서 조건에 따라 출력을 고를 수 없고, 머신 두 개를 합칠 수 없다. 시리얼 포트와 소켓은 머신을 실행하는 프로그램이 처리한다.
 
 ### One program, one file · 프로그램 하나는 파일 하나
 
