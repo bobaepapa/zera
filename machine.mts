@@ -1,7 +1,9 @@
 import { machineOperators } from './help.mts';
 
 type Fields = Record<string, unknown>;
-type Range = { kind: 'int'; lo: number; hi: number };
+// Undefined fits any unit, like 0 and 1. Null is unknown because of a problem already reported, so nothing is checked against it.
+type Unit = string | null | undefined;
+type Range = { kind: 'int'; lo: number; hi: number; unit?: Unit };
 type Type = Range | { kind: 'bool' } | { kind: 'enum'; name: string };
 type Value = number | boolean;
 type Frame = { now: number; state: Map<string, Value>; values: Map<string, Value>; arrays: Map<string, Value[]> };
@@ -20,7 +22,7 @@ type Wait = Handler & { due: (machine: Running) => number; code: string };
 type Running = Frame & { mode: string; entered: number; fired: number; outputs: unknown[][] };
 type Edge = [from: string, to: string, write?: 'write'];
 export type Problem = { id: string; problem: string };
-export type Origin = { id: string; value?: number; range?: unknown; unit?: string; from?: unknown; assumed?: unknown; derived?: unknown };
+export type Origin = { id: string; value?: number; range?: unknown; unit?: Unit; from?: unknown; assumed?: unknown; derived?: unknown };
 export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[]; incomplete: Problem[]; origins: Origin[]; results: Map<string, unknown> };
 
 export class Problems extends Error {
@@ -61,6 +63,74 @@ function sentence(value: unknown, what: string): string {
   return value;
 }
 
+function unitText(value: unknown): string {
+  const unit = sentence(value, 'unit');
+  const sides = unit.split(' per ');
+  if (sides.length > 2 || !sides.every(side => side.trim())) fail('unit: ' + JSON.stringify(unit) + ' must have at most one " per ", with text on both sides');
+  return unit;
+}
+
+function wayOut(from: string, to: string): string {
+  if (from === 'none') return `; if the value with "none" is in ${JSON.stringify(to)}, write ["as", ${JSON.stringify(to)}, value]`;
+  if (to === 'none') return '; to take the unit off, write ["as", "none", value]';
+  if ([from, to].some(unit => unit.includes(' per '))) return '; convert the value, or take the unit off with ["as", "none", value] and put the other on with a second as';
+  return `; convert with mul and a setting in ${JSON.stringify(to + ' per ' + from)} or div and one in ${JSON.stringify(from + ' per ' + to)}, or write both units the same if they are the same`;
+}
+
+function takes(from: Type, to: Type, value: unknown, target: string, note = '') {
+  if (from.kind !== 'int' || to.kind !== 'int' || from.unit == null || to.unit == null || from.unit === to.unit) return;
+  fail(JSON.stringify(value) + ' has the unit ' + JSON.stringify(from.unit) + ', but ' + target + ' has ' + JSON.stringify(to.unit) + wayOut(from.unit, to.unit) + note);
+}
+
+function sameUnit(op: string, a: Range, b: Range, values: unknown[]): Unit {
+  if (a.unit === null || b.unit === null) return null;
+  if (a.unit !== undefined && b.unit !== undefined && a.unit !== b.unit) {
+    fail(op + ' needs one unit, but ' + JSON.stringify(values[0]) + ' has ' + JSON.stringify(a.unit) + ' and ' + JSON.stringify(values[1]) + ' has ' + JSON.stringify(b.unit) + (b.unit === 'none' ? wayOut(b.unit, a.unit) : wayOut(a.unit, b.unit)));
+  }
+  return a.unit ?? b.unit;
+}
+
+function resultUnit(op: string, a: Range, b: Range, values: unknown[]): Unit {
+  if (op === 'shl' || op === 'shr') return a.unit;
+  if (op !== 'mul' && op !== 'div') return sameUnit(op, a, b, values);
+  if (a.unit === null || b.unit === null) return null;
+  if (a.unit === undefined && b.unit === undefined) return undefined;
+  const { unit: x = 'none' } = a;
+  const { unit: y = 'none' } = b;
+  if (y === 'none') return x;
+  const [top, bottom] = y.split(' per ');
+  const operands = JSON.stringify(values[0]) + ' has the unit ' + JSON.stringify(x) + ' and ' + JSON.stringify(values[1]) + ' has ' + JSON.stringify(y);
+  const free = '; take units off with ["as", "none", value] and put one on the result with as';
+  if (op === 'mul') {
+    if (x === 'none') return y;
+    if (bottom === x) return top;
+    const [first, second] = x.split(' per ');
+    if (second === y) return first;
+    fail('mul needs "none" on one side, or a unit A and a unit "B per A", but ' + operands + free);
+  }
+  if (x === y) return 'none';
+  if (bottom !== undefined && top === x) return bottom;
+  if (x === 'none' || [x, y].some(unit => unit.includes(' per '))) fail('div has no unit for its result: ' + operands + free);
+  return x + ' per ' + y;
+}
+
+function relabel(text: unknown, type: Range, value: unknown, note = ''): Range {
+  const unit = unitText(text);
+  const { unit: from } = type;
+  if (from === null) return type;
+  if (from !== undefined && (from === unit || (from !== 'none' && unit !== 'none'))) {
+    fail('as changes "none" to a unit or a unit to "none", but ' + JSON.stringify(value) + ' has the unit ' + JSON.stringify(from) + ' and as gives ' + JSON.stringify(unit) +
+      (from === unit ? '; remove as' : wayOut(from, unit) + note));
+  }
+  return { ...type, unit };
+}
+
+// `as` does not change a value, so what is known about a value holds with and without it.
+function bare(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value[0] === 'as' && value.length === 3 ? bare(value[2]) : value.map(bare);
+}
+
 function show(type: Type): string {
   return type.kind === 'int' ? type.lo + '..' + type.hi : type.kind === 'enum' ? type.name : 'bool';
 }
@@ -68,6 +138,10 @@ function show(type: Type): string {
 function range(lo: number, hi: number): Range {
   if (lo < Number.MIN_SAFE_INTEGER || hi > Number.MAX_SAFE_INTEGER) fail('result can be ' + lo + '..' + hi + ', outside the 53-bit integer limit');
   return { kind: 'int', lo, hi };
+}
+
+function single(value: number, unit?: Unit): Range {
+  return { kind: 'int', lo: value, hi: value, unit };
 }
 
 function fits(from: Type, to: Type): boolean {
@@ -259,32 +333,49 @@ export function compileMachine(program: Fields, draft = false): Machine {
     origins.push({ id: location, ...shown, from });
   }
 
-  const settings = new Map<string, { value: number; unit: string }>();
+  // A wrong unit in a declaration is reported there. The part is kept with an unknown unit, so that its users are not reported too.
+  const settings = new Map<string, { value: number; unit: Unit }>();
   const pending = new Map(section('settings'));
   const deriving = new Set<string>();
   // Settings can be derived from each other in any order.
-  function setting(name: unknown): { value: number; unit: string } | undefined {
+  function setting(name: unknown): { value: number; unit: Unit } | undefined {
     if (typeof name !== 'string') return undefined;
     if (deriving.has(name)) fail('derived from itself through ' + name);
     if (pending.has(name)) define(name, pending.get(name));
     return settings.get(name);
   }
+  function checked(work: () => Unit): Unit {
+    let unit: Unit = null;
+    part(location, () => { unit = work(); });
+    return unit;
+  }
   // Only a calculation is accepted, so a chosen value cannot be passed off as derived.
-  function derive(formula: unknown): number {
+  function derive(formula: unknown, unit: Unit): Range {
     const before = edges.length;
-    function calculate(value: unknown): number {
-      if (typeof value === 'number' && Number.isSafeInteger(value)) return plain(value);
-      if (typeof value === 'string') return value === 'maxTime' ? maxTime : fixed(value, 'an operand');
+    function calculate(value: unknown): Range {
+      if (typeof value === 'string' && value === 'maxTime') return single(maxTime, 'ms');
+      if (typeof value === 'string' || (typeof value === 'number' && Number.isSafeInteger(value))) return fixed(value, 'an operand');
+      if (Array.isArray(value) && value[0] === 'as') return changeUnit(value, calculate);
       if (!Array.isArray(value) || value.length !== 3 || !Object.hasOwn(arithmetic, value[0])) {
-        fail('derived: expected a calculation such as ["add", "SETTING", 1] with ' + Object.keys(arithmetic).join(', '));
+        fail('derived: expected a calculation such as ["add", "SETTING", 1] with ' + Object.keys(arithmetic).join(', ') + ', or ["as", "UNIT", CALCULATION]');
       }
-      const [a, b] = value.slice(1).map(calculate);
-      arithmetic[value[0]].type({ kind: 'int', lo: a, hi: a }, { kind: 'int', lo: b, hi: b });
-      return arithmetic[value[0]].run(a, b);
+      const [op, ...args] = value;
+      const [a, b] = args.map(calculate);
+      const unit = checked(() => resultUnit(op, a, b, args));
+      arithmetic[op].type(a, b);
+      return single(arithmetic[op].run(a.lo, b.lo), unit);
     }
     const result = calculate(formula);
-    if (typeof formula !== 'number' && edges.length === before && !JSON.stringify(formula).includes('"maxTime"')) fail('derived: the calculation must read a setting');
-    return result;
+    const values = bare(formula);
+    if (typeof values !== 'number' && edges.length === before && !JSON.stringify(values).includes('"maxTime"')) fail('derived: the calculation must read a setting');
+    return declared(result, unit, formula);
+  }
+  function declared(known: Range, unit: Unit, value: unknown, note = ''): Range {
+    const agrees = part(location, () => {
+      takes(known, single(0, unit), value, location, note);
+      return true;
+    });
+    return single(known.lo, agrees ? unit : null);
   }
   function define(name: string, item: unknown) {
     pending.delete(name);
@@ -292,9 +383,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
     part('settings.' + name, () => {
       if (object(item) && Object.hasOwn(item, 'derived')) {
         const { derived, unit: text } = shape(item, ['derived', 'unit']);
-        const unit = sentence(text, 'unit');
-        if (typeof derived === 'number') fail('derived: the calculation must read a setting');
-        const value = derive(derived);
+        if (typeof bare(derived) === 'number') fail('derived: the calculation must read a setting');
+        const { lo: value, unit } = derive(derived, checked(() => unitText(text)));
         settings.set(name, { value, unit });
         results.set(location, value);
         origins.push({ id: location, value, unit, derived });
@@ -303,7 +393,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const fields = shape(item, ['value', 'unit'], ['from', 'assumed']);
       const { value } = fields;
       if (typeof value !== 'number' || !Number.isSafeInteger(value)) fail('value: expected an integer of at most 53 bits');
-      const unit = sentence(fields.unit, 'unit');
+      const unit = checked(() => unitText(fields.unit));
       settings.set(name, { value, unit });
       origin(fields, { value, unit });
     });
@@ -316,12 +406,24 @@ export function compileMachine(program: Fields, draft = false): Machine {
     if (value !== 0 && value !== 1 && !problems.some(item => item.id === location && item.problem === problem)) problems.push({ id: location, problem });
     return value;
   }
-  function fixed(value: unknown, what: string): number {
-    if (typeof value === 'number' && Number.isSafeInteger(value)) return plain(value);
+  function fixed(value: unknown, what: string): Range {
+    if (typeof value === 'number' && Number.isSafeInteger(value)) return single(plain(value));
     const known = setting(value);
-    if (!known) fail(what + ' must be 0, 1 or the name of a setting, got ' + JSON.stringify(value));
+    if (!known) fail(what + ' must be 0, 1 or the name of a setting, got ' + JSON.stringify(value) + (Array.isArray(value) ? '; a calculation goes in a derived setting' : ''));
     edges.push([location, 'settings.' + value]);
-    return known.value;
+    return single(known.value, known.unit);
+  }
+  function changeUnit(value: unknown[], read: (value: unknown) => Range, note = ''): Range {
+    if (value.length !== 3) fail('expected ' + machineOperators.get('as')!.form);
+    const inner = read(value[2]);
+    return part(location, () => relabel(value[1], inner, value[2], note)) ?? single(inner.lo, null);
+  }
+  function limitOf(value: unknown): Range {
+    if (Array.isArray(value) && value[0] === 'as') return changeUnit(value, limitOf, '; range cannot calculate, so do it in derived');
+    if (!Number.isSafeInteger(value) && !setting(value)) {
+      fail('a limit must be an integer, the name of a setting or ["as", "UNIT", limit], got ' + JSON.stringify(value) + '; a calculation goes in derived');
+    }
+    return fixed(value, 'a limit');
   }
 
   const enums = new Map<string, string[]>();
@@ -351,12 +453,19 @@ export function compileMachine(program: Fields, draft = false): Machine {
         const fields = calculated ? shape(value, ['derived', 'unit']) : shape(value, ['range', 'unit'], ['from', 'assumed']);
         const range = calculated ? fields.derived : fields.range;
         if (!Array.isArray(range) || range.length !== 2) fail((calculated ? 'derived' : 'range') + ': expected [LOWEST, HIGHEST]');
-        if (calculated && range.every(limit => typeof limit === 'number')) fail('derived: a limit must read a setting');
+        const text = checked(() => unitText(fields.unit));
+        if (calculated && range.every(limit => typeof bare(limit) === 'number')) fail('derived: a limit must read a setting');
         // A range is written with its unit and origin, so its limits need no other name.
-        const [lo, hi] = range.map(limit => calculated ? derive(limit) : typeof limit === 'number' && Number.isSafeInteger(limit) ? limit : fixed(limit, 'a limit'));
+        const limits = range.map(limit => {
+          if (calculated) return derive(limit, text);
+          if (typeof limit === 'number' && Number.isSafeInteger(limit)) return single(limit, text);
+          const known = limitOf(limit);
+          return declared(known, text, limit, known.unit === 'none' || text === 'none' ? '' : '; range cannot calculate, so do it in derived');
+        });
+        const [lo, hi] = limits.map(limit => limit.lo);
+        const unit = limits.every(limit => limit.unit !== null) ? text : null;
         if (lo > hi) fail('the lower limit is above the upper limit');
-        types.set(name, { kind: 'int', lo, hi });
-        const unit = sentence(fields.unit, 'unit');
+        types.set(name, { kind: 'int', lo, hi, unit });
         if (calculated) {
           results.set(location, [lo, hi]);
           origins.push({ id: location, range: [lo, hi], unit, derived: range });
@@ -387,10 +496,16 @@ export function compileMachine(program: Fields, draft = false): Machine {
     part('state.' + name, () => {
       const { type: declared, start, size } = shape(value, ['type', 'start'], ['size']);
       if (settings.has(name)) fail(name + ' is also the name of a setting');
-      const count = size === undefined ? {} : { size: fixed(size, 'size') };
+      const count = size === undefined ? {} : { size: fixed(size, 'size').lo };
       if (count.size !== undefined && (count.size < 1 || count.size > 65535)) fail('size must be 1..65535');
       const type = typeOf(declared);
-      states.set(name, { type, start: constant(type.kind === 'int' ? fixed(start, 'start') : start, type), ...count });
+      let first = start;
+      if (type.kind === 'int') {
+        const known = fixed(start, 'start');
+        takes(known, type, start, location, '; start cannot calculate, so do it in a derived setting');
+        first = known.lo;
+      }
+      states.set(name, { type, start: constant(first, type), ...count });
     });
   }
   function signatures(name: string) {
@@ -434,6 +549,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
   }
   function typed(value: unknown, type: Type, scope: Scope, target: string): Expr {
     const expr = expression(value, scope);
+    takes(expr.type, type, value, target);
     if (!fits(expr.type, type)) {
       fail(JSON.stringify(value) + ' can be ' + show(expr.type) + ', but ' + target + ' takes ' + show(type));
     }
@@ -444,12 +560,12 @@ export function compileMachine(program: Fields, draft = false): Machine {
   }
   function expression(value: unknown, scope: Scope): Expr {
     const expr = operation(value, scope);
-    const fact = expr.type.kind === 'int' ? scope.facts.get(JSON.stringify(value)) : undefined;
+    const fact = expr.type.kind === 'int' ? scope.facts.get(JSON.stringify(bare(value))) : undefined;
     if (!fact || expr.type.kind !== 'int') return expr;
-    return { ...expr, type: { kind: 'int', lo: Math.max(expr.type.lo, fact[0]), hi: Math.min(expr.type.hi, fact[1]) } };
+    return { ...expr, type: { ...expr.type, lo: Math.max(expr.type.lo, fact[0]), hi: Math.min(expr.type.hi, fact[1]) } };
   }
-  function exact(value: number): Expr {
-    return { type: { kind: 'int', lo: value, hi: value }, code: value < 0 ? `(-INT64_C(${-value}))` : `INT64_C(${value})`, run: () => value };
+  function exact(value: number, unit?: Unit): Expr {
+    return { type: single(value, unit), code: value < 0 ? `(-INT64_C(${-value}))` : `INT64_C(${value})`, run: () => value };
   }
   function operation(value: unknown, scope: Scope): Expr {
     if (typeof value === 'boolean') return { type: { kind: 'bool' }, code: String(value), run: () => value };
@@ -471,8 +587,11 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const { type, run, code } = arithmetic[op];
       const a = expression(args[0], scope);
       const b = expression(args[1], scope);
+      const x = int(a, args[0]);
+      const y = int(b, args[1]);
+      const unit = resultUnit(op, x, y, args);
       return {
-        type: type(int(a, args[0]), int(b, args[1])), code: code(a.code, b.code),
+        type: { ...type(x, y), unit }, code: code(a.code, b.code),
         run: frame => run(Number(a.run(frame)), Number(b.run(frame))),
       };
     }
@@ -483,6 +602,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const b = expression(args[1], scope);
       const same = a.type.kind === b.type.kind && (a.type.kind !== 'enum' || fits(a.type, b.type));
       if (!same || (op !== 'eq' && a.type.kind !== 'int')) fail('cannot compare ' + show(a.type) + ' with ' + show(b.type));
+      if (a.type.kind === 'int' && b.type.kind === 'int') sameUnit(op, a.type, b.type, args);
       return { type: { kind: 'bool' }, code: `(${a.code} ${symbol} ${b.code})`, run: frame => run(a.run(frame), b.run(frame)) };
     }
     switch (op) {
@@ -516,7 +636,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
         const both = a.type.kind === 'int' && b.type.kind === 'int';
         if (!both && !fits(a.type, b.type)) fail('the two results of if differ: ' + show(a.type) + ' and ' + show(b.type));
         const type = a.type.kind === 'int' && b.type.kind === 'int'
-          ? range(Math.min(a.type.lo, b.type.lo), Math.max(a.type.hi, b.type.hi)) : a.type;
+          ? { ...range(Math.min(a.type.lo, b.type.lo), Math.max(a.type.hi, b.type.hi)), unit: sameUnit('if', a.type, b.type, args.slice(1)) } : a.type;
         return {
           type, code: `(${test.code} ? ${a.code} : ${b.code})`,
           run(frame) {
@@ -525,6 +645,11 @@ export function compileMachine(program: Fields, draft = false): Machine {
             return (result ? a : b).run(frame);
           },
         };
+      }
+      case 'as': {
+        arity(args.length === 2);
+        const inner = expression(args[1], scope);
+        return { ...inner, type: relabel(args[0], int(inner, args[1]), args[1]) };
       }
       case 'at': {
         arity(args.length === 2 && typeof args[0] === 'string');
@@ -568,7 +693,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
         arity(args.length === 6 && typeof args[0] === 'string' && typeof args[2] === 'string' && args[0] !== args[2]);
         const [index, rounds, carried, declared, start, body] = args;
         for (const name of [index, carried]) newName(name, scope);
-        const count = fixed(rounds, 'the number of rounds');
+        const count = fixed(rounds, 'the number of rounds').lo;
         if (count < 1 || count > 65535) fail('the number of rounds must be 1..65535');
         const type = typeOf(declared);
         const first = typed(start, type, scope, carried);
@@ -631,6 +756,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     const sides = args.map(arg => expression(arg, scope).type);
     branches.length = recorded;
     const [a, b] = sides;
+    const [left, right] = args.map(bare);
     if (a.kind !== 'int' || b.kind !== 'int') return scope;
     const x: [number, number] = [a.lo, a.hi];
     const y: [number, number] = [b.lo, b.hi];
@@ -638,7 +764,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     function below(low: [number, number], high: [number, number], gap: number) {
       low[1] = Math.min(low[1], high[1] - gap);
       high[0] = Math.max(high[0], low[0] + gap);
-      const difference = JSON.stringify(['sub', ...(low === x ? [args[1], args[0]] : args)]);
+      const difference = JSON.stringify(['sub', ...(low === x ? [right, left] : [left, right])]);
       const [lo, hi] = facts.get(difference) ?? [-Infinity, Infinity];
       facts.set(difference, [Math.max(lo, gap), hi]);
     }
@@ -661,19 +787,19 @@ export function compileMachine(program: Fields, draft = false): Machine {
       below(y, x, op === 'lt' ? 0 : 1);
     }
     if (x[0] > x[1] || y[0] > y[1]) fail('this can never run: ' + JSON.stringify(value) + ' is always ' + !truth);
-    if (typeof args[0] !== 'number') facts.set(JSON.stringify(args[0]), x);
-    if (typeof args[1] !== 'number') facts.set(JSON.stringify(args[1]), y);
+    if (typeof left !== 'number') facts.set(JSON.stringify(left), x);
+    if (typeof right !== 'number') facts.set(JSON.stringify(right), y);
     return { ...scope, facts };
   }
 
   const arrays: Scope['arrays'] = new Map();
-  const readable: Scope['names'] = new Map([...settings].map(([name, { value }]) => [name, { ...exact(value), id: 'settings.' + name }]));
-  readable.set('maxTime', exact(maxTime));
+  const readable: Scope['names'] = new Map([...settings].map(([name, { value, unit }]) => [name, { ...exact(value, unit), id: 'settings.' + name }]));
+  readable.set('maxTime', exact(maxTime, 'ms'));
   for (const [name, { type, size }] of states) {
     if (size !== undefined) arrays.set(name, { type, size });
     else readable.set(name, { type, code: read(type, 'm->s_' + name), run: frame => frame.state.get(name)!, id: 'state.' + name });
   }
-  const base: Scope['names'] = new Map(readable).set('now', { type: { kind: 'int', lo: 0, hi: maxTime }, code: 'now', run: frame => frame.now });
+  const base: Scope['names'] = new Map(readable).set('now', { type: { kind: 'int', lo: 0, hi: maxTime, unit: 'ms' }, code: 'now', run: frame => frame.now });
 
   for (const [name, target] of functions) {
     part('functions.' + name + '.is', () => {
@@ -891,7 +1017,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
         const { until } = shape(wait, ['until', 'then']);
         const time = part(id + '.wait.until', () => {
           const expr = expression(until, { names: readable, arrays, facts: new Map() });
-          int(expr, until);
+          takes(int(expr, until), single(0, 'ms'), until, 'until');
           return expr;
         });
         const handler = time && compile(until);
@@ -911,9 +1037,9 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const { ms: limit } = shape(wait, ['ms', 'then']);
       const ms = part(id + '.wait.ms', () => {
         const known = setting(limit);
-        if (!known) fail('expected the name of a setting, which says where the time comes from, got ' + JSON.stringify(limit) + '; use until for a computed time');
+        if (!known) fail('expected the name of a setting, which says where the time comes from, got ' + JSON.stringify(limit) + '; calculate a length of time in a derived setting, and use until only for a point in time');
         edges.push([location, 'settings.' + limit]);
-        if (known.unit !== 'ms') fail(limit + ' has the unit ' + JSON.stringify(known.unit) + ', not "ms"');
+        if (known.unit !== 'ms') fail(limit + ' has the unit ' + JSON.stringify(known.unit) + ', not "ms"; convert it in a derived setting');
         if (known.value < 1 || known.value > 2 ** 31) fail(limit + ' must be 1..' + 2 ** 31);
         return known.value;
       });

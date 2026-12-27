@@ -45,25 +45,26 @@ function rejects(id, pattern, change) {
 function named(program) {
   const settings = {};
   const types = {};
-  const origin = { unit: 'ms', assumed: 'test' };
+  const longest = 2 ** 52;
+  const origin = time => ({ unit: time ? 'ms' : 'none', assumed: 'test' });
   function type(range) {
     const name = 'type_' + range.join('_').replaceAll('-', 'm');
-    types[name] = { range, ...origin };
+    types[name] = { range, ...origin(range[1] === longest) };
     return name;
   }
-  function walk(value) {
-    if (Array.isArray(value)) return value.length === 2 && value.every(Number.isInteger) ? type(value) : value.map(walk);
+  function walk(value, time = false) {
+    if (Array.isArray(value)) return value.length === 2 && value.every(Number.isInteger) ? type(value) : value.map(item => walk(item));
     if (Number.isInteger(value) && value !== 0 && value !== 1) {
       const name = 'number_' + String(value).replace('-', 'm');
-      settings[name] = { value, ...origin };
+      settings[name] = { value, ...origin(time || value === longest) };
       return name;
     }
     if (typeof value !== 'object') return value;
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === 'examples' ? item
-      : ['ignore', 'forever'].includes(key) && typeof item === 'string' ? { assumed: item } : walk(item)]));
+      : ['ignore', 'forever'].includes(key) && typeof item === 'string' ? { assumed: item } : walk(item, key === 'ms')]));
   }
   const result = { requirements: {}, ...program, settings, types };
-  for (const [name, value] of Object.entries(program.types ?? {})) types[name] = { range: value, ...origin };
+  for (const [name, value] of Object.entries(program.types ?? {})) types[name] = { range: value, ...origin(value[1] === longest) };
   for (const name of ['state', 'events', 'outputs', 'functions', 'handlers', 'modes']) if (program[name]) result[name] = walk(program[name]);
   return result;
 }
@@ -281,7 +282,7 @@ test('a derived number is calculated, not chosen', t => {
   rejects('settings.byteMask', /^255 needs a name/, mask(['max', 'byteBits', 255]));
   rejects('settings.byteMask', /expected a calculation/, mask(['if', true, 'byteBits', 1]));
   rejects('settings.byteMask', /name of a setting, got "none"/, mask(['add', 'none', 1]));
-  rejects('settings.byteMask', /53-bit integer limit/, mask(['mul', 'maxTime', 'byteBits']));
+  rejects('settings.byteMask', /53-bit integer limit/, mask(['mul', ['as', 'none', 'maxTime'], ['as', 'none', 'byteBits']]));
   rejects('settings.byteMask', /divisor can be less than 1/, mask(['div', 'byteBits', 0]));
   rejects('settings.byteMask', /derived from itself/, mask(['add', 'byteMask', 1]));
   rejects('settings.byteMask', /unknown field: assumed/, mask('byteBits', { assumed: 'x' }));
@@ -314,6 +315,366 @@ test('a derived number is calculated, not chosen', t => {
   const late = named(timers);
   late.settings.number_4503599627370496 = { derived: 'maxTime', unit: 'ms' };
   assert.deepEqual(compileMachine(late, true).simulate([[0, 'arm', 1, 5], [9]]).outputs, [[5, 'ring', false, true, false, false, 0]]);
+});
+
+// One event emits `value` to an output with the unit `unit`, or a bool without one.
+function measured(value, unit, change = () => {}) {
+  const number = (value, unit) => ({ value, unit, assumed: 'test' });
+  const type = (range, unit) => ({ range, unit, assumed: 'test' });
+  const program = {
+    machine: 'meter', requirements: {},
+    settings: {
+      mvPerStep: number(100, 'mV per 0.1 V'), stepsPerVolt: number(10, '0.1 V per V'), rawPerVolt: number(3, 'none per V'),
+      five: number(5, 'V'), four: number(4, 'none'), bits: number(3, 'bits'), second: number(1000, 'ms'), cells: number(2, 'cells'),
+    },
+    types: {
+      tenths: type([0, 1000], '0.1 V'), volts: type([0, 100], 'V'), volts2: type([1, 100], 'V'), amps: type([1, 100], 'A'), raws: type([0, 1000], 'none'),
+      positive: type([1, 100], 'none'), times: type([0, 1000], 'ms'), rates: type([1, 100], 'V per s'), out: type([-(2 ** 53) + 1, 2 ** 53 - 1], unit ?? 'none'),
+    },
+    state: { cell: { type: 'tenths', start: 0, size: 'cells' } }, first: 'on',
+    events: { e: { tenth: 'tenths', volt: 'volts', volt2: 'volts2', amp: 'amps', raw: 'raws', some: 'positive', time: 'times', rate: 'rates', flag: 'bool' } },
+    outputs: { r: { v: unit === undefined ? 'bool' : 'out' } },
+    functions: { same: { in: { x: 'tenths' }, out: 'tenths', is: 'x', examples: [[[1], 1]] } },
+    modes: { on: { wait: { forever: { assumed: 'test' } }, on: { e: { all: { emit: [['r', value]], go: 'stay' } } } } },
+    scenarios: {},
+  };
+  change(program);
+  if (unit === undefined) delete program.types.out;
+  // Every part is used here, so that a test can leave out any of them. 0 fits every unit.
+  const parts = [...Object.keys(program.settings), ...Object.keys(program.state).map(name => program.state[name].size ? ['at', name, 0] : name), ['call', 'same', 0]];
+  program.events.keep = {};
+  program.outputs.kept = { v: 'bool' };
+  program.modes.on.on.keep = { all: { emit: parts.map(part => ['kept', ['eq', part, 0]]), go: 'stay' } };
+  return program;
+}
+
+function accepts(value, unit, change) {
+  try {
+    return compileMachine(measured(value, unit, change), true);
+  } catch (error) {
+    assert.fail(JSON.stringify([value, unit, error.problems ?? String(error)]));
+  }
+}
+
+function refuses(value, unit, pattern, change, id = 'modes.on.on.e.all.emit') {
+  const found = problems(measured(value, unit, change));
+  assert.ok(found.some(item => item.id === id && pattern.test(item.problem)), JSON.stringify([value, unit, id, found]));
+}
+
+test('operators compare and combine units', () => {
+  for (const op of ['add', 'sub', 'min', 'max', 'mod', 'band', 'bor', 'xor']) {
+    accepts([op, 'volt', 'volt2'], 'V');
+    accepts([op, 'volt', 1], 'V');
+    refuses([op, 'volt', 'volt2'], 'none', /"V".*"none"/);
+    refuses([op, 'tenth', 'volt2'], '0.1 V', new RegExp('^' + op + ' needs one unit, but "tenth" has "0\\.1 V" and "volt2" has "V"; convert with mul and a setting in "V per 0\\.1 V"'));
+    refuses([op, 'raw', 'volt2'], 'V', /"none".*"V"; if the value with "none" is in "V", write \["as", "V", value\]$/);
+    refuses([op, 'volt2', 'raw'], 'V', /"V".*"none"; if the value with "none" is in "V", write \["as", "V", value\]$/);
+  }
+  for (const op of ['eq', 'lt', 'le']) {
+    accepts([op, 'volt', 'five']);
+    accepts([op, 'volt', 1]);
+    refuses([op, 'tenth', 'volt'], undefined, new RegExp('^' + op + ' needs one unit.*"0\\.1 V".*"V"'));
+  }
+  accepts(['eq', 'flag', true]);
+  accepts(['if', 'flag', 'volt', 'five'], 'V');
+  accepts(['if', 'flag', 0, 'volt'], 'V');
+  refuses(['if', 'flag', 'tenth', 'volt'], 'V', /^if needs one unit.*"0\.1 V".*"V"/);
+
+  accepts(['mul', 'volt', 'four'], 'V');
+  accepts(['mul', 'raw', 'volt'], 'V');
+  accepts(['mul', 1, 'volt'], 'V');
+  accepts(['mul', 'raw', 'four'], 'none');
+  accepts(['mul', 'tenth', 'mvPerStep'], 'mV');
+  accepts(['mul', 'mvPerStep', 'tenth'], 'mV');
+  accepts(['mul', 'volt', 'rawPerVolt'], 'none');
+  accepts(['mul', 'raw', 'mvPerStep'], 'mV per 0.1 V');
+  refuses(['mul', 'volt', 'amp'], 'none', /^mul needs .*"V".*"A"; take units off/);
+  refuses(['mul', 'volt', 'volt'], 'V', /^mul needs /);
+  refuses(['mul', 'volt', 'mvPerStep'], 'mV', /^mul needs .*"V".*"mV per 0\.1 V"/);
+  refuses(['mul', 'raw', 1], 'V', /"none".*"V"/);
+  accepts(['as', 'W', ['mul', ['as', 'none', 'volt'], ['as', 'none', 'amp']]], 'W');
+
+  accepts(['div', 'volt', 'four'], 'V');
+  accepts(['div', 'volt', 1], 'V');
+  accepts(['div', 'volt', 'five'], 'none');
+  accepts(['div', ['mul', 'tenth', 'mvPerStep'], 'mvPerStep'], '0.1 V');
+  accepts(['div', 'raw', 'rawPerVolt'], 'V');
+  accepts(['div', 'volt', 'amp'], 'V per A');
+  refuses(['div', 'volt', 'amp'], 'V', /"V per A".*"V"/);
+  refuses(['div', 'raw', 'amp'], 'none', /^div has no unit.*"none".*"A"/);
+  refuses(['div', 1, 'amp'], 'none', /^div has no unit/);
+  refuses(['div', 'rate', 'amp'], 'none', /^div has no unit.*"V per s".*"A"/);
+  refuses(['div', 'amp', 'rate'], 'none', /^div has no unit/);
+
+  for (const op of ['shl', 'shr']) {
+    accepts([op, 'volt', 'bits'], 'V');
+    refuses([op, 'volt', 'bits'], 'bits', /"V".*"bits"/);
+  }
+});
+
+test('0, 1 and an index fit any unit, and now and maxTime are in ms', () => {
+  for (const unit of ['V', 'none', '0.1 V']) {
+    accepts(['sub', ['shl', 1, 'bits'], 1], unit);
+    accepts(['if', 'flag', ['mul', 1, 1], ['div', 1, 1]], unit);
+    accepts(['let', 'x', 1, ['add', 'x', 'x']], unit);
+  }
+  accepts(['loop', 'i', 'cells', 'sum', 'tenths', 'tenth', ['min', 'sum', 'i']], '0.1 V');
+  accepts(['sub', 'maxTime', ['add', 'now', 'time']], 'ms');
+  refuses(['sub', 'now', 'volt'], 'ms', /"ms".*"V"/);
+  refuses('now', 'none', /"now" has the unit "ms", but r\.v has "none"/);
+  refuses('maxTime', 'none', /"maxTime" has the unit "ms"/);
+  // The unit of an index, a size, a number of rounds and a shift amount does not matter.
+  accepts(['at', 'cell', ['mod', 'time', ['as', 'ms', 'cells']]], '0.1 V', program => { program.settings.cells.unit = 'none'; });
+  accepts(['at', 'cell', ['mod', 'volt', ['as', 'V', ['as', 'none', 'cells']]]], '0.1 V');
+});
+
+test('as only puts a unit on or takes it off, and the generated C stays the same', () => {
+  accepts(['as', '0.1 V', 'raw'], '0.1 V');
+  accepts(['as', 'none', 'volt'], 'none');
+  accepts(['as', 'V', 1], 'V');
+  accepts(['as', 'ms', ['as', 'none', 'volt']], 'ms');
+  refuses(['as', 'ms', 'volt'], 'ms', /^as changes .*"V".*"ms"/);
+  refuses(['as', 'V', 'volt'], 'V', /; remove as$/);
+  refuses(['as', 'none', 'raw'], 'none', /; remove as$/);
+  refuses(['as', 'V', 'flag'], 'V', /not an integer/);
+  refuses(['as', 'V'], 'V', /^expected \["as", "UNIT", integer\]$/);
+  refuses(['as', ' ', 'raw'], 'V', /unit must be a nonempty sentence/);
+  refuses(['as', 5, 'raw'], 'V', /unit must be a nonempty sentence/);
+  refuses(['as', 'a per b per c', 'raw'], 'V', /at most one " per "/);
+  assert.equal(accepts(['as', 'none', ['add', ['as', 'V', 'raw'], 'volt']], 'none').code, accepts(['add', 'raw', ['as', 'none', 'volt']], 'none').code);
+  for (const unit of ['V per ', ' per V', 'V per A per s']) {
+    refuses('volt', 'V', /at most one " per ", with text on both sides/, program => { program.types.volts.unit = unit; }, 'types.volts');
+    refuses(['add', 'volt', 'five'], 'V', /at most one " per "/, program => { program.settings.five.unit = unit; }, 'settings.five');
+  }
+  // Units are text, so any difference counts.
+  refuses(['add', 'volt', 'five'], 'V', /"V".*"v"/, program => { program.settings.five.unit = 'v'; });
+});
+
+test('what a condition proves holds with and without as', () => {
+  const plain = ['as', 'none', 'volt'];
+  const nine = ['add', ['shl', 1, 'bits'], 1];
+  function proves(range, unit, condition, value) {
+    const change = program => { program.types.out.range = range; };
+    accepts(['if', condition, value, 0], unit, change);
+    refuses(['if', 'flag', value, 0], unit, /can be .*, but r\.v takes /, change);
+  }
+  proves([0, 9], 'none', ['le', 'volt', nine], plain);
+  proves([0, 9], 'V', ['le', plain, nine], 'volt');
+  proves([0, 9], 'none', ['le', ['add', ['as', 'V', plain], 'volt2'], nine], ['as', 'none', ['add', 'volt', 'volt2']]);
+  proves([0, 9], 'V', ['le', ['add', plain, ['as', 'none', 'volt2']], nine], ['add', 'volt', 'volt2']);
+  proves([0, 1000], 'V', ['le', plain, 'raw'], ['sub', ['as', 'V', 'raw'], 'volt']);
+  proves([0, 1000], 'none', ['le', 'volt', ['as', 'V', 'raw']], ['sub', 'raw', plain]);
+});
+
+test('every place a number goes to has a unit', () => {
+  const at = ['at', 'cell', 0];
+  const all = 'modes.on.on.e.all.';
+  const set = value => program => { program.modes.on.on.e.all.set = { cell: value }; };
+  accepts(at, '0.1 V', set([[0, 'tenth'], [1, ['as', '0.1 V', 'raw']]]));
+  refuses(at, '0.1 V', /"raw" has the unit "none", but cell has "0\.1 V"; .*\["as", "0\.1 V", value\]/, set([[0, 'raw']]), all + 'set.cell');
+  accepts(at, '0.1 V', set(['each', 'k', ['min', 'tenth', 'k']]));
+  refuses(at, '0.1 V', /"volt" has the unit "V", but cell has "0\.1 V"/, set(['each', 'k', 'volt']), all + 'set.cell');
+
+  const last = (set, start = 0) => program => {
+    program.state.last = { type: 'tenths', start };
+    program.modes.on.on.e.all.set = { last: set };
+  };
+  accepts('last', '0.1 V', last('tenth'));
+  refuses('last', '0.1 V', /"raw" has the unit "none", but last has "0\.1 V"/, last('raw'), all + 'set.last');
+  accepts('last', '0.1 V', program => {
+    program.settings.five.unit = '0.1 V';
+    last(0, 'five')(program);
+  });
+  refuses('last', '0.1 V', /"five" has the unit "V", but state\.last has "0\.1 V".*derived setting$/, last(0, 'five'), 'state.last');
+
+  accepts(['call', 'same', 'tenth'], '0.1 V');
+  refuses(['call', 'same', 'volt'], '0.1 V', /"volt" has the unit "V", but same\.x has "0\.1 V"/);
+  refuses(['call', 'same', 'tenth'], 'V', /"0\.1 V", but r\.v has "V"/);
+  refuses(['call', 'same', 'tenth'], '0.1 V', /"x" has the unit "V", but same has "0\.1 V"/, program => { program.functions.same.in.x = 'volts'; }, 'functions.same.is');
+
+  accepts(['loop', 'i', 'cells', 'sum', 'tenths', 'tenth', 'sum'], '0.1 V');
+  refuses(['loop', 'i', 'cells', 'sum', 'tenths', 'volt', 'sum'], '0.1 V', /"volt" has the unit "V", but sum has/);
+  refuses(['loop', 'i', 'cells', 'sum', 'tenths', 'tenth', 'volt'], '0.1 V', /"volt" has the unit "V", but sum has/);
+
+  const limit = item => program => { program.types.volts = { ...item, unit: 'V' }; };
+  const chosen = high => limit({ range: [0, high], assumed: 'test' });
+  accepts('volt', 'V', chosen('five'));
+  accepts('volt', 'V', chosen(['as', 'V', 'four']));
+  accepts('volt', 'V', chosen(['as', 'V', ['as', 'none', 'second']]));
+  refuses('volt', 'V', /"four" has the unit "none", but types\.volts has "V"/, chosen('four'), 'types.volts');
+  refuses('volt', 'V', /"second" has the unit "ms", but types\.volts has "V"; convert with mul .*; range cannot calculate, so do it in derived$/, chosen('second'), 'types.volts');
+  refuses('volt', 'V', /write \["as", "V", value\]$/, chosen('four'), 'types.volts');
+  refuses('volt', 'V', /^9 needs a name/, chosen(['as', 'V', 9]), 'types.volts');
+  accepts('volt', 'V', limit({ derived: [0, ['add', 'five', 1]] }));
+  accepts('volt', 'V', limit({ derived: [0, ['as', 'V', 'four']] }));
+  refuses('volt', 'V', /"four" has the unit "none", but types\.volts has "V"/, limit({ derived: [0, 'four'] }), 'types.volts');
+
+  const derived = (derived, unit) => program => { program.settings.made = { derived, unit }; };
+  accepts('made', '0.1 V', derived(['mul', 'five', 'stepsPerVolt'], '0.1 V'));
+  accepts('made', 'V', derived(['as', 'V', 'four'], 'V'));
+  accepts('made', 'ms', derived(['sub', 'maxTime', 'second'], 'ms'));
+  refuses('made', 'V', /"0\.1 V", but settings\.made has "V"/, derived(['mul', 'five', 'stepsPerVolt'], 'V'), 'settings.made');
+  refuses('made', 'V', /^add needs one unit/, derived(['add', 'five', 'four'], 'V'), 'settings.made');
+  refuses('made', 'V', /^as changes /, derived(['as', 'V', 'second'], 'V'), 'settings.made');
+  // The text of a unit is not a use of maxTime.
+  refuses('made', 'maxTime', /must read a setting/, derived(['add', ['as', 'maxTime', 1], 1], 'maxTime'), 'settings.made');
+});
+
+test('a place that cannot calculate says where to do it', () => {
+  const range = limit => program => { program.types.volts = { range: [0, limit], unit: 'V', assumed: 'test' }; };
+  refuses('volt', 'V', /^as changes .*"ms".*"V"; convert with mul .*; range cannot calculate, so do it in derived$/, range(['as', 'V', 'second']), 'types.volts');
+  refuses('volt', 'V', /; remove as$/, range(['as', 'V', 'five']), 'types.volts');
+  for (const limit of ['nothing', ['add', 'five', 1], ['as', 'V', ['add', 'four', 1]]]) {
+    refuses('volt', 'V', /^a limit must be an integer, the name of a setting or \["as", "UNIT", limit\], got .*; a calculation goes in derived$/, range(limit), 'types.volts');
+  }
+  const start = ['as', 'none', 'maxTries'];
+  rejects('state.crc', /^start must be .*; a calculation goes in a derived setting$/, program => { program.state.crc.start = start; });
+  rejects('state.reply', /^size must be .*; a calculation goes in a derived setting$/, program => { program.state.reply.size = start; });
+  rejects('functions.crcStep.is', /rounds must be .*; a calculation goes in a derived setting$/, program => { program.functions.crcStep.is[2] = start; });
+  rejects('modes.waiting.wait.ms', /; calculate a length of time in a derived setting, and use until only for a point in time$/, program => { program.modes.waiting.wait.ms = ['add', 'replyTimeout', 1]; });
+  rejects('modes.waiting.wait.ms', /not "ms"; convert it in a derived setting$/, program => { program.settings.replyTimeout.unit = 's'; });
+});
+
+test('a wrong unit in a declaration is one problem', () => {
+  const only = (id, change) => assert.deepEqual(broken(change).map(item => item.id), [id]);
+  for (const unit of ['', 'V per ', 'a per b per c']) {
+    only('types.word', program => { program.types.word.unit = unit; });
+    only('types.length', program => { program.types.length.unit = unit; });
+    only('settings.replySize', program => { program.settings.replySize.unit = unit; });
+    only('settings.byteMask', program => { program.settings.byteMask.unit = unit; });
+  }
+  only('types.length', program => { program.types.length.unit = 'x'; });
+  const tries = (limit, unit) => program => { program.types.tries = { range: [1, limit], unit, assumed: 'test' }; };
+  only('types.tries', tries('maxTries', 'x'));
+  only('types.tries', tries(['as', 'bytes', 'maxTries'], 'bytes'));
+  only('types.tries', program => { program.types.tries.derived = [1, ['min', 'maxTries', 'replySize']]; });
+  only('settings.made', program => {
+    program.settings.made = { derived: ['add', 'maxTries', 1], unit: 'x' };
+    program.types.tries.derived = [1, 'made'];
+  });
+});
+
+test('an unknown unit is not taken for none', () => {
+  const only = (id, change, value = 'volt', unit = 'V') => assert.deepEqual(problems(measured(value, unit, change)).map(item => item.id), [id]);
+  const made = (derived, unit, change = () => {}) => program => {
+    change(program);
+    program.settings.made = { derived, unit };
+  };
+  // Small values, so that no shift or difference leaves its range.
+  const bad = program => {
+    program.settings.five.unit = 'a per b per c';
+    program.settings.second.value = program.settings.mvPerStep.value = 1;
+  };
+  for (const op of ['add', 'sub', 'min', 'max', 'mod', 'band', 'bor', 'xor', 'mul', 'div', 'shl', 'shr']) {
+    for (const other of ['five', 'second', 'mvPerStep', 'four', 1]) {
+      only('settings.five', made([op, 'five', other], 'ms', bad));
+      only('settings.five', made(['div', [op, 'five', other], 'second'], 'ms', bad));
+    }
+    // The unit of a shift amount is ignored, so there the result is known.
+    if (!['sub', 'shl', 'shr'].includes(op)) only('settings.five', made(['div', [op, 'cells', 'five'], 'cells'], 'cells', bad));
+  }
+  only('settings.five', made(['mul', 'second', ['as', 'V', 'five']], 'x', bad));
+  only('settings.five', made(['mul', 'second', ['as', 'none', 'five']], 'x', bad));
+  only('types.volts', program => {
+    bad(program);
+    program.types.volts = { derived: [0, ['div', 'five', 'second']], unit: 'x per y per z' };
+    program.settings.five.unit = 'V';
+  });
+  only('settings.five', program => {
+    bad(program);
+    program.types.volts = { derived: [0, ['div', 'five', 'cells']], unit: 'V' };
+  });
+  const wrong = program => { program.settings.first = { derived: ['add', 'five', 1], unit: 'x' }; };
+  only('settings.first', made(['div', 'first', 'cells'], 'V per cells', wrong));
+  only('settings.first', made(['mul', 'first', 'second'], 'V', wrong));
+  const amps = program => { program.settings.tenA = { value: 10, unit: 'A', assumed: 'test' }; };
+  only('settings.made', made(['div', ['mul', 'five', 'tenA'], 'tenA'], 'V', amps));
+  only('settings.made', made(['as', 'V', ['mul', 'five', 'tenA']], 'V', amps));
+  only('modes.on.on.e.all.emit', amps, ['div', ['mul', 'five', 'tenA'], 'tenA'], 'V');
+
+  // The bodies wait until the declarations are right, so an unknown unit causes no second problem there.
+  const everywhere = ['if', 'flag', ['let', 'x', ['div', 'volt', 'second'], ['mul', 'x', 'amp']],
+    ['loop', 'i', 'cells', 'sum', 'volts', ['as', 'none', 'five'], ['add', ['call', 'same', 'volt'], 'sum']]];
+  only('types.volts', program => { program.types.volts.unit = ''; }, everywhere);
+  only('settings.five', bad, everywhere);
+
+  // A number that fits any unit still counts as none.
+  accepts('made', 'V', made(['mul', 1, 'five'], 'V'));
+  refuses('made', 'V', /^div has no unit.*"none".*"V"/, made(['div', 1, 'five'], 'V'), 'settings.made');
+});
+
+test('" per " is looked for in each unit, not across two', () => {
+  const change = program => {
+    program.types.volts.unit = 'V per';
+    program.types.amps.unit = ' s';
+  };
+  accepts(['div', 'volt', 'amp'], 'V per per  s', change);
+  refuses(['add', 'volt', 'amp'], 'V per', /; convert with mul and a setting in /, change);
+});
+
+test('the time of a wait is in ms', () => {
+  const found = until => {
+    const program = named(timers);
+    program.modes.run.wait.until = until;
+    return problems(program).filter(({ id }) => id === 'modes.run.wait.until');
+  };
+  assert.deepEqual(found(['call', 'next']), []);
+  assert.deepEqual(found(0), []);
+  assert.match(found('rings')[0].problem, /"rings" has the unit "none", but until has "ms"/);
+});
+
+test('the unit of as is text, not a use of a part with the same name', t => {
+  const program = JSON.parse(source);
+  const file = join(directory(t), 'rtu.zr');
+  const step = program.functions.crcStep;
+  step.is[5] = ['as', 'none', ['as', 'address', ['xor', 'before', 'next']]];
+  writeFileSync(file, JSON.stringify(program));
+  const uses = JSON.parse(zera('context', file, 'functions.crcStep').stdout).uses.map(({ id }) => id);
+  assert.ok(!uses.includes('state.address'), uses.join());
+  for (const name of ['maxTries', 'reason', 'now']) {
+    step.is[5][2][1] = name;
+    writeFileSync(file, JSON.stringify(program));
+    const context = JSON.parse(zera('context', file, 'functions.crcStep').stdout);
+    assert.deepEqual(context.uses.map(({ id }) => id), uses);
+    assert.ok(context.terms.as && !context.terms.now, name);
+  }
+  assert.match(JSON.parse(zera('context', 'rtu.zr', 'modes.waiting.on.byte.value.if').stdout).terms.as, /never converts/);
+  assert.ok(!JSON.parse(zera('context', 'rtu.zr', 'settings.byteMask').stdout).terms.as);
+});
+
+test('context explains as in a range and the units of mul', t => {
+  const file = join(directory(t), 'rtu.zr');
+  const program = JSON.parse(source);
+  const limits = [0, ['as', 'bytes', ['as', 'none', 'replySize']]];
+  const terms = () => {
+    writeFileSync(file, JSON.stringify(program));
+    const result = zera('context', file, 'types.length');
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).terms;
+  };
+  program.types.length = { range: limits, unit: 'bytes', from: 'requirements.protocol' };
+  assert.deepEqual(Object.keys(terms()), ['as']);
+  program.types.length = { derived: [0, ['mul', 'replySize', 1]], unit: 'bytes' };
+  assert.match(terms().mul, /"B per A"/);
+  program.types.length.derived[1][0] = 'max';
+  assert.equal(terms(), undefined);
+});
+
+test('the example for units in help is valid', () => {
+  const { voltage, mvPerStep } = help('unit').meanings[0].example;
+  accepts(['mul', 'tenth', 'mvPerStep'], 'mV', program => {
+    program.requirements = { read: 'x', scale: 'y' };
+    program.types.tenths = voltage;
+    program.settings.mvPerStep = mvPerStep;
+  });
+  const { example } = help('derived').meanings[0];
+  accepts('count', 'devices', program => {
+    program.settings.devices = { value: 4, unit: 'devices', assumed: 'test' };
+    program.types.counts = example.count;
+    program.types.moments = example.time;
+    program.events.e.count = 'counts';
+    program.events.e.moment = 'moments';
+  });
 });
 
 test('a value that can leave its range is an error', () => {

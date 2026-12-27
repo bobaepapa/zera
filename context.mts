@@ -184,11 +184,12 @@ function machineNames(look: Look, path: string[], value: unknown) {
     return;
   }
   if (path[0] === 'functions' && path[2] !== 'is') return;
-  if (['settings', 'types'].includes(path[0]) && path[2] !== 'derived') return;
+  if (['settings', 'types'].includes(path[0]) && !['derived', 'range'].includes(path[2])) return;
   if (value === 'now' || value === 'maxTime') look(machineOperators, value);
   if (!Array.isArray(value)) return;
   look(machineOperators, value[0]);
-  for (const item of value) machineNames(look, path, item);
+  // The unit of `as` is text and can look like a name.
+  for (const item of value[0] === 'as' ? value.slice(2) : value) machineNames(look, path, item);
 }
 
 // `written` is the name as it appears in the program, such as b1 for the entry bN.
