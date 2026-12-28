@@ -26,7 +26,8 @@ static bool read_value(const char *word, const char *const *names, int64_t *valu
   return errno == 0;
 }
 
-static int run_lines(int argc, char **argv, void (*start)(int64_t), bool (*handle)(int64_t, char **, int)) {
+static int run_lines(int argc, char **argv, void (*start)(int64_t), bool (*handle)(int64_t, char **, int),
+  char *line, int size, char **words, int most) {
   FILE *input = argc > 1 ? fopen(argv[1], "r") : stdin;
   if (argc == 2 && !input) {
     fprintf(stderr, "%s: %s\n", argv[1], strerror(errno));
@@ -36,17 +37,15 @@ static int run_lines(int argc, char **argv, void (*start)(int64_t), bool (*handl
     fprintf(stderr, "Usage: %s [events]\n", argv[0]);
     return 2;
   }
-  char line[1024];
   bool started = false;
   int status = 0;
-  for (uint64_t number = 1; status == 0 && fgets(line, sizeof line, input); number++) {
+  for (uint64_t number = 1; status == 0 && fgets(line, size, input); number++) {
     bool whole = strchr(line, '\n') || feof(input);
-    char *words[64];
     int count = 0;
-    for (char *word = strtok(line, " \t\r\n"); word && count < 64; word = strtok(NULL, " \t\r\n")) words[count++] = word;
+    for (char *word = strtok(line, " \t\r\n"); word && count < most; word = strtok(NULL, " \t\r\n")) words[count++] = word;
     if (whole && count == 0) continue;
     int64_t now;
-    bool valid = whole && count < 64 && read_value(words[0], NULL, &now) && now >= 0;
+    bool valid = whole && count < most && read_value(words[0], NULL, &now) && now >= 0;
     if (valid && !started) {
       start(now);
       started = true;

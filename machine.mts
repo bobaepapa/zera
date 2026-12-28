@@ -1046,7 +1046,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
             code: `{
       int64_t due = ${time.code};
       if (due < m->now) due = m->now;
-      return due > m->fired ? due : m->fired + 1;
+      if (due <= m->fired) due = m->fired + 1;
+      return due <= INT64_C(${maxTime}) ? due : -1;
     }`,
           });
         }
@@ -1062,7 +1063,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
         return known.value;
       });
       const handler = compile();
-      if (handler && ms !== undefined) waits.set(mode, { ...handler, due: machine => machine.entered + ms, code: `return m->entered + ${ms};` });
+      if (handler && ms !== undefined) waits.set(mode, { ...handler, due: machine => machine.entered + ms, code: `return m->entered <= INT64_C(${maxTime - ms}) ? m->entered + ${ms} : -1;` });
     });
     const known = new Map<string, Handler>();
     handlers.set(mode, known);
@@ -1228,7 +1229,7 @@ ${[...states].map(([name, { type, size }]) => `  ${storage(type)} s_${name}${siz
   *m = (${machineType}){.host = host, .now = now, .entered = now, .fired = -1, .mode = ${prefix}mode_${program.first}};
 ${[...states].map(([name, { size, start }]) => size === undefined ? `  m->s_${name} = ${start};\n`
     : `  for (int64_t i = 0; i < ${size}; i++) m->s_${name}[i] = ${start};\n`).join('')}}`,
-    `// Returns the time at which ${prefix}advance has work to do, or -1 if there is none.
+    `// Returns the time at which ${prefix}advance has work to do, or -1 if there is none up to the largest time.
 int64_t ${prefix}deadline(const ${machineType} *m) {
   switch (m->mode) {
 ${[...waits].map(([mode, { code }]) => `    case ${prefix}mode_${mode}: ${code}\n`).join('')}    default: return -1;
@@ -1258,6 +1259,9 @@ ${[...handlers].filter(([, known]) => known.has(name)).map(([mode, known]) =>
   function tableOf(type: Type): string {
     return type.kind === 'enum' ? 'names_' + type.name : type.kind === 'bool' ? 'names_bool' : 'NULL';
   }
+  const width = (type: Type) => type.kind === 'int' ? Math.max(String(type.lo).length, String(type.hi).length)
+    : type.kind === 'bool' ? 'false'.length : Math.max(...enums.get(type.name)!.map(item => item.length));
+  const inputs = [...events].map(([name, items]) => ({ count: items.length, length: items.reduce((sum, { type }) => sum + width(type) + 1, name.length) }));
   const driver = [
     '#include "machine.h"',
     'static const char *const names_bool[] __attribute__((unused)) = {"false", "true", NULL};',
@@ -1277,7 +1281,12 @@ ${[...events].map(([name, items]) => `  if (count == ${items.length + 1} && strc
 ${items.map((param, i) => `    if (!read_value(words[${i + 1}], ${tableOf(param.type)}, &values[${i}])) return false;\n`).join('')}    return ${prefix}event_${name}(&machine, now${items.map((_, i) => `, values[${i}]`).join('')});
   }\n`).join('')}  return false;
 }
-int main(int argc, char **argv) { return run_lines(argc, argv, start, handle); }`,
+// A line has a time, an event and its values. One more word shows that there are too many, and 1024 leaves room for the time and extra spaces.
+int main(int argc, char **argv) {
+  static char line[${1024 + Math.max(0, ...inputs.map(({ length }) => length))}];
+  static char *words[${3 + Math.max(0, ...inputs.map(({ count }) => count))}];
+  return run_lines(argc, argv, start, handle, line, sizeof line, words, sizeof words / sizeof *words);
+}`,
   ].join('\n\n') + '\n';
   return { simulate, edges, code: source, driver, scenarios, incomplete: problems, origins, results };
 }

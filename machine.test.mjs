@@ -184,8 +184,8 @@ test('inferred ranges hold and native arithmetic agrees on random expressions', 
     .replace(/int main.*$/s, '')).replaceAll('calc_', 'calc' + i + '_'));
   const file = join(dir, 'all.c');
   writeFileSync(file, bodies.map((body, i) => i ? body : body.replace('#include <stdint.h>', '#include <stdint.h>\n#include "machine.h"')).join('\n') +
-    '\nint main(int argc, char **argv) {\n  int which = atoi(argv[1]);\n  (void)argc;\n  switch (which) {\n' +
-    machines.map((_, i) => `case ${i}: return run_lines(1, argv, start_${i}, handle_${i});`).join('\n') + '\n  }\n  return 3;\n}\n');
+    '\nint main(int argc, char **argv) {\n  static char line[1024];\n  static char *words[64];\n  int which = atoi(argv[1]);\n  (void)argc;\n  switch (which) {\n' +
+    machines.map((_, i) => `case ${i}: return run_lines(1, argv, start_${i}, handle_${i}, line, sizeof line, words, 64);`).join('\n') + '\n  }\n  return 3;\n}\n');
   const binary = join(dir, 'all');
   const built = spawnSync('clang', ['-O1', '-fsanitize=undefined,address', '-fno-sanitize-recover=all', '-I', import.meta.dirname, file, '-o', binary], { encoding: 'utf8' });
   assert.equal(built.status, 0, built.stderr);
@@ -972,6 +972,71 @@ test('context shows the references of every field of a definition', t => {
   assert.deepEqual(read.uses.sort(), ['events.byte', 'events.request', 'outputs.register', 'outputs.send', 'requirements.read']);
   assert.deepEqual(context('outputs.busy').usedBy, ['modes.waiting.on.request.refuse.emit', 'scenarios.busy']);
   assert.equal(context('events.request').usedBy.filter(id => id.startsWith('scenarios.')).length, Object.keys(program.scenarios).length);
+});
+
+test('a deadline after the largest time is no deadline', t => {
+  const dir = directory(t);
+  assert.equal(zera('build', 'rtu.zr', '-o', join(dir, 'rtu.c')).status, 0);
+  writeFileSync(join(dir, 'host.c'), `#include "rtu.c"
+#include <stdio.h>
+void rtu_output_send(void *h, int64_t n, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g, int64_t i) {
+  (void)n; (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)g; (void)i; ++*(int *)h; }
+void rtu_output_register(void *h, int64_t n, int64_t a, int64_t b, int64_t c) { (void)h; (void)n; (void)a; (void)b; (void)c; }
+void rtu_output_failed(void *h, int64_t n, int64_t a, int64_t b, int64_t c) { (void)h; (void)n; (void)a; (void)b; (void)c; }
+void rtu_output_busy(void *h, int64_t n) { (void)h; (void)n; }
+int main(void) {
+  const int64_t max = INT64_C(4503599627370496);
+  for (int64_t left = 0; left <= 600; left += 100) {
+    int sent = 0;
+    rtu_Machine m;
+    rtu_start(&m, max - left, &sent);
+    if (!rtu_event_request(&m, max - left, 1, 16)) return 1;
+    for (int i = 0; rtu_deadline(&m) >= 0; i++) if (i > 9 || !rtu_advance(&m, rtu_deadline(&m))) return 2;
+    printf("%d ", sent);
+  }
+}
+`);
+  const built = spawnSync('clang', ['-Wall', '-Wextra', '-Werror', 'host.c', '-o', 'host'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stderr);
+  const run = spawnSync(join(dir, 'host'), { encoding: 'utf8' });
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout, '1 1 2 2 3 3 3 ');
+
+  // Every timer is unset, so this machine waits until the largest time itself.
+  writeFileSync(join(dir, 'timers.c'), compileMachine(named({ ...timers, first: 'run' }), true).code + `
+void timers_output_ring(void *h, int64_t n, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e) { (void)n; (void)a; (void)b; (void)c; (void)d; (void)e; ++*(int *)h; }
+void timers_output_count(void *h, int64_t n, int64_t a) { (void)h; (void)n; (void)a; }
+int main(void) {
+  int rings = 0;
+  timers_Machine m;
+  timers_start(&m, 0, &rings);
+  if (timers_deadline(&m) != INT64_C(4503599627370496) || !timers_advance(&m, timers_deadline(&m))) return 1;
+  return rings == 1 && timers_deadline(&m) == -1 ? 0 : 2;
+}
+`);
+  const timer = spawnSync('clang', ['-Wall', '-Wextra', '-Werror', 'timers.c', '-o', 'timers'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(timer.status, 0, timer.stderr);
+  assert.equal(spawnSync(join(dir, 'timers')).status, 0);
+});
+
+test('an event can have many and long values', t => {
+  const dir = directory(t);
+  const long = 'x'.repeat(40);
+  for (const [name, count, type, value] of [['many', 200, 'bit', 1], ['large', 100, 'large', 4503599627370495], ['negative', 100, 'large', -4503599627370495], ['items', 100, 'item', long]]) {
+    const file = join(dir, name + '.zr');
+    writeFileSync(file, JSON.stringify({
+      machine: 'big', requirements: { echo: 'The last value is sent back.' },
+      types: { bit: { range: [0, 1], unit: 'none', from: 'requirements.echo' }, large: { range: [-4503599627370495, 4503599627370495], unit: 'none', from: 'requirements.echo' }, item: ['short', long] },
+      events: { e: Object.fromEntries(Array.from({ length: count }, (_, i) => ['a' + i, type])) }, outputs: { o: { x: type } }, first: 'idle',
+      modes: { idle: { wait: { forever: { from: 'requirements.echo' } }, on: { e: { all: { emit: [['o', 'a' + (count - 1)]], go: 'stay' } } } } },
+      scenarios: { echo: { from: 'requirements.echo', steps: [[0, 'e', ...Array(count).fill(value)]], expect: [[0, 'o', value]] } },
+    }).replace(/"(bit|large|item)":(\{[^}]*\}|\[[^\]]*\]),?/g, (whole, key) => key === type ? whole.replace(/,$/, '') : ''));
+    const built = zera('build', file, '-o', join(dir, name));
+    assert.equal(built.status, 0, built.stderr);
+    const line = extra => spawnSync(join(dir, name), { input: ['0', 'e', ...Array(count + extra).fill(value)].join(' ') + '\n', encoding: 'utf8' });
+    assert.equal(line(0).stdout, '0 o ' + value + '\n');
+    for (const extra of [-1, 1, 2]) assert.equal(line(extra).status, 2, name + extra);
+  }
 });
 
 test('a machine with more modes than the generated C can number is refused', t => {
