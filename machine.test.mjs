@@ -935,7 +935,7 @@ test('names that would be the same in the generated C are refused', t => {
     program.modes.idle_byte = { ...program.modes.idle_byte, on: { ...program.modes.idle_byte.on, request: { any: { go: 'idle' } } } };
   }).filter(({ problem }) => problem.includes('rtu_on_idle_byte_request'));
   assert.equal(clash.id, 'modes.idle_byte.on.request');
-  for (const name of ['v', 'v_x', 'names']) assert.match(problems(name, program => { program.machine = name; })[0].problem, /reserved name/);
+  for (const name of ['v', 'v_x', 'names', 'va', '__builtin_va']) assert.match(problems(name, program => { program.machine = name; })[0].problem, /reserved name/);
 });
 
 test('context shows the references of every field of a definition', t => {
@@ -950,8 +950,15 @@ test('context shows the references of every field of a definition', t => {
     'types.tries.derived': ['settings.maxTries'], 'types.unit.from': ['requirements.protocol'], 'settings.byteMask.derived': ['settings.byteBits'],
     'state.unit.type': ['types.unit'], 'state.reply.size': ['settings.replySize'], 'state.crc.start': ['settings.crcStart'],
     'outputs.register.unit': ['types.unit'], 'functions.crcStep.out': ['types.word'], 'functions.requestCrc.in.to': ['types.unit'],
-    'settings.byteMask.unit': [], 'settings.replyTimeout.value': [],
+    'settings.byteMask.unit': [], 'settings.replyTimeout.value': [], 'types.length.derived': ['settings.replySize'],
   };
+  for (const [name, { from }] of Object.entries(program.scenarios)) {
+    assert.deepEqual(context('scenarios.' + name + '.from').uses, [from]);
+    for (const [field, section] of [['steps', 'events.'], ['expect', 'outputs.']]) {
+      const { uses } = context('scenarios.' + name + '.' + field);
+      assert.ok(uses.length && uses.every(id => id.startsWith(section)), name + '.' + field);
+    }
+  }
   for (const [id, uses] of Object.entries(expected)) {
     const found = context(id);
     assert.deepEqual(found.uses, uses, id);
@@ -965,6 +972,25 @@ test('context shows the references of every field of a definition', t => {
   assert.deepEqual(read.uses.sort(), ['events.byte', 'events.request', 'outputs.register', 'outputs.send', 'requirements.read']);
   assert.deepEqual(context('outputs.busy').usedBy, ['modes.waiting.on.request.refuse.emit', 'scenarios.busy']);
   assert.equal(context('events.request').usedBy.filter(id => id.startsWith('scenarios.')).length, Object.keys(program.scenarios).length);
+});
+
+test('context of a field does not mix up parts with the same name', t => {
+  const file = join(directory(t), 'rtu.zr');
+  const program = JSON.parse(source.replaceAll('crcStart', 'word'));
+  program.settings.requirements = { value: 255, unit: 'none', from: 'requirements.protocol' };
+  program.types.byte.range = [0, 'requirements'];
+  program.handlers = { byte: { on: 'byte', cases: program.modes.waiting.on.byte } };
+  program.modes.waiting.on.byte = { use: 'byte' };
+  writeFileSync(file, JSON.stringify(program));
+  const expected = {
+    'state.crc.type': ['types.word'], 'state.crc.start': ['settings.word'], 'types.byte.from': ['requirements.protocol'], 'types.byte.range': ['settings.requirements'],
+    'handlers.byte.on': ['events.byte'], 'modes.waiting.on.byte.use': ['handlers.byte'], 'modes.idle.on.byte.ignore.from': ['requirements.read'],
+  };
+  for (const [id, uses] of Object.entries(expected)) {
+    const result = zera('context', file, id);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout).uses.map(({ id }) => id), uses, id);
+  }
 });
 
 test('a file of events that does not exist is named in the error', () => {

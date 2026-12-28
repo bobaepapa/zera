@@ -20,7 +20,8 @@ type Branch = { id: string; problem: string; hit: boolean };
 type Handler = { cases: Case[]; symbol: string };
 type Wait = Handler & { due: (machine: Running) => number; code: string };
 type Running = Frame & { mode: string; entered: number; fired: number; outputs: unknown[][] };
-type Edge = [from: string, to: string, write?: 'write'];
+// `at` is the field of `from` that holds the reference, if it is not `from` itself.
+type Edge = [from: string, to: string, write?: 'write', at?: string];
 export type Problem = { id: string; problem: string };
 export type Origin = { id: string; value?: number; range?: unknown; unit?: Unit; from?: unknown; assumed?: unknown; derived?: unknown };
 export type Machine = { simulate: (steps: unknown) => { outputs: unknown[][]; input: string }; edges: Edge[]; code: string; driver: string; scenarios: { id: string; input: string; output: string }[]; incomplete: Problem[]; origins: Origin[]; results: Map<string, unknown> };
@@ -283,6 +284,9 @@ export function compileMachine(program: Fields, draft = false): Machine {
       location = caller;
     }
   }
+  function link(to: string, field: string) {
+    edges.push([location, to, undefined, location + '.' + field]);
+  }
   function finish() {
     if (problems.length) throw new Problems(problems);
   }
@@ -307,8 +311,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
     shape(program, ['machine', 'requirements', 'events', 'outputs', 'first', 'modes', 'scenarios'], ['settings', 'types', 'state', 'functions', 'handlers']);
     if (typeof program.machine !== 'string') fail('expected a name');
     checkName(program.machine);
-    // Local variables in the generated C start with v_, and name tables in the driver with names_.
-    if (/^(v|names)(_|$)/.test(program.machine)) fail('reserved name: ' + program.machine + '; the generated C uses it');
+    // Local variables in the generated C start with v_, and name tables in the driver with names_. C itself has va_start and names with __.
+    if (/^((v|names)(_|$)|va$|__)/.test(program.machine)) fail('reserved name: ' + program.machine + '; C or the generated code uses it');
   });
   finish();
   const prefix = program.machine + '_';
@@ -337,7 +341,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     }
     const name = typeof from === 'string' && from.startsWith('requirements.') ? from.slice('requirements.'.length) : '';
     if (!requirements.has(name)) fail('from: expected "requirements.NAME" with the name of a requirement, got ' + JSON.stringify(from));
-    edges.push([location, 'requirements.' + name]);
+    link('requirements.' + name, 'from');
     origins.push({ id: location, ...shown, from });
   }
 
@@ -362,7 +366,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     const before = edges.length;
     function calculate(value: unknown): Range {
       if (typeof value === 'string' && value === 'maxTime') return single(maxTime, 'ms');
-      if (typeof value === 'string' || (typeof value === 'number' && Number.isSafeInteger(value))) return fixed(value, 'an operand');
+      if (typeof value === 'string' || (typeof value === 'number' && Number.isSafeInteger(value))) return fixed(value, 'an operand', 'derived');
       if (Array.isArray(value) && value[0] === 'as') return changeUnit(value, calculate);
       if (!Array.isArray(value) || value.length !== 3 || !Object.hasOwn(arithmetic, value[0])) {
         fail('derived: expected a calculation such as ["add", "SETTING", 1] with ' + Object.keys(arithmetic).join(', ') + ', or ["as", "UNIT", CALCULATION]');
@@ -414,11 +418,12 @@ export function compileMachine(program: Fields, draft = false): Machine {
     if (value !== 0 && value !== 1 && !problems.some(item => item.id === location && item.problem === problem)) problems.push({ id: location, problem });
     return value;
   }
-  function fixed(value: unknown, what: string): Range {
+  function fixed(value: unknown, what: string, field?: string): Range {
     if (typeof value === 'number' && Number.isSafeInteger(value)) return single(plain(value));
     const known = setting(value);
     if (!known) fail(what + ' must be 0, 1 or the name of a setting, got ' + JSON.stringify(value) + (Array.isArray(value) ? '; a calculation goes in a derived setting' : ''));
-    edges.push([location, 'settings.' + value]);
+    if (field === undefined) edges.push([location, 'settings.' + value]);
+    else link('settings.' + value, field);
     return single(known.value, known.unit);
   }
   function changeUnit(value: unknown[], read: (value: unknown) => Range, note = ''): Range {
@@ -431,16 +436,17 @@ export function compileMachine(program: Fields, draft = false): Machine {
     if (!Number.isSafeInteger(value) && !setting(value)) {
       fail('a limit must be an integer, the name of a setting or ["as", "UNIT", limit], got ' + JSON.stringify(value) + '; a calculation goes in derived');
     }
-    return fixed(value, 'a limit');
+    return fixed(value, 'a limit', 'range');
   }
 
   const enums = new Map<string, string[]>();
   const types = new Map<string, Type>();
-  function typeOf(value: unknown, user = location): Type {
+  function typeOf(value: unknown, field?: string, user = location): Type {
     if (value === 'bool') return { kind: 'bool' };
     const known = typeof value === 'string' ? types.get(value) : undefined;
     if (!known) fail('unknown type: ' + JSON.stringify(value) + '; expected "bool" or the name of a type, which has the range and unit of a number');
-    edges.push([user, 'types.' + value]);
+    if (field === undefined) edges.push([user, 'types.' + value]);
+    else link('types.' + value, field);
     return known;
   }
   function constant(value: unknown, type: Type): Value {
@@ -495,9 +501,9 @@ export function compileMachine(program: Fields, draft = false): Machine {
     if (!object(value)) fail('expected an object of names and types');
     return Object.entries(value).map(([name, type]) => {
       checkName(name);
-      if (owner === undefined) return { name, type: typeOf(type) };
+      if (owner === undefined) return { name, type: typeOf(type, name) };
       const id = owner + '.' + name;
-      return { name, type: typeOf(type, id), id };
+      return { name, type: typeOf(type, undefined, id), id };
     });
   }
 
@@ -506,12 +512,12 @@ export function compileMachine(program: Fields, draft = false): Machine {
     part('state.' + name, () => {
       const { type: declared, start, size } = shape(value, ['type', 'start'], ['size']);
       if (settings.has(name)) fail(name + ' is also the name of a setting');
-      const count = size === undefined ? {} : { size: fixed(size, 'size').lo };
+      const count = size === undefined ? {} : { size: fixed(size, 'size', 'size').lo };
       if (count.size !== undefined && (count.size < 1 || count.size > 65535)) fail('size must be 1..65535');
-      const type = typeOf(declared);
+      const type = typeOf(declared, 'type');
       let first = start;
       if (type.kind === 'int') {
-        const known = fixed(start, 'start');
+        const known = fixed(start, 'start', 'start');
         takes(known, type, start, location, '; start cannot calculate, so do it in a derived setting');
         first = known.lo;
       }
@@ -539,7 +545,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const { in: input, out, is, examples } = shape(value, ['in', 'out', 'is'], ['examples']);
       if (examples !== undefined && (!Array.isArray(examples) || !examples.length)) fail('examples: expected at least one [[ARGUMENT, ...], RESULT]');
       const list = params(input, 'functions.' + name + '.in');
-      functions.set(name, { params: list, out: typeOf(out), body: is, ...(examples === undefined ? {} : { examples }) });
+      functions.set(name, { params: list, out: typeOf(out, 'out'), body: is, ...(examples === undefined ? {} : { examples }) });
     });
   }
   const modes = new Map<string, Fields>();
@@ -996,7 +1002,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const { on, cases } = shape(value, ['on', 'cases']);
       const list = on === 'timeout' ? [] : events.get(on as string);
       if (!list) fail('on: expected an event or "timeout", got ' + JSON.stringify(on));
-      if (on !== 'timeout') edges.push([id, 'events.' + on]);
+      if (on !== 'timeout') link('events.' + on, 'on');
       const handler = part(id + '.cases', () => compileCases(id + '.cases', cases, list, prefix + 'handler_' + name, on === 'timeout'));
       if (handler) shared.set(name, { ...handler, on: String(on) });
     });
@@ -1005,7 +1011,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     if (!object(value) || !Object.hasOwn(value, 'use')) return compile();
     const { use } = shape(value, ['use']);
     if (!object(program.handlers) || !Object.hasOwn(program.handlers, String(use))) fail('unknown handler: ' + JSON.stringify(use));
-    edges.push([id, 'handlers.' + use]);
+    edges.push([id, 'handlers.' + use, undefined, id + '.use']);
     const handler = shared.get(String(use));
     if (handler && handler.on !== on) fail(use + ' handles ' + handler.on + ', not ' + on);
     return handler;
@@ -1165,8 +1171,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
       origin(source);
       const { outputs: actual, input } = simulate(steps);
       if (JSON.stringify(actual) !== JSON.stringify(expect)) fail('expected ' + JSON.stringify(expect) + ', got ' + JSON.stringify(actual));
-      for (const [, event] of steps as unknown[][]) if (event !== undefined) edges.push([id, 'events.' + event]);
-      for (const [, output] of actual) edges.push([id, 'outputs.' + output]);
+      for (const [, event] of steps as unknown[][]) if (event !== undefined) link('events.' + event, 'steps');
+      for (const [, output] of actual) link('outputs.' + output, 'expect');
       scenarios.push({ id, input, output: lines(actual) });
     });
   }

@@ -1,9 +1,10 @@
-import { findPart, isStream, object, parse } from './edit.mts';
+import { isStream, object, parse } from './edit.mts';
 import { actions, events, eventValue, eventValues, graphValues, instructions, machineOperators, operators, reportOperators } from './help.mts';
 import { compileMachine, isMachine } from './machine.mts';
 
 type Fields = Record<string, unknown>;
-type Edge = [from: string, to: string, write?: 'write'];
+// `at` is the field of `from` that holds the reference, if it is not `from` itself.
+type Edge = [from: string, to: string, write?: 'write', at?: string];
 type Rule = { on: string; when: unknown; set: Fields; then?: string };
 export type Part = { id: string; type?: string; instruction?: unknown; value?: unknown; result?: unknown };
 // The checksum graph of a stream program, or a stream program that uses the queried graph.
@@ -92,25 +93,14 @@ function contains(program: Fields, id: string, part: string): boolean {
   return parse(program, id).every((key, depth) => key === other[depth]);
 }
 
-function names(value: unknown): Set<string> {
-  if (typeof value === 'string') return new Set([value]);
-  if (object(value)) return names(Object.values(value));
-  // The unit of `as` is text and can look like a name.
-  return new Set(Array.isArray(value) ? value.slice(value[0] === 'as' ? 2 : 0).flatMap(item => [...names(item)]) : []);
-}
-
 // Requires a program that has passed every check. References to other files are left to context().
 export function references(program: Fields, id: string, edges = programEdges(program)): { uses: string[]; usedBy: string[] } {
   const inside = (part: string) => contains(program, id, part);
-  const uses = edges.filter(([from, to]) => inside(from) && !inside(to)).map(([, to]) => to);
+  const uses = edges.filter(([from, to, , at = from]) => inside(at) && !inside(to)).map(([, to]) => to);
   const usedBy = edges.filter(([from, to]) => inside(to) && !inside(from)).map(([from]) => from);
   if (isMachine(program)) {
-    // The compiler records most references of a definition for the whole part, so a field takes the ones it names.
-    const [section, , field] = parse(program, id);
-    const named = field === 'unit' && ['settings', 'types'].includes(section) ? new Set() : names(findPart(program, id).value);
+    // A use of a definition depends on each of its fields.
     for (const [from, to] of edges) {
-      if (id.startsWith(from + '.') && !inside(to) && !(section === 'modes' && to.startsWith('events.')) &&
-        (named.has(to) || named.has(to.slice(to.indexOf('.') + 1)) || [...named].some(name => String(name).startsWith(to.slice(to.indexOf('.') + 1) + '.')))) uses.push(to);
       if (/^(settings|types|state|outputs|functions|handlers)\./.test(to) && id.startsWith(to + '.') && !from.startsWith(to + '.')) usedBy.push(from);
     }
   }
