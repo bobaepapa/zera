@@ -1,12 +1,16 @@
 # A programming language for AI agents · AI 에이전트를 위한 프로그래밍 언어
 
-**Zera aims to be a language in which an agent states things explicitly and never has to guess.** Nothing important may be left unsaid. A person approves the requirements. Agents write every program, including the details people find too tedious to write, and the compiler rejects a program that leaves any of them out.
+**Zera aims to be the language in which an agent reads and changes a program fastest.** A person approves the requirements. Agents write every program. The compiler finds what a program depends on and what is missing, and shows it, so that the agent writes only what the compiler cannot know.
 
-**Zera는 에이전트가 추측하지 않고 명시할 수 있게 하는 언어를 목표로 한다.** 중요한 내용은 빠뜨릴 수 없다. 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
+**Zera는 에이전트가 가장 빠르게 읽고 구현하는 언어를 목표로 한다.** 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓴다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 주고, 에이전트는 컴파일러가 알 수 없는 것만 쓴다.
 
-The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no guessing, was made explicit on 2026-12-24. The current compiler was built for the earlier one, instant context, and did not enforce the new one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces the goal.
+This goal was set on 2026-12-28. The [language design](language.md) describes the new syntax for it, which does not compile yet. This document describes what works today, and the plans and trials made under the earlier goals.
 
-중요한 내용을 빠뜨리지 않게 한다는 목표는 2026-12-23에 정했고, 그 목적이 추측을 없애는 것임을 2026-12-24에 분명히 했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
+이 목표는 2026-12-28에 정했다. 이를 위한 새 문법은 [언어 설계](language.md)에 있고 아직 컴파일되지 않는다. 이 문서는 지금 동작하는 것과, 이전 목표로 세운 계획과 시험을 설명한다.
+
+**Earlier goals.** The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no guessing, was made explicit on 2026-12-24. The compiler of that time was built for the one before it, instant context, and did not enforce the newer one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces that goal.
+
+**이전 목표.** 중요한 내용을 빠뜨리지 않게 한다는 목표는 2026-12-23에 정했고, 그 목적이 추측을 없애는 것임을 2026-12-24에 분명히 했다. 당시 컴파일러는 그 전 목표인 맥락을 즉시 파악하게 하는 것에 맞춰 만들었고, 새로 정한 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 그 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
 
 ## Motivation · 취지
 
@@ -18,29 +22,33 @@ The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no gu
 
 **기존 언어는 사람에게 맞춰 발전했다.** 이식성, 실수 방지, 재사용성은 사람의 수고를 줄여 주지만 생산성이나 성능을 희생할 수 있다. 이식성을 위한 런타임은 시작 시간과 메모리를 더 쓴다. 재사용을 위해 나눈 계층은 동작 하나를 여러 파일에 흩어 놓는다.
 
-**They also leave out what people find tedious.** Few languages make a program state how long each wait may last, how large each queue may grow or what happens to every event in every state, because writing it all down is a burden. For an agent that burden is small. Zera therefore reconsiders what a language may require, along with each feature that exists for human convenience.
+**They also leave out what people find tedious.** Few languages make a program state how long each wait may last, how large each queue may grow or what happens to every event in every state, because writing it all down is a burden. An agent can write it, but that takes much of its time. Zera therefore reconsiders what a compiler can find and show by itself, along with each feature that exists for human convenience.
 
-**사람에게 번거로운 내용은 적지 않아도 되게 했다.** 최대 대기 시간, 큐의 최대 크기, 상태마다 이벤트를 처리하는 방법을 모두 적게 하는 언어는 드물다. 사람이 쓰기에는 부담스럽기 때문이다. 에이전트에게는 그 부담이 작다. 그래서 Zera는 언어가 무엇까지 적게 할 수 있는지, 사람의 편의를 위한 기능이 필요한지 다시 검토한다.
+**사람에게 번거로운 내용은 적지 않아도 되게 했다.** 최대 대기 시간, 큐의 최대 크기, 상태마다 이벤트를 처리하는 방법을 모두 적게 하는 언어는 드물다. 사람이 쓰기에는 부담스럽기 때문이다. 에이전트는 쓸 수 있지만 쓰는 데 시간이 많이 든다. 그래서 Zera는 컴파일러가 무엇까지 스스로 찾아 보여 줄 수 있는지, 사람의 편의를 위한 기능이 필요한지 다시 검토한다.
 
 ## Goals · 목표
 
-**The main goal is that an agent can state everything explicitly, so that no one has to guess.** This holds twice: when an agent writes a program, and when another one reads or changes it later. Where existing languages leave something out or spread it over files, an agent has to guess. If it notices a wrong guess, it reads and analyzes again. If it does not, the result is a bug. Zera should reduce both, but they are effects of the goal and have to be measured. Neither has been shown for Zera yet.
+**The main goal is that an agent reads and changes a program faster in Zera than in any other language.** The time from a request to a verified change comes first. Token cost, compile time and code size come second. In the sessions we [measured](language.md#where-the-time-goes--시간이-드는-곳), most of the time went into producing tokens: thinking, and writing the same content in code, tests and documents. In large programs, checks and tests came second. Zera has not been shown to be faster yet.
 
-**주요 목표는 에이전트가 모든 것을 명시할 수 있게 해서 추측할 필요를 없애는 것이다.** 프로그램을 쓸 때와, 나중에 다른 에이전트가 읽거나 고칠 때 모두 해당한다. 기존 언어에서 빠져 있거나 여러 파일에 흩어진 내용은 에이전트가 추측해야 한다. 틀린 것을 알아차리면 다시 읽고 분석하고, 알아차리지 못하면 버그가 된다. Zera는 둘 다 줄여야 하지만, 이는 목표를 이룬 결과이며 측정해서 확인해야 한다. Zera에서는 아직 어느 쪽도 확인되지 않았다.
+**주요 목표는 에이전트가 어떤 언어보다 Zera에서 더 빠르게 읽고 구현하는 것이다.** 요청을 받아 검증된 수정을 마칠 때까지의 시간이 먼저고, 토큰 비용, 컴파일 속도, 코드 크기는 그다음이다. [측정한](language.md#where-the-time-goes--시간이-드는-곳) 세션에서는 대부분의 시간이 토큰을 만들어 내는 데 들었다. 생각하는 시간과, 같은 내용을 코드, 테스트, 문서에 쓰는 시간이다. 큰 코드에서는 검사와 테스트가 그다음이었다. Zera가 더 빠르다는 것은 아직 확인되지 않았다.
 
-**A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** We measure how often finished programs still fail tests written independently, and what they cost.
+Until 2026-12-28 the main goal was that an agent states everything explicitly, so that no one has to guess.
 
-**사람은 요구 조건만 확인한다. 에이전트는 프로그램에 필요한 내용을 모두 적고, 컴파일러는 빠진 것이 있는 프로그램을 거부한다.** 완성한 프로그램이 따로 만든 테스트에서 얼마나 자주 실패하는지와 그 비용을 측정한다.
+2026-12-28까지는 에이전트가 모든 것을 명시해서 추측할 필요를 없애는 것이 주요 목표였다.
 
-**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
+**A person approves only the requirements. The compiler finds what a program depends on and what is missing, and shows it. The agent writes only what the compiler cannot know.** We measure the time of finished changes and how often they still fail tests written independently. The machines that work today still require the agent to write everything down.
 
-**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
+**사람은 요구 조건만 확인한다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 준다. 에이전트는 컴파일러가 알 수 없는 것만 쓴다.** 수정을 마치는 데 걸린 시간과, 따로 만든 테스트에서 얼마나 자주 실패하는지를 측정한다. 지금 동작하는 머신에서는 여전히 에이전트가 모두 적어야 한다.
 
-The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler would require:
+**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. Group 0, speed, is now at the top, so the work starts with [stage L1](language.md#stages-and-limits--단계와-중단-기준), which connects the new syntax to the present compiler. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
 
-첫 대상은 게이트웨이처럼 오래 실행하면서 장비나 네트워크와 통신하는 프로그램이다. 컴파일러가 반드시 적게 할 내용은 다음과 같다.
+**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 속도를 다루는 0번 묶음이 맨 위에 있으므로, 새 문법을 지금 컴파일러에 연결하는 [L1 단계](language.md#stages-and-limits--단계와-중단-기준)부터 한다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
 
-| When a program has / 프로그램에 있는 것 | It must also say / 함께 적어야 하는 것 |
+The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler has to find each item on the left and show it when what is on the right is missing:
+
+첫 대상은 게이트웨이처럼 오래 실행하면서 장비나 네트워크와 통신하는 프로그램이다. 컴파일러는 왼쪽에 있는 것을 찾고, 오른쪽 내용이 빠졌으면 보여 주어야 한다.
+
+| When a program has / 프로그램에 있는 것 | It also needs / 함께 필요한 것 |
 |---|---|
 | A wait for a device, a connection or a lock / 장비, 연결, lock을 기다리는 곳 | The longest wait and what happens after it / 최대 대기 시간과 그 뒤의 처리 |
 | An operation that can fail / 실패할 수 있는 동작 | What happens on each kind of failure / 실패 종류마다 할 처리 |
@@ -49,19 +57,21 @@ The first area is programs that run for a long time and talk to devices and netw
 | A number from outside / 외부에서 들어온 숫자 | Its unit and valid range / 단위와 유효 범위 |
 | A connection, timer or file / 연결, 타이머, 파일 | Where it is closed on every path / 모든 실행 경로에서 닫는 곳 |
 
-- **Longer code is acceptable.** It costs more tokens, so this goal gets easier to reach as tokens get cheaper.<br>
-  **코드가 길어져도 된다.** 토큰은 더 들지만, 토큰이 싸질수록 이 목표는 이루기 쉬워진다.
-- **People need not read the code, but they must be able to read the requirements.** Requirements are short sentences in plain language, kept with the program, and each one names the tests or checks that cover it.<br>
-  **사람이 코드를 읽을 필요는 없지만 요구 조건은 읽을 수 있어야 한다.** 요구 조건은 쉬운 말로 짧게 써서 프로그램과 함께 보관하고, 조건마다 그것을 확인하는 테스트나 검사를 적는다.
+- **One fact is written once.** Longer code takes longer to write, so what the compiler can work out is not written. Code is not made hard to read just to be short.<br>
+  **한 가지 사실은 한 번만 쓴다.** 코드가 길면 쓰는 시간도 길어지므로, 컴파일러가 알아낼 수 있는 것은 쓰지 않는다. 짧게 만들려고 읽기 어렵게 줄이지는 않는다.
+- **People need not read the code, but they must be able to read the requirements.** Requirements are short sentences in plain language, kept with the program, and each one names the tests or checks that cover it. This is how machines work today. How the new syntax keeps requirements is not designed yet.<br>
+  **사람이 코드를 읽을 필요는 없지만 요구 조건은 읽을 수 있어야 한다.** 요구 조건은 쉬운 말로 짧게 써서 프로그램과 함께 보관하고, 조건마다 그것을 확인하는 테스트나 검사를 적는다. 지금 머신이 이렇게 한다. 새 문법에서 요구 조건을 보관하는 방법은 아직 설계하지 않았다.
 
-**What a compiler cannot catch.** It can require a timeout, but it cannot know that the chosen value is wrong. If the agent misreads a requirement, the code and its conditions can agree and both be wrong. In a [report on agents writing Ada/SPARK](https://arxiv.org/abs/2607.14340), an SSH key derivation with two fields swapped passed every proof. A test against OpenSSH found it. Tests written independently are therefore still needed.
+**What a compiler cannot catch.** It can point out that a timeout is missing, but it cannot know that the chosen value is wrong. If the agent misreads a requirement, the code and its conditions can agree and both be wrong. In a [report on agents writing Ada/SPARK](https://arxiv.org/abs/2607.14340), an SSH key derivation with two fields swapped passed every proof. A test against OpenSSH found it. Tests written independently are therefore still needed.
 
-**컴파일러가 잡을 수 없는 것.** timeout을 적게 할 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
+**컴파일러가 잡을 수 없는 것.** timeout이 빠졌다고 알려 줄 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
 
 The other goals support the main one:
 
 나머지 목표는 주요 목표를 돕는다.
 
+- **No guessing.** What a program depends on is visible, either written by the agent or shown by the compiler. A wrong guess costs time when it is noticed and becomes a bug when it is not.<br>
+  **추측할 필요를 없앤다.** 프로그램이 의존하는 것은 에이전트가 쓰거나 컴파일러가 보여 주어 드러나게 한다. 틀린 추측은 알아차리면 시간이 들고, 알아차리지 못하면 버그가 된다.
 - **Instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects. This was the main goal until 2026-12-23. It no longer wins every conflict.<br>
   **맥락을 즉시 파악하게 한다.** 작은 조회 한 번으로 그 부분이 무엇을 하는지, 언제 실행되는지, 무엇을 참조하는지, 바꾸면 어디에 영향이 가는지 알 수 있어야 한다. 2026-12-23까지는 이것이 주요 목표였다. 이제는 다른 목표와 충돌할 때 항상 우선하지는 않는다.
 - **Cheaper changes.** Measure tokens read and written, retries and time to finish one verified change.<br>

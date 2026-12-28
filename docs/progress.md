@@ -530,6 +530,22 @@ One of them also found a mistake in the correct solution of task 6. It changed t
 - **What it does not show.** With no mistake in 16 runs, a real rate of up to about 17% is still possible. The whole program fits into one session, so larger programs, code without written requirements and other models remain untested. The mistake in the first solution of task 6 shows that such mistakes do happen.<br>
   **알 수 없는 것.** 16번 중 실수가 없어도 실제 비율은 약 17%까지일 수 있다. 프로그램 전체를 한 세션에서 읽을 수 있는 크기였으므로, 더 큰 프로그램, 요구 조건이 글로 없는 코드, 다른 모델에서는 어떤지 알 수 없다. 과제 6의 첫 정답 코드에 있던 실수를 보면 이런 실수가 실제로 생기기는 한다.
 
+##### New goal: speed / 새 목표: 속도
+
+**The user changed the goal on 2026-12-28.** An agent should read and change a program faster in Zera than in any other language. The trial above found nothing for Zera to improve and stopped the work on features. That result stands. This is a new start with a different goal. The [language design](language.md) gives the measurements behind it, the new syntax, an [example](../examples/tank.zr) and the risks. Nothing of the new syntax is implemented yet.
+
+**2026-12-28에 사용자가 목표를 바꿨다.** 에이전트가 어떤 언어보다 Zera에서 더 빠르게 읽고 구현하는 것이 새 목표다. 위의 시험에서는 Zera가 더 낫게 할 것이 없어 기능 추가를 멈췄고, 그 결과는 그대로다. 이번 일은 목표를 바꿔 새로 시작하는 것이다. [언어 설계](language.md)에 근거가 되는 측정, 새 문법, [예제](../examples/tank.zr), 위험을 적었다. 새 문법은 아직 하나도 구현하지 않았다.
+
+| | Work / 할 일 | Passes when / 통과 기준 |
+|---|---|---|
+| L1 | Connect the new syntax to the present compiler<br>새 문법을 기존 컴파일러에 연결 | The original controller behaves as before, and its eight changes pass all 152 hidden event sequences<br>원래 급수 제어기의 동작이 기존과 같고, 수정 8개가 숨긴 이벤트 순서 152개를 모두 통과 |
+| L2 | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | The mistakes of all 38 wrong solutions show up as differences<br>틀린 코드 38개와 같은 실수가 모두 차이로 드러남 |
+| L3 | Speed test with new programs, against briefly written Python, TypeScript, Go, Rust and C<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time is at most 70% of that of the fastest other language, and no fewer results are correct<br>시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
+
+If L3 is not passed, the work stops and the cause is reported. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
+
+L3을 통과하지 못하면 멈추고 원인을 보고한다. 1단계부터 8단계까지와 헷갈리지 않게 L1, L2, L3으로 부른다. 아래의 5단계부터 8단계까지는 이전 계획이며 이 목표의 단계가 아니다.
+
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
 일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
