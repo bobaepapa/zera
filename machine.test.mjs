@@ -974,6 +974,23 @@ test('context shows the references of every field of a definition', t => {
   assert.equal(context('events.request').usedBy.filter(id => id.startsWith('scenarios.')).length, Object.keys(program.scenarios).length);
 });
 
+test('a machine with more modes than the generated C can number is refused', t => {
+  const file = join(directory(t), 'modes.zr');
+  const check = count => {
+    const program = JSON.parse(source);
+    for (let i = Object.keys(program.modes).length; i < count; i++) program.modes['m' + i] = {};
+    // A problem in another declaration stops the check before it reads the body of every mode.
+    program.first = 'missing';
+    for (const mode of Object.values(program.modes)) Object.assign(mode, { wait: mode.wait ?? {}, on: mode.on ?? {} });
+    writeFileSync(file, JSON.stringify(program));
+    const { status, stderr } = zera('check', file);
+    assert.equal(status, 2);
+    return JSON.parse(stderr).problems.filter(({ id }) => id === 'modes');
+  };
+  assert.deepEqual(check(65535), []);
+  assert.deepEqual(check(65536), [{ id: 'modes', problem: 'expected at most 65535 modes, got 65536' }]);
+});
+
 test('context of a field does not mix up parts with the same name', t => {
   const file = join(directory(t), 'rtu.zr');
   const program = JSON.parse(source.replaceAll('crcStart', 'word'));

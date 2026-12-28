@@ -557,6 +557,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     edges.push(['first', 'modes.' + program.first]);
   });
   if (!modes.size && !problems.length) problems.push({ id: 'modes', problem: 'expected at least one mode' });
+  if (modes.size > 65535) problems.push({ id: 'modes', problem: 'expected at most 65535 modes, got ' + modes.size });
   finish();
 
   function int(expr: Expr, value: unknown): Range {
