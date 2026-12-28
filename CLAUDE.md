@@ -1,6 +1,12 @@
 # Zera
 
-Only AI agents write and edit Zera programs. The main goal is instant context: one small query shows what a part does, when it runs, what it uses and what a change affects, without parsing other files. When another goal conflicts with it, instant context wins unless measurements show otherwise.
+Only AI agents write and edit Zera programs. The main goal is that an agent can state things explicitly instead of guessing, both when it writes a program and when it changes one later. So nothing important is left unsaid: a person approves the requirements, the agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out. Instant context, where one small query shows what a part does, is a supporting goal.
+
+The user resumed work on the language on 2026-12-24, after stage 4 had stopped it. It is now an intermediate language: Zera checks the program and generates C, and clang makes the machine code. New work goes into machines (`machine.mts`, example `rtu.zr`). Do not work on code indexing or lookup tools for other languages. The gateway is on hold.
+
+The problem list in `README.md` ("The problems Zera solves") is the fixed reference, in order of priority. Every new rule or feature must name the problem it solves, by number. When one changes how far a problem is solved, update its row. Do not change the problems or their order unless the user asks.
+
+When choosing a rule, first ask what an agent would otherwise have to guess. Then ask what a language could require if no person had to write or read the code. Leave out features that exist only for people, such as modules, imports and file layout.
 
 Apply this to every change to the language, compiler or CLI:
 
@@ -13,4 +19,4 @@ The full rules and current gaps are in the Context section of `docs/design.md`.
 
 Before editing a `.zr` file, run `./zera context file id` on the part, then change it with `set` or `edit`.
 
-Test with `node --test test.mjs analyze.test.mjs zera.test.mjs`.
+Test with `node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs`.

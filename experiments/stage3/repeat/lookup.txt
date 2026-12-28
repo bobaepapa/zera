@@ -1,0 +1,3 @@
+The command ctx is on your PATH and looks up source code by meaning. Look code up with ctx first: find the parts you need, then use context on them. Do not read whole files. If ctx does not show something you need, read only that range of the file.
+
+Its help text:

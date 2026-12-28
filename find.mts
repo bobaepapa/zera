@@ -1,4 +1,5 @@
 import { builtInNames, programEdges, sameEvent, type Part } from './context.mts';
+import { isMachine } from './machine.mts';
 import { childNames, findPart, isStream, parse } from './edit.mts';
 
 type Fields = Record<string, unknown>;
@@ -6,7 +7,7 @@ type Fields = Record<string, unknown>;
 const maximum = 20;
 
 function partIds(program: Fields): string[] {
-  const sections = Object.keys(program).filter(section => !isStream(program) || section !== 'stream');
+  const sections = Object.keys(program).filter(section => section !== (isMachine(program) ? 'machine' : isStream(program) ? 'stream' : undefined));
   return sections.flatMap(section => {
     const names = childNames(program, section);
     return names.length ? names.map(name => section + '.' + name) : [section];
@@ -16,6 +17,7 @@ function partIds(program: Fields): string[] {
 function spellings(program: Fields, id: string): string[] {
   const path = parse(program, id);
   const names = [id, path.at(-1)!];
+  if (isMachine(program)) return names;
   if (!isStream(program)) names.push(path[0]);
   // tables.TABLE.keys.COLUMN is written TABLE.COLUMN in a program.
   else if (path[0] === 'tables' && path.length === 4) names.push(path[1] + '.' + path[3]);

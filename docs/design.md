@@ -1,8 +1,12 @@
 # A programming language for AI agents · AI 에이전트를 위한 프로그래밍 언어
 
-**Zera is designed for AI agents to understand instantly.** Agents write and edit every program. One small query should give an agent the context it needs for a correct change, without parsing the files around it.
+**Zera aims to be a language in which an agent states things explicitly and never has to guess.** Nothing important may be left unsaid. A person approves the requirements. Agents write every program, including the details people find too tedious to write, and the compiler rejects a program that leaves any of them out.
 
-**Zera는 AI 에이전트가 맥락을 즉시 파악하도록 설계한 언어다.** 프로그램은 모두 에이전트가 작성하고 수정한다. 작은 조회 한 번으로 올바른 수정에 필요한 맥락을 얻고, 주변 파일을 파싱하지 않아도 되게 하는 것이 목적이다.
+**Zera는 에이전트가 추측하지 않고 명시할 수 있게 하는 언어를 목표로 한다.** 중요한 내용은 빠뜨릴 수 없다. 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
+
+The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no guessing, was made explicit on 2026-12-24. The current compiler was built for the earlier one, instant context, and did not enforce the new one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces the goal.
+
+중요한 내용을 빠뜨리지 않게 한다는 목표는 2026-12-23에 정했고, 그 목적이 추측을 없애는 것임을 2026-12-24에 분명히 했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
 
 ## Motivation · 취지
 
@@ -14,20 +18,52 @@
 
 **기존 언어는 사람에게 맞춰 발전했다.** 이식성, 실수 방지, 재사용성은 사람의 수고를 줄여 주지만 생산성이나 성능을 희생할 수 있다. 이식성을 위한 런타임은 시작 시간과 메모리를 더 쓴다. 재사용을 위해 나눈 계층은 동작 하나를 여러 파일에 흩어 놓는다.
 
-**Agents have a different strength.** They take in context far faster than people, as long as it reaches them directly. Zera is therefore designed around delivering that context, and reconsiders each human-oriented feature by what it costs an agent and the running program.
+**They also leave out what people find tedious.** Few languages make a program state how long each wait may last, how large each queue may grow or what happens to every event in every state, because writing it all down is a burden. For an agent that burden is small. Zera therefore reconsiders what a language may require, along with each feature that exists for human convenience.
 
-**에이전트의 강점은 다르다.** 필요한 정보가 바로 주어지면 사람보다 훨씬 빠르게 맥락을 파악한다. 그래서 Zera는 맥락을 바로 전달하는 것을 중심으로 설계하고, 사람을 위해 만든 기능은 에이전트의 작업 비용과 실행 성능을 기준으로 다시 검토한다.
+**사람에게 번거로운 내용은 적지 않아도 되게 했다.** 최대 대기 시간, 큐의 최대 크기, 상태마다 이벤트를 처리하는 방법을 모두 적게 하는 언어는 드물다. 사람이 쓰기에는 부담스럽기 때문이다. 에이전트에게는 그 부담이 작다. 그래서 Zera는 언어가 무엇까지 적게 할 수 있는지, 사람의 편의를 위한 기능이 필요한지 다시 검토한다.
 
 ## Goals · 목표
 
-**The main goal is instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects. We measure the tokens and lookups needed before the first correct edit, including any documentation the agent has to read.
+**The main goal is that an agent can state everything explicitly, so that no one has to guess.** This holds twice: when an agent writes a program, and when another one reads or changes it later. Where existing languages leave something out or spread it over files, an agent has to guess. If it notices a wrong guess, it reads and analyzes again. If it does not, the result is a bug. Zera should reduce both, but they are effects of the goal and have to be measured. Neither has been shown for Zera yet.
 
-**주요 목표는 맥락을 즉시 파악하게 하는 것이다.** 작은 조회 한 번으로 그 부분이 무엇을 하는지, 언제 실행되는지, 무엇을 참조하는지, 바꾸면 어디에 영향이 가는지 알 수 있어야 한다. 첫 번째 올바른 수정을 하기 전까지 쓴 토큰 수와 조회 횟수를 측정하며, 에이전트가 읽어야 하는 문서도 포함한다.
+**주요 목표는 에이전트가 모든 것을 명시할 수 있게 해서 추측할 필요를 없애는 것이다.** 프로그램을 쓸 때와, 나중에 다른 에이전트가 읽거나 고칠 때 모두 해당한다. 기존 언어에서 빠져 있거나 여러 파일에 흩어진 내용은 에이전트가 추측해야 한다. 틀린 것을 알아차리면 다시 읽고 분석하고, 알아차리지 못하면 버그가 된다. Zera는 둘 다 줄여야 하지만, 이는 목표를 이룬 결과이며 측정해서 확인해야 한다. Zera에서는 아직 어느 쪽도 확인되지 않았다.
 
-The other goals follow from it. When one conflicts with instant context, instant context wins unless measurements show otherwise.
+**A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** We measure how often finished programs still fail tests written independently, and what they cost.
 
-나머지 목표는 여기에서 나온다. 맥락 파악과 충돌하면 측정 결과가 다르게 나오지 않는 한 맥락 파악을 우선한다.
+**사람은 요구 조건만 확인한다. 에이전트는 프로그램에 필요한 내용을 모두 적고, 컴파일러는 빠진 것이 있는 프로그램을 거부한다.** 완성한 프로그램이 따로 만든 테스트에서 얼마나 자주 실패하는지와 그 비용을 측정한다.
 
+**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
+
+**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
+
+The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler would require:
+
+첫 대상은 게이트웨이처럼 오래 실행하면서 장비나 네트워크와 통신하는 프로그램이다. 컴파일러가 반드시 적게 할 내용은 다음과 같다.
+
+| When a program has / 프로그램에 있는 것 | It must also say / 함께 적어야 하는 것 |
+|---|---|
+| A wait for a device, a connection or a lock / 장비, 연결, lock을 기다리는 곳 | The longest wait and what happens after it / 최대 대기 시간과 그 뒤의 처리 |
+| An operation that can fail / 실패할 수 있는 동작 | What happens on each kind of failure / 실패 종류마다 할 처리 |
+| A queue, buffer or table / 큐, 버퍼, 표 | Its largest size and what happens when it is full / 최대 크기와 가득 찼을 때의 처리 |
+| A protocol state / 프로토콜 상태 | What each possible event does in that state / 그 상태에서 일어날 수 있는 이벤트마다 할 처리 |
+| A number from outside / 외부에서 들어온 숫자 | Its unit and valid range / 단위와 유효 범위 |
+| A connection, timer or file / 연결, 타이머, 파일 | Where it is closed on every path / 모든 실행 경로에서 닫는 곳 |
+
+- **Longer code is acceptable.** It costs more tokens, so this goal gets easier to reach as tokens get cheaper.<br>
+  **코드가 길어져도 된다.** 토큰은 더 들지만, 토큰이 싸질수록 이 목표는 이루기 쉬워진다.
+- **People need not read the code, but they must be able to read the requirements.** Requirements are short sentences in plain language, kept with the program, and each one names the tests or checks that cover it.<br>
+  **사람이 코드를 읽을 필요는 없지만 요구 조건은 읽을 수 있어야 한다.** 요구 조건은 쉬운 말로 짧게 써서 프로그램과 함께 보관하고, 조건마다 그것을 확인하는 테스트나 검사를 적는다.
+
+**What a compiler cannot catch.** It can require a timeout, but it cannot know that the chosen value is wrong. If the agent misreads a requirement, the code and its conditions can agree and both be wrong. In a [report on agents writing Ada/SPARK](https://arxiv.org/abs/2607.14340), an SSH key derivation with two fields swapped passed every proof. A test against OpenSSH found it. Tests written independently are therefore still needed.
+
+**컴파일러가 잡을 수 없는 것.** timeout을 적게 할 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
+
+The other goals support the main one:
+
+나머지 목표는 주요 목표를 돕는다.
+
+- **Instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects. This was the main goal until 2026-12-23. It no longer wins every conflict.<br>
+  **맥락을 즉시 파악하게 한다.** 작은 조회 한 번으로 그 부분이 무엇을 하는지, 언제 실행되는지, 무엇을 참조하는지, 바꾸면 어디에 영향이 가는지 알 수 있어야 한다. 2026-12-23까지는 이것이 주요 목표였다. 이제는 다른 목표와 충돌할 때 항상 우선하지는 않는다.
 - **Cheaper changes.** Measure tokens read and written, retries and time to finish one verified change.<br>
   **수정 비용을 줄인다.** 변경 한 건을 검증까지 마치는 데 든 토큰 수, 재시도 횟수, 시간을 측정한다.
 - **Cheaper fixes.** An error is context too. It names the failed rule and location, plus a reproducing input or path when possible.<br>
@@ -37,9 +73,132 @@ The other goals follow from it. When one conflicts with instant context, instant
 - **Same behavior on every target.** Generating code per target is safe only if the results agree, so define shared checks once and run them everywhere.<br>
   **모든 타깃에서 같은 동작을 확인한다.** 타깃별로 코드를 생성하려면 결과가 같아야 하므로, 공통 검사를 한 곳에 적고 모든 타깃에서 실행한다.
 
-**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** We evaluate systems programming with a Linux CLI that processes captured traffic, then backend development with a service that analyzes traffic in real time. Each is compared with an implementation in an existing language.
+**The first adoption goal is to replace existing languages with Zera for systems programming and backend development.** The first real program is a gateway. Its Linux client reads virtual devices over Modbus RTU and TCP and sends the values through MQTT over TLS, and its server registers clients and stores what they send. After the [stage 4 results](progress.md#new-goal-and-stages--새-목표와-단계), it is built in TypeScript.
 
-**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 시스템 프로그래밍은 저장된 통신 로그를 처리하는 Linux CLI로, 백엔드 개발은 통신 데이터를 실시간으로 분석하는 서비스로 평가한다. 두 과제 모두 기존 언어로 만든 구현과 비교한다.
+**첫 도입 목표는 시스템 프로그래밍과 백엔드 개발에서 기존 언어를 Zera로 대체하는 것이다.** 처음 만들 실제 프로그램은 게이트웨이다. Linux 클라이언트는 가상 장비를 Modbus RTU와 TCP로 읽어 MQTT over TLS로 값을 보내고, 서버는 클라이언트를 등록하고 받은 값을 저장한다. [4단계 결과](progress.md#new-goal-and-stages--새-목표와-단계)에 따라 TypeScript로 만든다.
+
+## Goal review and test plan · 목표 재검토와 시험 계획
+
+### Why the goal changed · 목표를 바꾼 이유
+
+Instant context mainly saves tokens, so it matters less as tokens get cheaper. In the [stage 3 repeat](progress.md#stage-3-repeat-results--3단계-재시험-결과), a lookup tool for TypeScript saved about 23%, and agents with ordinary tools were still correct in all 48 of their runs over both experiments. Those changes could not show whether a language prevents mistakes, because there were none to prevent.
+
+맥락을 즉시 파악하게 하는 것은 주로 토큰을 아끼는 일이라, 토큰이 싸질수록 가치가 줄어든다. [3단계 재시험](progress.md#stage-3-repeat-results--3단계-재시험-결과)에서 TypeScript용 조회 도구는 비용을 약 23% 줄였다. 하지만 일반 도구만 쓴 에이전트도 두 실험의 48번을 모두 맞혔다. 막을 실수가 없었으므로 언어가 실수를 막아 주는지는 알 수 없었다.
+
+### What already exists · 이미 있는 것
+
+The idea is not new, so a new language has to do something these do not. Checked on 2026-12-23:
+
+새로운 생각은 아니다. 새 언어를 만들려면 아래 도구들이 하지 못하는 것을 해야 한다. 2026-12-23에 확인한 내용이다.
+
+- [**Vera**](https://github.com/aallan/vera) is the closest. It is made for models to write, and every function must state its conditions and effects. In [its own benchmark](https://github.com/aallan/vera-bench) of 60 problems, models averaged 98.7% in Vera, 96.7% in Python and 99.7% in TypeScript. The authors say the problems have become too easy to separate the languages. Its [known issues](https://github.com/aallan/vera/blob/main/KNOWN_ISSUES.md) include no timeout setting for each HTTP request and no memory limit, so long-running communication programs are still open.<br>
+  [**Vera**](https://github.com/aallan/vera)가 가장 비슷하다. 모델이 쓰도록 만든 언어이고 함수마다 조건과 effect를 반드시 적어야 한다. 60문제로 된 [자체 벤치마크](https://github.com/aallan/vera-bench)의 평균 정답률은 Vera 98.7%, Python 96.7%, TypeScript 99.7%다. 만든 사람들도 문제가 너무 쉬워져 언어의 차이를 보기 어렵다고 적었다. [알려진 문제](https://github.com/aallan/vera/blob/main/KNOWN_ISSUES.md)에는 HTTP 요청마다 timeout을 정할 수 없고 메모리 상한도 없다고 나온다. 오래 실행하는 통신 프로그램은 아직 해결되지 않은 영역이다.
+- **Dafny, Verus and SPARK** prove conditions written by the author. In [one benchmark](https://arxiv.org/abs/2509.22908), models produced verified code for 82% of the Dafny problems and 44% of the Verus ones.<br>
+  **Dafny, Verus, SPARK**는 작성자가 적은 조건을 증명한다. [한 벤치마크](https://arxiv.org/abs/2509.22908)에서 모델이 검증을 통과한 코드를 만든 비율은 Dafny 82%, Verus 44%였다.
+- **TypeScript with strict rules** may be enough. A small library and lint rules can require much of the table in the goals while keeping existing packages and tools.<br>
+  **TypeScript에 엄격한 규칙을 더하는 것**으로 충분할 수도 있다. 작은 라이브러리와 lint 규칙으로 목표의 표에 있는 내용 상당 부분을 강제할 수 있고, 기존 패키지와 도구도 그대로 쓴다.
+
+### Test plan · 시험 계획
+
+**The plan ended at stage 4.** All 32 runs were correct. The [results](progress.md#new-goal-and-stages--새-목표와-단계) are in the roadmap.
+
+**계획은 4단계에서 끝났다.** 32번 모두 정답이었다. [결과](progress.md#new-goal-and-stages--새-목표와-단계)는 개발 계획에 있다.
+
+The cheapest question comes first, and each stage can end the plan. No language work is needed before stage 6 ends.
+
+비용이 가장 적게 드는 질문부터 확인하며, 어느 단계에서든 끝낼 수 있다. 6단계가 끝나기 전에는 언어를 개발하지 않는다.
+
+**Stage 4. Do agents make these mistakes? · 4단계. 에이전트가 이런 실수를 하는가?**
+
+| Condition / 조건 | Value / 값 |
+|---|---|
+| Work / 과제 | 8 small gateway parts in TypeScript, written from a request<br>요구 조건을 받아 TypeScript로 만드는 게이트웨이의 작은 부분 8개 |
+| Runs / 실행 | 4 for each part, 32 in all, each in a new session<br>과제마다 4번, 모두 32번. 매번 새 세션 |
+| Model and tools / 모델과 도구 | Claude Opus 5.6 with ordinary tools, and no user or project instructions. The agent may write and run its own tests<br>Claude Opus 5.6과 일반 도구. 사용자·프로젝트 지침은 없다. 에이전트가 직접 테스트를 만들어 실행할 수 있다 |
+| Correct / 정답 | Every hidden test and the type check pass<br>숨긴 테스트와 타입 검사를 모두 통과 |
+| Limit for one run / 실행당 제한 | $5 and 30 minutes; a run that reaches either counts as a failure<br>$5와 30분. 둘 중 하나에 걸리면 실패로 본다 |
+
+The parts are:
+
+과제는 다음과 같다.
+
+1. Modbus TCP frames that arrive split or joined / 나뉘거나 붙어서 도착하는 Modbus TCP 프레임
+2. A Modbus RTU master with late, missing and damaged responses / 응답이 늦거나 없거나 깨지는 Modbus RTU 마스터
+3. Polling many devices when some stay silent / 일부가 응답하지 않는 여러 장비의 주기적 읽기
+4. Reconnecting after a connection is lost at any point / 아무 때나 끊긴 연결을 다시 맺기
+5. Keeping values while offline, within a memory limit / 연결이 끊긴 동안 정해진 메모리 안에서 값 보관
+6. Publishing with acknowledgements across a reconnect / 재연결이 끼어도 확인 응답을 받으며 전송
+7. A server that stores each value once when clients resend / 클라이언트가 다시 보내도 값을 한 번만 저장하는 서버
+8. Shutting down while requests are in progress / 요청을 처리하는 중에 종료
+
+- Devices, data and message formats are virtual. Tests use a fake clock and fake connections, so faults happen at the same moment in every run.<br>
+  장비, 데이터, 메시지 형식은 모두 가상이다. 테스트는 가짜 시계와 가짜 연결을 써서 매번 같은 순간에 오류를 일으킨다.
+- The request states general conditions, such as "no request waits forever" and "memory stays bounded", but does not list the fault cases. Every hidden test must point to a sentence in the request. A test without one is removed.<br>
+  요구 조건에는 "끝없이 기다리는 요청이 없어야 한다", "메모리 사용량에 상한이 있어야 한다" 같은 일반 조건을 적고, 오류 상황을 하나하나 알려 주지는 않는다. 숨긴 테스트마다 근거가 되는 요구 조건 문장이 있어야 한다. 근거가 없는 테스트는 뺀다.
+- An agent that has not seen this goal writes the requests, a correct solution and the hidden tests. Another agent checks that the tests accept a different correct solution. Their hashes are committed before the first counted run.<br>
+  이 목표를 보지 않은 에이전트가 요구 조건, 정답 코드, 숨긴 테스트를 만든다. 다른 에이전트는 다르게 작성한 올바른 코드도 테스트를 통과하는지 확인한다. 첫 본 실행 전에 해시를 커밋한다.
+- Each failure is put into one group by rules written in advance: **left out** (something in [the table in the goals](#goals--목표) is missing), **wrong value or condition**, **misread requirement**, or **other**. Two agents do this separately, and disagreements are reported.<br>
+  실패마다 미리 적은 기준으로 원인을 하나 정한다. **빠뜨림**([목표의 표](#goals--목표)에 있는 내용이 없음), **값이나 조건이 틀림**, **요구 조건을 잘못 이해함**, **기타**로 나눈다. 에이전트 두 개가 따로 분류하고, 서로 다르면 그 사실도 적는다.
+
+**Before the first counted run.** The hashes of the requests, tests and reference solutions are in [SHA256SUMS](../experiments/stage4/SHA256SUMS), and the rules for sorting failures are in [classify.md](../experiments/stage4/classify.md). Two other agents solved all eight parts from the requests alone, and every first solution passed. They found four checks that would have rejected a correct design, and these were fixed. Three practice runs on an easier part were correct and showed that the setup works.
+
+**첫 본 실행 전에 한 일.** 요구 조건, 테스트, 정답 코드의 해시는 [SHA256SUMS](../experiments/stage4/SHA256SUMS)에, 실패를 분류하는 기준은 [classify.md](../experiments/stage4/classify.md)에 있다. 다른 에이전트 두 개가 요구 조건만 보고 과제 8개를 풀었고, 모두 첫 풀이가 통과했다. 올바른 코드를 틀렸다고 할 수 있는 검사 네 곳을 찾아내 고쳤다. 쉬운 과제로 한 연습 실행 3번은 모두 정답이었고, 실험 환경이 제대로 동작하는 것을 확인했다.
+
+**A likely weakness.** To be fair, the requests give the time limits and sizes that the tests rely on. That leaves an agent less to leave out than a real request would, so few failures here would not show that agents never leave things out.
+
+**예상되는 약점.** 공정하게 채점하려고 테스트에 필요한 대기 시간과 크기를 요구 조건에 적었다. 그래서 실제 요청보다 에이전트가 빠뜨릴 내용이 적다. 실패가 적게 나오더라도 에이전트가 내용을 빠뜨리지 않는다는 뜻은 아니다.
+
+**Changed before the first counted run.** The second row below first said to repeat once with harder parts. Since every part had already been solved at the first try, that would have meant making the parts harder until agents failed.
+
+**첫 본 실행 전에 바꾼 점.** 아래 두 번째 행은 원래 더 어려운 과제로 한 번 다시 시험하는 것이었다. 이미 모든 과제를 첫 풀이에 맞혔으므로, 그렇게 하면 에이전트가 틀릴 때까지 과제를 어렵게 만드는 셈이 된다.
+
+| Result of stage 4 / 4단계 결과 | Decision / 결정 |
+|---|---|
+| At least 8 of 32 runs fail, in at least 3 parts, and at least half of the failures are "left out"<br>32번 중 8번 이상 실패하고, 실패가 과제 3개 이상에서 나오며, 그중 절반 이상이 "빠뜨림" | Go on to stage 5<br>5단계로 진행한다 |
+| Fewer than 8 fail, or they are in fewer than 3 parts<br>실패가 8번 미만이거나 과제 3개 미만에서만 나옴 | Stop the test. Build the gateway in TypeScript, and record the mistakes agents make while building it<br>시험을 끝낸다. TypeScript로 게이트웨이를 만들면서 에이전트가 하는 실수를 기록한다 |
+| Enough fail, but fewer than half are "left out"<br>실패는 충분하지만 "빠뜨림"이 절반 미만 | Stop. A stricter compiler would not catch most of them<br>멈춘다. 컴파일러가 엄격해져도 대부분은 잡지 못한다 |
+
+**Stage 5. Are strict rules in TypeScript enough? · 5단계. TypeScript에 엄격한 규칙을 더하면 충분한가?**
+
+Eight new parts, written by an agent that has not seen the rules, run 4 times in each condition, 96 runs in all, with the conditions taking turns.
+
+규칙을 보지 않은 에이전트가 새 과제 8개를 만든다. 조건마다 4번씩, 세 조건을 번갈아 모두 96번 실행한다.
+
+| Condition / 조건 | What the agent gets / 에이전트가 받는 것 |
+|---|---|
+| A | Ordinary TypeScript / 일반 TypeScript |
+| B | A, plus the table in the goals as a written checklist / A에 목표의 표를 글로 적은 점검 목록 추가 |
+| C | B, plus a library and lint rules that reject code that leaves an item out / B에 빠진 내용이 있으면 거부하는 라이브러리와 lint 규칙 추가 |
+
+B is needed because the improvement may come from the reminder and not from the enforcement. Failed runs are counted as in stage 4. Cost and time are recorded too.
+
+B를 두는 이유는 강제해서가 아니라 알려 준 것만으로 나아질 수 있기 때문이다. 실패는 4단계와 같은 방법으로 세고, 비용과 시간도 기록한다.
+
+The first row that applies decides:
+
+위에서부터 처음으로 맞는 행을 따른다.
+
+| Result of stage 5 / 5단계 결과 | Decision / 결정 |
+|---|---|
+| A fails in fewer than 8 of 32 runs<br>A의 실패가 32번 중 8번 미만 | No decision, because there is too little to improve. Report it and stop<br>나아질 여지가 작아 판단할 수 없다. 결과를 적고 멈춘다 |
+| B fails in no more than half as many runs as A, and C is not at least 3 runs better than B<br>B의 실패가 A의 절반 이하이고, C가 B보다 3번 이상 적지 않음 | Use the checklist. No tool or language is needed<br>점검 목록을 쓴다. 도구나 언어는 필요 없다 |
+| C fails in no more than half as many runs as A, and in 3 runs or fewer<br>C의 실패가 A의 절반 이하이고 3번 이하 | Use strict TypeScript for the gateway. No new language is needed<br>게이트웨이를 엄격한 TypeScript로 만든다. 새 언어는 필요 없다 |
+| C fails in no more than half as many runs as A, but in more than 3<br>C의 실패가 A의 절반 이하지만 3번보다 많음 | Go on to stage 6<br>6단계로 진행한다 |
+| Anything else / 그 밖의 경우 | Stop. Requiring more information did not help enough<br>멈춘다. 정보를 더 적게 한 효과가 부족하다 |
+
+**Stage 6. Is there something only a language can do? · 6단계. 언어만 할 수 있는 일이 있는가?**
+
+Take every failure left in C and write down the rule that would have rejected it. Then check whether TypeScript, Rust, SPARK or Vera can already enforce that rule. Work on Zera resumes only if at least half of the remaining failures need a rule that none of them can enforce in practice. The first version would cover those rules alone and run the same kind of comparison against C. Its design, cost and limits are written separately.
+
+C에 남은 실패마다 그것을 막을 수 있는 규칙을 적는다. 그 규칙을 TypeScript, Rust, SPARK, Vera로 이미 강제할 수 있는지 확인한다. 남은 실패의 절반 이상이 이들로는 현실적으로 강제할 수 없는 규칙을 필요로 할 때만 Zera 개발을 다시 시작한다. 첫 버전은 그 규칙만 다루고 같은 방식으로 C와 비교한다. 설계, 비용, 판단 수치는 그때 따로 정한다.
+
+**The limits are our own choice, not a standard.** They can change after the practice runs, but not after the first counted run of a stage.
+
+**판단 수치는 표준이 아니라 우리가 정한 값이다.** 연습 실행 뒤에는 바꿀 수 있지만, 각 단계의 첫 본 실행 뒤에는 바꾸지 않는다.
+
+**Limits of the result.** With 32 runs in each condition, a difference of a few runs can be chance, so a result close to a limit is reported as close. The parts are chosen to be difficult, so the failure rate does not describe ordinary work. The result covers one model and TypeScript. It says nothing about memory errors in C.
+
+**결과의 한계.** 조건마다 32번이면 몇 번의 차이는 우연일 수 있으므로, 기준에 가까운 결과는 그렇다고 적는다. 일부러 어려운 과제를 고르므로 실패율은 평소 작업의 실패율이 아니다. 모델 하나와 TypeScript에 대한 결과이며, C의 메모리 오류에 대해서는 알 수 없다.
 
 ## Zera v0.1
 
@@ -163,8 +322,79 @@ With these entries added to the analyzer, the [sample log](../examples/sample.lo
 
 **Not covered yet · 아직 정하지 않은 것**
 
-- Removing rows before the end of the file. The live monitoring service in stage 5 will need it.<br>
-  파일이 끝나기 전에 행을 지우는 방법. 5단계의 실시간 모니터링 서비스에서 필요하다.
+- Removing rows before the end of the file. A program that runs for a long time, such as the gateway, will need it.<br>
+  파일이 끝나기 전에 행을 지우는 방법. 게이트웨이처럼 오래 실행하는 프로그램에서 필요하다.
+
+### Machines · 머신
+
+A machine is a program that reacts to events, changes its state and emits outputs, such as a protocol client. Zera serves here as an intermediate language: it checks the program and generates C, and clang makes the machine code. The rules start from one question: what could a language require if no person had to write or read the code?
+
+머신은 프로토콜 클라이언트처럼 이벤트를 받아 상태를 바꾸고 출력을 내보내는 프로그램이다. 여기서 Zera는 중간 언어다. 프로그램을 검사해 C를 생성하고, 기계어는 clang이 만든다. 규칙은 "사람이 코드를 쓰거나 읽지 않는다면 언어가 무엇까지 요구할 수 있는가"에서 출발했다.
+
+| Rule / 규칙 | Why people avoid it / 사람이 꺼리는 이유 | What it prevents / 막는 것 |
+|---|---|---|
+| Every mode names every event, or ignores it with a reason<br>모드마다 모든 이벤트의 처리를 적고, 무시하면 이유를 적는다 | Long and repetitive / 길고 반복이 많다 | Forgotten events / 빠뜨린 이벤트 |
+| Every mode has a longest wait, or a reason to wait forever<br>모드마다 최대 대기 시간이나 계속 기다리는 이유를 적는다 | Easy to put off / 미루기 쉽다 | Hanging when a device is silent / 장비가 응답하지 않을 때 멈춤 |
+| Every number has a range, and the compiler proves that each result fits<br>숫자마다 범위가 있고, 결과가 범위 안에 있음을 컴파일러가 증명한다 | Every limit must be written / 한계를 모두 적어야 한다 | Overflow, bad indexes, division by 0 / 넘침, 잘못된 인덱스, 0으로 나누기 |
+| Every number except 0 and 1 has a name, a unit and an origin<br>0과 1을 뺀 모든 숫자에 이름, 단위, 출처를 적는다 | Slow to write / 쓰는 데 오래 걸린다 | Taking a value someone chose for a requirement / 누군가 임의로 정한 값을 요구 조건으로 오해하는 것 |
+| Every requirement has a scenario, and every scenario has an origin<br>요구 조건마다 시나리오가 있고, 시나리오마다 출처를 적는다 | Hard to keep up to date / 계속 맞춰 두기 어렵다 | Requirements that nothing checks / 아무도 확인하지 않는 요구 조건 |
+| Examples and scenarios run every case and both sides of every `if`<br>모든 case와 `if`의 양쪽을 예제나 시나리오로 실행한다 | Full coverage is tedious / 전부 채우기 번거롭다 | Code that never ran / 한 번도 실행하지 않은 코드 |
+| Some scenario must fail when any one assignment is removed<br>대입을 하나라도 빼면 실패하는 시나리오가 있어야 한다 | Too many tests to think of / 떠올려야 할 시험이 많다 | State left over from earlier work / 이전 작업에서 남은 상태 |
+| One flat program with no modules, imports or declaration order<br>모듈, import, 선언 순서가 없는 프로그램 하나 | Hard to read / 읽기 어렵다 | Choices that do not change behavior / 동작과 무관한 선택 |
+
+- **Where a value comes from.** A setting, a type with a range, a scenario, an ignored event or a wait without an end says either `"from": "requirements.NAME"` or `"assumed": REASON`. `zera assumptions` lists everything assumed, so a person can approve those decisions without reading the program. In [rtu.zr](../rtu.zr), the 200 ms timeout and the three tries are assumed.<br>
+  **값의 출처.** 설정값, 범위가 있는 타입, 시나리오, 무시하는 이벤트, 끝없이 기다리는 곳에는 `"from": "requirements.이름"`이나 `"assumed": 이유` 중 하나를 적는다. `zera assumptions`는 에이전트가 정한 것만 모아 보여 주므로, 사람은 프로그램을 읽지 않고 그 결정을 확인할 수 있다. [rtu.zr](../rtu.zr)에서는 200 ms timeout과 재시도 3번이 여기에 해당한다.
+- **Derived numbers.** A setting or a range can be a calculation, such as `{"derived": ["sub", ["shl", 1, "devices"], 1], "unit": "bit mask"}`. The compiler works out the value, so it is not a decision and is left out of the list. A plain number cannot be marked as derived. `zera assumptions FILE all` shows every origin.<br>
+  **계산한 숫자.** 설정값이나 범위를 `{"derived": ["sub", ["shl", 1, "devices"], 1], "unit": "bit mask"}`처럼 계산식으로 적을 수 있다. 컴파일러가 값을 구하므로 에이전트의 결정이 아니며 목록에서 빠진다. 숫자를 직접 적고 `derived`라고 할 수는 없다. `zera assumptions FILE all`은 모든 출처를 보여 준다.
+- **Units (problem 1.3).** Numbers with different units cannot be added, subtracted, compared or assigned, and nothing is converted automatically. Two units are equal only if their text is identical. The check happens only at compile time and does not change the generated C.<br>
+  **단위(문제 1.3).** 단위가 다른 숫자는 더하거나 빼거나 비교하거나 대입할 수 없고, 자동으로 바꿔 주지 않는다. 글자가 똑같아야 같은 단위다. 컴파일할 때만 검사하므로 생성한 C는 달라지지 않는다.
+
+  | Operation / 연산 | Units / 단위 | Result / 결과 |
+  |---|---|---|
+  | `add` `sub` `min` `max` `mod` `band` `bor` `xor`, results of `if` | The same / 같아야 한다 | That unit / 그 단위 |
+  | `eq` `lt` `le` | The same / 같아야 한다 | bool |
+  | `mul` | `none` on one side, or `A` and `B per A` | The other unit, or `B` / 다른 쪽 단위 또는 `B` |
+  | `div` | A / none, A / A, B / (B per A), A / B | A, none, A, `A per B` |
+  | `shl` `shr` | The unit of the shift is ignored / 이동할 비트 수의 단위는 보지 않는다 | The first unit / 첫 값의 단위 |
+  | State, arrays, inputs and results of functions, `loop`, outputs, `start`, limits, `derived` | The unit of the target / 값을 받는 쪽의 단위 | |
+
+  The literals 0 and 1 and the index of `loop` and `each` fit any unit. `now`, `maxTime` and the time of a wait are in `ms`. The unit of an array index, a size or a number of rounds is ignored. Examples and scenarios hold plain values and are not checked.<br>
+  0과 1, `loop`와 `each`의 인덱스는 어떤 단위에도 맞는다. `now`, `maxTime`, 대기 시간의 단위는 `ms`다. 배열 인덱스, 크기, 반복 횟수의 단위는 보지 않는다. 예제와 시나리오에는 값만 적으며 단위를 검사하지 않는다.
+- **Changing a unit.** A scale is an ordinary setting whose unit has one ` per `, such as `"mvPerStep": {"value": 100, "unit": "mV per 0.1 V", "from": "requirements.scale"}`, so `["mul", "voltage", "mvPerStep"]` turns 0.1 V into mV. `["as", "0.1 V", value]` puts a unit on a value of `none`, and `["as", "none", value]` takes it off. `as` never goes from one unit to another in one step. A raw register value is `none` and cannot be stored in a voltage without `as`, so every place where a unit is decided is visible.<br>
+  **단위 바꾸기.** 환산 값은 ` per `가 하나 들어간 단위를 가진 설정값으로 적는다. `"mvPerStep": {"value": 100, "unit": "mV per 0.1 V", "from": "requirements.scale"}`이면 `["mul", "voltage", "mvPerStep"]`가 0.1 V를 mV로 바꾼다. `["as", "0.1 V", value]`는 `none`인 값에 단위를 붙이고 `["as", "none", value]`는 단위를 뗀다. `as` 한 번으로 다른 단위로 바꿀 수는 없다. 레지스터에서 읽은 값은 `none`이라 `as` 없이 전압에 저장할 수 없으므로, 단위를 정한 곳이 모두 드러난다.
+- **How a range is proven.** The compiler computes the lowest and highest possible result of each expression. It uses the conditions already checked: after `["lt", "tries", "maxTries"]`, where `maxTries` is 3, `tries` is at most 2. All integers stay within 53 bits, so the checker in TypeScript and the generated C give the same results.<br>
+  **범위를 증명하는 방법.** 식마다 가능한 최솟값과 최댓값을 계산하고, 앞에서 확인한 조건을 이용한다. `maxTries`가 3이면 `["lt", "tries", "maxTries"]` 뒤에서 `tries`는 2 이하다. 모든 정수가 53비트 안에 있어 TypeScript 검사기와 생성한 C의 결과가 같다.
+- **Time is an input.** Each event carries its time in milliseconds, so scenarios need no real waiting. A timeout runs at its exact deadline, before an event with the same time.<br>
+  **시간도 입력이다.** 이벤트마다 밀리초 시간이 있어 시나리오를 실행할 때 실제로 기다리지 않는다. timeout은 정확히 마감 시각에, 같은 시각의 이벤트보다 먼저 실행된다.
+- **Fixed memory.** The generated C uses no heap and one struct of known size, and it needs only two standard headers. It uses statement expressions, a GNU extension that clang and GCC support.<br>
+  **고정된 메모리.** 생성한 C는 heap을 쓰지 않고 크기가 정해진 구조체 하나만 쓴다. 필요한 표준 헤더는 두 개다. clang과 GCC가 지원하는 GNU 확장인 statement expression을 사용한다.
+- **Problems reported together.** An error lists all the problems found as `{"id", "problem"}`, so an agent can fix them in one edit. Some appear only after others are fixed: the bodies are checked after the declarations, then the scenarios, then coverage.<br>
+  **문제를 함께 알린다.** 찾은 문제를 모두 `{"id", "problem"}`으로 알려 한 번에 고칠 수 있다. 일부는 다른 문제를 고친 뒤에 나온다. 선언, 본문, 시나리오, 실행되지 않은 부분 순으로 검사하기 때문이다.
+- **Names in C (problem 2.3).** Every name in the generated C starts with the name of the machine. Two parts that would get the same C name are refused, such as a mode `idle` and an item `idle` of a type `mode`. A machine cannot be named `v`, `names` or `va`, or start with `v_`, `names_` or `__`, because C or the generated code uses those names.<br>
+  **C의 이름(문제 2.3).** 생성한 C의 이름은 모두 머신 이름으로 시작한다. 모드 `idle`과 타입 `mode`의 항목 `idle`처럼 C에서 이름이 같아지는 두 부분은 거부한다. `v`, `names`, `va`와 `v_`, `names_`, `__`로 시작하는 이름은 C나 생성한 코드가 쓰므로 머신 이름으로 쓸 수 없다.
+
+**Check on the example.** We changed [rtu.zr](../rtu.zr) in 325 ways, one at a time: removed a part, changed a number by 1 or swapped an operator. The compiler refused 309. Of the 16 it missed, 9 replace `eq` with `le` in the check of a reply, 3 move a limit of the device address by 1, 1 lets the number of tries start at 0 and 3 change a start value that is always overwritten. The first two groups are real gaps: no scenario sends a reply with a smaller value there or uses a device address at the limit. An earlier check of the first version missed forgotten resets, which led to the rule about assignments. This is one small program that we wrote ourselves, so the numbers do not show how agents do with the language.
+
+**예제로 확인한 결과.** [rtu.zr](../rtu.zr)에서 한 번에 한 곳씩 325가지로 바꿔 보았다. 부분을 지우거나, 숫자를 1만큼 바꾸거나, 연산자를 바꿨다. 컴파일러는 309개를 거부했다. 놓친 16개 중 9개는 응답을 확인하는 조건의 `eq`를 `le`로 바꾼 것, 3개는 장비 주소의 한계를 1만큼 바꾼 것, 1개는 시도 횟수의 최솟값을 0으로 바꾼 것, 3개는 항상 덮어쓰는 시작값을 바꾼 것이다. 앞의 두 가지는 실제로 빠진 부분이다. 그 자리에 더 작은 값이 오는 응답이나 한계에 있는 장비 주소를 쓰는 시나리오가 없다. 첫 버전을 확인했을 때는 상태 초기화를 빠뜨린 경우를 놓쳐서 대입에 관한 규칙을 추가했다. 직접 만든 작은 프로그램 하나로 확인한 것이라, 에이전트가 이 언어를 얼마나 잘 쓰는지는 알 수 없다.
+
+**Less repetition.** The first agent to write a machine produced 50 KB for a part that takes about 4 KB in TypeScript, so these were added. None of them relaxes a rule.
+
+**반복 줄이기.** 머신을 처음 써 본 에이전트는 TypeScript로 약 4 KB인 부분을 50 KB로 만들었다. 그래서 아래 기능을 추가했다. 규칙을 느슨하게 한 것은 없다.
+
+| Part / 기능 | Use / 용도 |
+|---|---|
+| `{"until": TIME}` | Wait for a computed time, such as the earliest of several deadlines. A time in the past runs at once, but at most once per millisecond, so a mistake cannot stop the program<br>여러 마감 시각 중 가장 이른 것처럼 계산한 시각까지 기다린다. 지난 시각이면 바로 실행하되 1ms에 한 번만 실행하므로, 실수가 있어도 프로그램이 멈추지 않는다 |
+| `handlers`, `{"use": NAME}` | Cases that several modes share / 여러 모드가 함께 쓰는 처리 |
+| Functions that read state / 상태를 읽는 함수 | They have no examples, so scenarios must run them / 예제가 없으므로 시나리오로 실행해야 한다 |
+| `let`, `each` | Name a value, and set a whole array / 값에 이름 붙이기, 배열 전체 바꾸기 |
+
+A machine can `run` before its scenarios are complete. `check`, `build` and saving still need all of them. The [trials](progress.md#machine-trials--머신-시험) show the effect.
+
+시나리오를 다 채우지 않아도 `run`은 할 수 있다. `check`, `build`, 저장에는 여전히 모두 필요하다. 효과는 [시험 결과](progress.md#machine-trials--머신-시험)에 있다.
+
+**Limits.** A machine cannot tell that a requirement was misunderstood, that a chosen timeout is wrong, or that a value marked `from` is not really in the requirement. It compares units but does not know what they mean: a wrong scale, such as 10 instead of 100 in `mV per 0.1 V`, or a wrong unit in `as` is not noticed, although the place is visible. Volts times amperes needs `as`. A unit used only for an index, a size, a number of rounds or a shift can be wrong: that is true of 4 of the 19 units declared in [rtu.zr](../rtu.zr), and changing any of the other 15 is refused. Conditions of use, such as when a value is valid, are not covered. It has no text, floating point or variable-length data, one wait per mode, no output that depends on a condition within a case, and no way to combine two machines. The host program still handles serial ports and sockets.
+
+**한계.** 요구 조건을 잘못 이해했거나, timeout 값이 틀렸거나, `from`으로 적은 값이 실제로는 요구 조건에 없는 것은 알 수 없다. 단위를 비교하지만 뜻은 모른다. `mV per 0.1 V`에 100 대신 10을 적거나 `as`에 틀린 단위를 적어도 알아채지 못한다. 다만 그 위치는 드러난다. 전압과 전류를 곱하려면 `as`가 필요하다. 인덱스, 크기, 반복 횟수, 비트 이동에만 쓰는 값은 단위가 틀려도 알 수 없다. [rtu.zr](../rtu.zr)에 적힌 단위 19개 중 4개가 그렇고, 나머지 15개는 바꾸면 거부한다. 값이 언제 유효한지 같은 사용 조건은 다루지 않는다. 문자열, 실수, 길이가 변하는 데이터가 없고, 대기는 모드마다 하나다. case 안에서 조건에 따라 출력을 고를 수 없고, 머신 두 개를 합칠 수 없다. 시리얼 포트와 소켓은 머신을 실행하는 프로그램이 처리한다.
 
 ### One program, one file · 프로그램 하나는 파일 하나
 
@@ -192,9 +422,9 @@ For the three stage 2 pairs, each program merged by ID passed the tests of both 
 
 2단계 결과물 3쌍은 ID 단위로 합친 프로그램이 양쪽 수정의 시험을 모두 통과했다. 임의로 만든 수정은 종류를 우리가 골랐으므로 실제 충돌 비율이 아니다. 시험 코드는 규칙 순서도 확인하지 않는다. 순서까지 확인하면 충돌은 더 많아진다.
 
-If the stage 3 experiment leads to a decision to continue, `zera merge` will be built along these lines:
+If work on the language resumes, `zera merge` will be built along these lines:
 
-3단계 실험 뒤 계속하기로 하면 `zera merge`를 다음 방향으로 만든다.
+언어 개발을 다시 시작하면 `zera merge`를 다음 방향으로 만든다.
 
 - Report a real conflict by ID, and run every check on the merged program.<br>
   진짜 충돌은 ID로 알리고, 합친 프로그램은 전체 검사를 한다.
@@ -303,9 +533,9 @@ The fields below appear only when they have content.
 |---|---|
 | `before` | For a rule or a part of one: the rules that check the same event first, in order, each with its ID, `on`, `when` and, if present, `then`. `frame` overlaps `tx` and `rx`. A `continue` rule does not end the event but still runs first, so it is included<br>규칙이나 규칙의 일부를 조회할 때, 같은 이벤트를 먼저 검사하는 규칙들. 순서대로 ID, `on`, `when`과 `then`(있을 때만)을 담는다. `frame`은 `tx`, `rx`와 겹치는 것으로 본다. `continue` 규칙은 이벤트를 끝내지 않지만 먼저 실행되므로 포함한다 |
 | `after` | IDs of the rules that check the same event later<br>같은 이벤트를 나중에 검사하는 규칙의 ID |
-| `indirect` | Definitions reached by following the nodes in `uses` and the conditions in `before`, except those already in `uses`. Following stops at state, totals and tables<br>`uses`의 노드와 `before`의 조건을 따라가면 나오는 정의 중 `uses`에 없는 것. state, totals, 표에서 멈춘다 |
+| `indirect` | Definitions reached by following the nodes in `uses` and the conditions in `before`, except those already in `uses`. Following stops at state, totals and tables. In a machine it also includes the types of the state values, event values, outputs and functions in `uses`, which give their ranges and units<br>`uses`의 노드와 `before`의 조건을 따라가면 나오는 정의 중 `uses`에 없는 것. state, totals, 표에서 멈춘다. 머신에서는 `uses`에 있는 상태, 이벤트 값, 출력, 함수의 타입도 넣어 범위와 단위를 보여 준다 |
 | `setBy` | Added to each state value that the part or a followed node reads: IDs of the rule parts that change it, including the `then` of a `reset` rule. The queried rule itself is left out, and a value that is only written gets no `setBy`<br>조회한 부분이나 따라간 노드가 읽는 state 값에 붙인다. 규칙 안에서 그 값을 바꾸는 부분의 ID이며 `reset` 규칙의 `then`도 포함한다. 조회한 규칙 자신은 빼고, 쓰기만 하는 값에는 붙이지 않는다 |
-| `affects` | IDs in rules and report fields reached from `usedBy`, except those already in `usedBy`. Following goes through nodes, and through a total or table value to whatever reads it. The names passed on the way are not listed. Following stops at state, and at a rule's `when` or a table update's `key`, which are listed<br>`usedBy`에서 이어서 따라가면 닿는 규칙과 보고서 필드의 ID 중 `usedBy`에 없는 것. 노드를 지나고, total이나 표의 값을 바꾸는 식에 닿으면 그 값을 읽는 곳까지 따라간다. 지나온 노드, total, 표는 적지 않는다. state에서 멈추며, 규칙의 `when`이나 표를 갱신하는 `key`에 닿으면 그 ID를 적고 멈춘다 |
+| `affects` | IDs in rules and report fields reached from `usedBy`, except those already in `usedBy`. Following goes through nodes, and through a total or table value to whatever reads it. The names passed on the way are not listed. Following stops at state, and at a rule's `when` or a table update's `key`, which are listed. In a machine it goes through functions, settings and types<br>`usedBy`에서 이어서 따라가면 닿는 규칙과 보고서 필드의 ID 중 `usedBy`에 없는 것. 노드를 지나고, total이나 표의 값을 바꾸는 식에 닿으면 그 값을 읽는 곳까지 따라간다. 지나온 노드, total, 표는 적지 않는다. state에서 멈추며, 규칙의 `when`이나 표를 갱신하는 `key`에 닿으면 그 ID를 적고 멈춘다. 머신에서는 함수, 설정, 타입을 지나간다 |
 | `terms` | One line for each built-in name, event kind and action in the output, and for operators whose name does not make the meaning clear. Obvious ones such as `add` are left out<br>출력에 나온 기본 제공 이름, 이벤트 종류, 동작과 이름만으로 뜻을 알기 어려운 연산자를 한 줄씩 설명한다. `add`처럼 분명한 것은 뺀다 |
 | `unread` | For a graph program: `.zr` files that could not be read or did not pass the check, and directories that could not be listed, with `.` for the directory of the queried file. References from them may be missing<br>그래프 프로그램을 조회할 때, 읽지 못했거나 검사를 통과하지 못한 `.zr` 파일과 목록을 읽지 못한 디렉터리. 조회한 파일의 디렉터리는 `.`으로 적는다. 여기에서 참조하는 부분은 결과에서 빠졌을 수 있다 |
 
@@ -403,9 +633,9 @@ A change can also reach the report through a total. For `nodes.elapsed`, `affect
 
 `terms`와 `help`는 아래 영문 설명에서 backtick을 빼고 보여 준다. 설명의 원본은 [help.mts](../help.mts)에 있다.
 
-These tables cover stream programs only. Names in graph programs, such as `acc`, `byte` and `fold`, are described under [Graph execution](#graph-execution--첫-실행-모델). `help` covers both.
+These tables cover stream programs only. Names in graph programs, such as `acc`, `byte` and `fold`, are described under [Graph execution](#graph-execution--첫-실행-모델). `help` covers these and machines.
 
-아래 표는 스트림 프로그램의 용어만 다룬다. `acc`, `byte`, `fold` 같은 그래프 프로그램의 용어는 [Graph execution](#graph-execution--첫-실행-모델) 절에 있다. `help`는 둘 다 다룬다.
+아래 표는 스트림 프로그램의 용어만 다룬다. `acc`, `byte`, `fold` 같은 그래프 프로그램의 용어는 [Graph execution](#graph-execution--첫-실행-모델) 절에 있다. `help`는 이 용어들과 머신의 용어를 모두 다룬다.
 
 | Event / 이벤트 | Meaning / 뜻 |
 |---|---|
@@ -468,16 +698,16 @@ These tables cover stream programs only. Names in graph programs, such as `acc`,
   이름 없이 실행하면 명령 사용법과 설명할 수 있는 이름을 모두 출력한다. 이름을 주면 그 뜻을 출력한다. `when`처럼 뜻이 여러 개인 이름은 모두 보여 준다.
 - Several names can be given at once. The name of a kind, such as `"rule field"`, explains everything in it.<br>
   이름을 여러 개 줄 수 있다. `"rule field"`처럼 묶음 이름을 주면 그 안의 설명을 모두 출력한다.
-- It covers how to write each part of a program (rules, tables, reports and nodes), how to write a list of changes, and the whole vocabulary of stream and graph programs.<br>
-  프로그램의 각 부분(규칙, 표, 보고서, 노드)과 변경 목록을 쓰는 형식, 스트림과 그래프 프로그램의 전체 용어를 다룬다.
+- It covers how to write each part of a program (rules, tables, reports and nodes), how to write a list of changes, and the vocabulary of stream, graph and machine programs.<br>
+  프로그램의 각 부분(규칙, 표, 보고서, 노드)과 변경 목록을 쓰는 형식, 스트림, 그래프, 머신 프로그램의 용어를 다룬다.
 - `terms`, `help` and the compiler share the tables in `help.mts`. The compiler rejects a name that has no explanation there.<br>
   `terms`, `help`, 컴파일러는 `help.mts`의 표를 함께 쓴다. 표에 설명이 없는 이름은 컴파일러가 받지 않는다.
 
 **Size and limits · 크기와 한계**
 
-`rules.request` prints 1.7 KB and `rules.response` 2.7 KB, compared with 471 B and 382 B when `context` had only `uses` and `usedBy`. The median over the 52 parts of `state`, `totals`, `nodes`, `rules` and `report` is 204 B. All of `analyzer.zr` is 3.2 KB, so for a small program the gain over reading the whole file is small. Stage 3 measures the effect on a larger one.
+`rules.request` prints 1.7 KB and `rules.response` 2.7 KB, compared with 471 B and 382 B when `context` had only `uses` and `usedBy`. The median over the 52 parts of `state`, `totals`, `nodes`, `rules` and `report` is 204 B. All of `analyzer.zr` is 3.2 KB, so for a small program the gain over reading the whole file is small. The effect on a larger Zera program has not been measured.
 
-`rules.request`는 1.7 KB, `rules.response`는 2.7 KB를 출력한다. `uses`와 `usedBy`만 있을 때는 각각 471 B, 382 B였다. `state`, `totals`, `nodes`, `rules`, `report`에 있는 52개 부분의 중앙값은 204 B다. `analyzer.zr` 전체가 3.2 KB이므로 작은 프로그램에서는 파일을 통째로 읽는 것과 차이가 작다. 큰 프로그램에서의 효과는 3단계에서 확인한다.
+`rules.request`는 1.7 KB, `rules.response`는 2.7 KB를 출력한다. `uses`와 `usedBy`만 있을 때는 각각 471 B, 382 B였다. `state`, `totals`, `nodes`, `rules`, `report`에 있는 52개 부분의 중앙값은 204 B다. `analyzer.zr` 전체가 3.2 KB이므로 작은 프로그램에서는 파일을 통째로 읽는 것과 차이가 작다. 큰 Zera 프로그램에서의 효과는 아직 재지 않았다.
 
 **Rules for later work · 이후 작업에 적용할 규칙**
 
@@ -492,8 +722,8 @@ These tables cover stream programs only. Names in graph programs, such as `acc`,
 
 **Not covered yet · 아직 정하지 않은 것**
 
-- A description field that states the intent of each part. Names and `terms` were enough for the three stage 2 changes. Stage 3 will show whether that holds for a larger program.<br>
-  부분마다 의도를 적는 설명 필드. 2단계의 수정 3건에는 이름과 `terms`만으로 충분했다. 큰 프로그램에서도 그런지는 3단계에서 확인한다.
+- A description field that states the intent of each part. Names and `terms` were enough for the three stage 2 changes. Whether that holds for a larger program is not known yet.<br>
+  부분마다 의도를 적는 설명 필드. 2단계의 수정 3건에는 이름과 `terms`만으로 충분했다. 큰 프로그램에서도 그런지는 아직 모른다.
 
 ### Edit commands · 수정 명령
 

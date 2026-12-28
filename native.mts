@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Machine } from './machine.mts';
 
 const parameters = 'ptr %data, i64 %length, i16 %acc, i16 %byte';
 
@@ -58,7 +59,15 @@ function emitNode(block: string, key: string, instruction: unknown[], types: Map
   return lines.join('\n') + '\n}';
 }
 
-export function build(sources: string[], output: string, program: Record<string, unknown>, types: Map<string, string>, driverSource?: string) {
+function clang(args: string[]): string {
+  const result = spawnSync('clang', args, { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw Error(result.stderr || 'clang failed');
+  if (result.stderr) process.stderr.write(result.stderr);
+  return result.stdout;
+}
+
+export function outputPath(sources: string[], output: string): string {
   const target = join(realpathSync(dirname(resolve(output))), basename(output));
   const existing = statSync(target, { bigint: true, throwIfNoEntry: false });
   const overwritesSource = existing && sources.some(source => {
@@ -68,7 +77,25 @@ export function build(sources: string[], output: string, program: Record<string,
   if (!output || output.endsWith('/') || overwritesSource) {
     throw Error('Expected a separate output file');
   }
-  const functions = [];
+  return target;
+}
+
+function link(sources: string[], output: string, prepare: (dir: string, root: string) => string[], verify?: (binary: string) => void) {
+  const target = outputPath(sources, output);
+  const dir = mkdtempSync(join(dirname(target), '.zera-build-'));
+  try {
+    const binary = join(dir, 'program');
+    const root = dirname(fileURLToPath(import.meta.url));
+    clang(['-O2', '-Wall', '-Wextra', '-I', root, ...prepare(dir, root), '-o', binary]);
+    verify?.(binary);
+    renameSync(binary, target);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export function build(sources: string[], output: string, program: Record<string, unknown>, types: Map<string, string>, driverSource?: string) {
+  const functions: string[] = [];
   for (const [block, nodes] of Object.entries(program)) {
     for (const [key, instruction] of Object.entries(nodes as Record<string, unknown[]>)) {
       functions.push(emitNode(block, key, instruction, types));
@@ -79,24 +106,28 @@ export function build(sources: string[], output: string, program: Record<string,
   %value = zext i16 %result to i32
   ret i32 %value
 }`);
-  const dir = mkdtempSync(join(dirname(target), '.zera-build-'));
-  try {
+  link(sources, output, (dir, root) => {
     const ir = join(dir, 'program.ll');
-    const binary = join(dir, 'program');
-    const root = dirname(fileURLToPath(import.meta.url));
     const driver = driverSource ? join(dir, 'driver.c') : join(root, 'native.c');
     if (driverSource) writeFileSync(driver, driverSource);
-    const host = spawnSync('clang', ['-S', '-emit-llvm', '-x', 'c', '/dev/null', '-o', '-'], { encoding: 'utf8' });
-    if (host.error) throw host.error;
-    if (host.status !== 0) throw Error(host.stderr);
-    const header = host.stdout.split('\n').filter(line => line.startsWith('target '));
+    const header = clang(['-S', '-emit-llvm', '-x', 'c', '/dev/null', '-o', '-']).split('\n').filter(line => line.startsWith('target '));
     writeFileSync(ir, header.join('\n') + '\n\n' + functions.join('\n\n') + '\n');
-    const result = spawnSync('clang', ['-O2', '-Wall', '-Wextra', '-I', root, ir, driver, '-o', binary], { encoding: 'utf8' });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw Error(result.stderr || 'clang failed');
-    if (result.stderr) process.stderr.write(result.stderr);
-    renameSync(binary, target);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    return [ir, driver];
+  });
+}
+
+export function buildMachine(source: string, output: string, { code, driver, scenarios }: Machine) {
+  link([source], output, dir => {
+    const file = join(dir, 'machine.c');
+    writeFileSync(file, code + '\n' + driver);
+    return [file];
+  }, binary => {
+    for (const { id, input, output: expected } of scenarios) {
+      const result = spawnSync(binary, { input, encoding: 'utf8' });
+      if (result.error) throw result.error;
+      if (result.status !== 0 || result.stdout !== expected) {
+        throw Error(id + ': the native program and the checker disagree; this is a compiler bug. ' + (result.stderr || result.stdout));
+      }
+    }
+  });
 }

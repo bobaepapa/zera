@@ -1,10 +1,12 @@
 import { isStream, object, parse } from './edit.mts';
-import { actions, events, eventValue, eventValues, graphValues, instructions, operators, reportOperators } from './help.mts';
+import { actions, events, eventValue, eventValues, graphValues, instructions, machineOperators, operators, reportOperators } from './help.mts';
+import { compileMachine, isMachine } from './machine.mts';
 
 type Fields = Record<string, unknown>;
-type Edge = [from: string, to: string, write?: 'write'];
+// `at` is the field of `from` that holds the reference, if it is not `from` itself.
+type Edge = [from: string, to: string, write?: 'write', at?: string];
 type Rule = { on: string; when: unknown; set: Fields; then?: string };
-export type Part = { id: string; type?: string; instruction?: unknown; value?: unknown };
+export type Part = { id: string; type?: string; instruction?: unknown; value?: unknown; result?: unknown };
 // The checksum graph of a stream program, or a stream program that uses the queried graph.
 export type Linked = { file: string; program: Fields };
 
@@ -82,6 +84,7 @@ function streamEdges(program: Fields): Edge[] {
 }
 
 export function programEdges(program: Fields): Edge[] {
+  if (isMachine(program)) return compileMachine(program).edges;
   return isStream(program) ? streamEdges(program) : graphEdges(program);
 }
 
@@ -93,8 +96,14 @@ function contains(program: Fields, id: string, part: string): boolean {
 // Requires a program that has passed every check. References to other files are left to context().
 export function references(program: Fields, id: string, edges = programEdges(program)): { uses: string[]; usedBy: string[] } {
   const inside = (part: string) => contains(program, id, part);
-  const uses = edges.filter(([from, to]) => inside(from) && !inside(to)).map(([, to]) => to);
+  const uses = edges.filter(([from, to, , at = from]) => inside(at) && !inside(to)).map(([, to]) => to);
   const usedBy = edges.filter(([from, to]) => inside(to) && !inside(from)).map(([from]) => from);
+  if (isMachine(program)) {
+    // A use of a definition depends on each of its fields.
+    for (const [from, to] of edges) {
+      if (/^(settings|types|state|outputs|functions|handlers)\./.test(to) && id.startsWith(to + '.') && !from.startsWith(to + '.')) usedBy.push(from);
+    }
+  }
   return { uses: [...new Set(uses)], usedBy: [...new Set(usedBy)] };
 }
 
@@ -175,6 +184,21 @@ function graphNames(look: Look, program: Fields, path: string[], value: unknown)
   }
 }
 
+function machineNames(look: Look, path: string[], value: unknown) {
+  if (!['settings', 'types', 'modes', 'functions', 'handlers'].includes(path[0])) return;
+  if (object(value)) {
+    for (const [name, item] of Object.entries(value)) machineNames(look, [...path, name], item);
+    return;
+  }
+  if (path[0] === 'functions' && path[2] !== 'is') return;
+  if (['settings', 'types'].includes(path[0]) && !['derived', 'range'].includes(path[2])) return;
+  if (value === 'now' || value === 'maxTime') look(machineOperators, value);
+  if (!Array.isArray(value)) return;
+  look(machineOperators, value[0]);
+  // The unit of `as` is text and can look like a name.
+  for (const item of value[0] === 'as' ? value.slice(2) : value) machineNames(look, path, item);
+}
+
 // `written` is the name as it appears in the program, such as b1 for the entry bN.
 export function builtInNames(program: Fields, id: string, value: unknown, visit: (name: string, entry: Entry, written: string) => void) {
   const look: Look = (table, name, written = name) => {
@@ -182,7 +206,8 @@ export function builtInNames(program: Fields, id: string, value: unknown, visit:
     if (entry) visit(name!, entry, written!);
   };
   const path = parse(program, id);
-  if (isStream(program)) streamNames(look, path, value);
+  if (isMachine(program)) machineNames(look, path, value);
+  else if (isStream(program)) streamNames(look, path, value);
   else graphNames(look, program, path, value);
 }
 
@@ -192,8 +217,12 @@ function present(fields: Record<string, unknown[]>) {
 
 export function context(program: Fields, id: string, describe: (id: string, linked?: Linked) => Part, files: Linked[]) {
   const stream = isStream(program);
+  const machine = isMachine(program);
   const edges = programEdges(program);
-  const { uses, usedBy } = references(program, id, edges);
+  const direct = references(program, id, edges);
+  const { usedBy } = direct;
+  // An event is listed with its values, so a value in it is not listed again.
+  const uses = direct.uses.filter(part => !machine || !direct.uses.some(other => part.startsWith(other + '.')));
   const { before, after } = neighbors(program, id);
   const [section, name] = parse(program, id);
   const reads = new Set(edges.filter(([from, , write]) => !write && contains(program, id, from)).map(([, to]) => to));
@@ -201,7 +230,9 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   function follow(source: string) {
     for (const [from, to] of edges) {
-      if (from !== source || (!stream && !to.startsWith(section + '.'))) continue;
+      const inputs = source.startsWith('functions.') ? source + '.in.' : source + '.';
+      const value = machine && /^(events|functions)\./.test(source) && from.startsWith(inputs);
+      if ((from !== source && !value) || (!stream && !machine && !to.startsWith(section + '.'))) continue;
       reads.add(to);
       if (uses.includes(to) || indirect.includes(to)) continue;
       indirect.push(to);
@@ -209,9 +240,13 @@ export function context(program: Fields, id: string, describe: (id: string, link
     }
   }
   function followNode(part: string) {
-    if (part.startsWith((stream ? 'nodes' : section) + '.')) follow(part);
+    if (machine ? /^(settings|types)\./.test(part) : part.startsWith((stream ? 'nodes' : section) + '.')) follow(part);
   }
-  uses.forEach(followNode);
+  for (const part of uses) {
+    // The type of a value gives its range and unit. The parts that a function calls are not followed.
+    if (machine && /^(state|events|outputs|functions)\./.test(part)) follow(part);
+    else followNode(part);
+  }
   for (const rule of before) follow(rule.id + '.when');
 
   const owner = stream && section === 'rules' && name !== undefined ? 'rules.' + name : id;
@@ -240,7 +275,15 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   const users = [...usedBy];
   const affects: string[] = [];
-  if (stream) {
+  if (machine) {
+    const bodies = Object.keys((program.functions ?? {}) as Fields).flatMap((key): Edge[] => {
+      const id = 'functions.' + key;
+      const inputs = Object.keys(((program.functions as Fields)[key] as Fields).in as Fields);
+      return [[id, id + '.is'], ...inputs.map((name): Edge => [id, id + '.in.' + name])];
+    });
+    affects.push(...[...reach([...edges, ...bodies], usedBy, part => /^(functions|settings|types)\./.test(part))]
+      .filter(from => !usedBy.includes(from) && !contains(program, id, from)));
+  } else if (stream) {
     affects.push(...streamEffects(edges, usedBy).filter(from => !usedBy.includes(from) && !contains(program, id, from)));
   } else {
     const queried = contains(program, id, 'main.result');

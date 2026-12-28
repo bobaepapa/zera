@@ -50,7 +50,7 @@ git rev-parse --short HEAD
 git diff --stat v0.1.0-alpha HEAD
 node --version
 clang --version
-node --test test.mjs analyze.test.mjs zera.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
 node check.mts examples/frame.json examples/crc-rule.json
 ./zera check crc16.zr
 ./zera get crc16.zr step.poly
@@ -94,15 +94,15 @@ Programs can store and report values by key, and commands add, remove and edit e
 
 키별로 값을 저장하고 출력하는 표와, 프로그램의 모든 부분을 ID로 추가·삭제·수정하는 명령을 만들었다. 컴파일러와 런타임을 고치지 않고 수정 명령만으로 아래 통계를 `analyzer.zr`에 추가할 수 있다. 그래서 비교 실험에서 파일 전체 수정이 아니라 ID 단위 수정 비용을 잴 수 있다.
 
-The `context` command returns a part, what it uses and what uses it. Stage 2 widened it. Instant context is the main goal, and [the rules in the design](design.md#context--맥락-조회) apply to every stage below.
+The `context` command returns a part, what it uses and what uses it. Stage 2 widened it. Instant context was the main goal at the time, and [the rules in the design](design.md#context--맥락-조회) apply to every change to the language.
 
-`context` 명령은 한 부분과 그것이 참조하는 것, 그것을 참조하는 것을 보여 준다. 2단계에서 보여 주는 정보를 넓혔다. 맥락을 즉시 파악하게 하는 것이 주요 목표이며, [설계 문서의 규칙](design.md#context--맥락-조회)을 아래 모든 단계에 적용한다.
+`context` 명령은 한 부분과 그것이 참조하는 것, 그것을 참조하는 것을 보여 준다. 2단계에서 보여 주는 정보를 넓혔다. 당시에는 맥락을 즉시 파악하게 하는 것이 주요 목표였다. [설계 문서의 규칙](design.md#context--맥락-조회)은 언어를 바꿀 때마다 적용한다.
 
 **2. Complete context (done) / 맥락 조회 완성 (완료)**
 
-Extend `context` and add a `help` command, following the [design](design.md#context--맥락-조회). The stage is done when an agent in a new session makes three changes correctly with `zera` commands alone, without reading `.zr` files, documentation or compiler and runtime source. The changes below were chosen before the work started and differ from the stage 3 tasks.
+Extend `context` and add a `help` command, following the [design](design.md#context--맥락-조회). The stage is done when an agent in a new session makes three changes correctly with `zera` commands alone, without reading `.zr` files, documentation or compiler and runtime source. The changes below were chosen before the work started and differ from the tasks then planned for stage 3.
 
-[설계 문서](design.md#context--맥락-조회)에 따라 `context`를 확장하고 `help` 명령을 추가한다. 새 세션의 에이전트가 `.zr` 파일, 문서, 컴파일러와 런타임 소스를 읽지 않고 `zera` 명령만으로 수정 3건을 정확히 끝내면 완료다. 아래 수정 3건은 작업을 시작하기 전에 정했고 3단계 과제와 겹치지 않는다.
+[설계 문서](design.md#context--맥락-조회)에 따라 `context`를 확장하고 `help` 명령을 추가한다. 새 세션의 에이전트가 `.zr` 파일, 문서, 컴파일러와 런타임 소스를 읽지 않고 `zera` 명령만으로 수정 3건을 정확히 끝내면 완료다. 아래 수정 3건은 작업을 시작하기 전에 정했고 당시 계획한 3단계 과제와 겹치지 않는다.
 
 | Change / 수정 | Request / 요구사항 |
 |---|---|
@@ -149,53 +149,365 @@ The text returned includes the output of `ls`, `head`, `wc` and `grep`. Commands
 - A could not test its change, because the session was not allowed to write a new log. B and C passed one through stdin.<br>
   A는 새 로그를 만들 권한이 없어 수정한 동작을 시험하지 못했다. B와 C는 stdin으로 로그를 넣어 시험했다.
 
-Stage 3 should show whether `context` replaces reading whole sections when the program is too large to read.
+Whether `context` replaces reading whole sections when a program is too large to read is still open. Stage 3 tests the idea on a large TypeScript codebase, and stage 5 tests it on Zera code.
 
-프로그램이 커서 통째로 읽기 어려울 때 `context`가 섹션 전체를 읽는 일을 대신하는지는 3단계에서 확인한다.
+프로그램이 커서 통째로 읽기 어려울 때 `context`가 섹션 전체를 읽는 일을 대신하는지는 아직 모른다. 3단계에서는 큰 TypeScript 코드로, 5단계에서는 Zera 코드로 확인한다.
 
-**3. Editing cost experiment (next) / 수정 비용 비교 (다음 단계)**
+**3. Context experiment (done, limit not met) / 맥락 조회 실험 (끝남, 기준에 못 미침)**
 
 The first task is done: [`find`](design.md#find--부분-찾기) prints the parts that match every given word, so an agent that does not know an ID no longer has to read a whole section. A Zera program stays [one file](design.md#one-program-one-file--프로그램-하나는-파일-하나).
 
 첫 작업인 [`find`](design.md#find--부분-찾기)는 끝났다. 입력한 단어가 모두 맞는 부분만 출력하므로, ID를 모르는 에이전트가 섹션 전체를 읽지 않아도 된다. Zera 프로그램은 [파일 하나](design.md#one-program-one-file--프로그램-하나는-파일-하나)로 유지한다.
 
-Give the same change requests on two programs. The small one stays as a baseline, because a small file can simply be read whole. The large one is a log analyzer with the same behavior and more than 100 rules. Compare three forms:
+The earlier plan was to compare Zera and TypeScript on a log analyzer with more than 100 rules. We dropped it. Zera can only build `watch` log analyzers today, so the result would say little about backend or systems work. The experiment below tests the idea behind Zera on a real codebase before the language grows.
 
-같은 변경을 두 프로그램에 요청한다. 작은 파일은 통째로 읽으면 되므로 작은 프로그램은 기준값으로 그대로 둔다. 큰 프로그램은 규칙이 100개가 넘는 같은 기능의 로그 분석기다. 비교 대상은 세 가지다.
+원래는 규칙이 100개가 넘는 로그 분석기로 Zera와 TypeScript를 비교하려고 했지만 하지 않기로 했다. 지금 Zera로는 `watch` 로그 분석기만 만들 수 있어서, 그 결과로는 백엔드나 시스템 프로그래밍에 대해 알 수 있는 것이 적다. 언어를 확장하기 전에 아래 실험으로 Zera의 핵심 가정부터 실제 코드에서 확인한다.
 
-- One Zera file.<br>
-  Zera 파일 하나.
-- TypeScript split into several files the usual way.<br>
-  일반적인 방식으로 나눈 TypeScript 여러 파일.
-- One TypeScript file. This shows whether a difference comes from the language or from putting everything in one file. If it does as well as Zera, the case for a new language is weaker.<br>
-  TypeScript 파일 하나. 차이가 언어 때문인지 파일을 합쳤기 때문인지 구분하려고 넣는다. 결과가 Zera만큼 좋으면 새 언어가 필요한 이유가 약해진다.
+#### Stage 3 experiment / 3단계 실험
 
-**Limit.** Zera can only build `watch` log analyzers today, so the results cannot be taken as results for backend programs in general.
+**Question.** Can an agent change a large codebase correctly at a lower cost when it has a lookup tool like `find` and `context`?
 
-**한계.** 지금은 `watch` 로그 분석기만 만들 수 있으므로 일반 백엔드에 대한 결과로 볼 수 없다.
+**질문.** `find`, `context` 같은 조회 도구가 있으면 에이전트가 큰 코드를 더 적은 비용으로 정확하게 고칠 수 있는가?
 
-Leave the repository history and tests out of the copies used in the experiment. An earlier test had a table similar to one of the tasks. If the decision after the experiment is to continue, build [merging by ID](design.md#one-program-one-file--프로그램-하나는-파일-하나).
+| Condition / 조건 | Value / 값 |
+|---|---|
+| Codebase / 대상 코드 | [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt) at `11eb3b11ecf942e1668ffefa250dc039734e30c6`: 40 TypeScript source files, about 13,000 lines<br>TypeScript 소스 파일 40개, 약 1만 3천 줄 |
+| A | Search, read, edit, type check and run the existing tests<br>검색, 읽기, 수정, 타입 검사, 기존 테스트 실행 |
+| B | The same as A, plus [`find` and `context` for TypeScript](../experiments/stage3/ctx.mjs) and an instruction to look code up with them first<br>A와 같고, [TypeScript용 `find`와 `context`](../experiments/stage3/ctx.mjs)를 추가하고 먼저 이것으로 찾으라고 안내 |
+| Changes / 과제 | 6: two in one place, two across files, and two that depend on links the code does not show directly, such as event names or setting names in strings<br>6개: 한 곳만 고치는 것 2개, 여러 파일을 고치는 것 2개, 이벤트 이름이나 설정 이름을 담은 문자열처럼 코드에 바로 드러나지 않는 연결에 의존하는 것 2개 |
+| Runs / 실행 | 4 for each change and condition, 48 in all, each in a new session, alternating A and B<br>과제와 조건마다 4번씩 모두 48번. 매번 새 세션에서 A와 B를 번갈아 실행 |
+| Model / 모델 | Claude Opus 5.6 without user or project instructions<br>사용자·프로젝트 지침 없이 Claude Opus 5.6 |
+| Limit for one run / 실행당 제한 | $5 and 30 minutes; a run that reaches either is counted as incorrect<br>$5와 30분. 둘 중 하나에 걸리면 오답으로 본다 |
 
-실험용 사본에서는 저장소 이력과 테스트를 뺀다. 예전 테스트에 과제와 비슷한 표가 있었기 때문이다. 실험 뒤 계속하기로 하면 [ID 단위 병합](design.md#one-program-one-file--프로그램-하나는-파일-하나)을 만든다.
+- An agent that has not seen the lookup tool writes the changes and the hidden tests. The tool is not adjusted to them. Their SHA-256 hashes are committed in [SHA256SUMS](../experiments/stage3/SHA256SUMS) before the first of the 48 runs.<br>
+  조회 도구를 보지 않은 에이전트가 과제와 숨긴 테스트를 만든다. 도구를 과제에 맞춰 고치지 않는다. 48번 중 첫 실행 전에 과제와 테스트의 SHA-256 값을 [SHA256SUMS](../experiments/stage3/SHA256SUMS)에 커밋한다.
+- A run is correct if the hidden tests, the existing tests and the type check all pass.<br>
+  숨긴 테스트, 기존 테스트, 타입 검사를 모두 통과하면 정답이다.
+- Practice runs on a separate change come first. They check the setup and the cost and are not counted.<br>
+  먼저 별도의 연습 과제로 시험 실행해 실험 환경과 비용을 확인한다. 이 결과는 집계에 넣지 않는다.
+- A run stopped by a service or setup error is repeated and reported.<br>
+  서비스나 실험 환경의 오류로 중단된 실행은 다시 하고, 그 사실을 기록한다.
 
-Add statistics by channel and device address. Merge slots with the same address within a channel, keep channels separate and preserve global totals. Prepare hidden tests first. Give independent sessions the same requirement, model, tool access and time budget. Start from the same tag. Record input/output tokens, retries, elapsed time, missed cases and changes to the compiler or runtime. Include tooling work in the cost. Record the tokens and lookups spent on gathering context separately. Repeat with reversed order and compare only correct outputs. Add change requests that stage 1 was not designed around, and fix the decision thresholds before the first run.
+**Changes after the practice runs.** Nine practice runs were made, and all were correct. The conditions were changed before the first counted run:
 
-채널·장비 주소별 통계를 추가한다. 같은 채널에서 주소가 같으면 슬롯이 달라도 합산하고, 채널이 다르면 분리한다. 기존 전체 통계는 유지한다. 독립 검증용 테스트를 먼저 준비한다. 같은 태그에서 시작한 별도 세션에 같은 요구사항과 모델, 도구 권한, 제한 시간을 적용한다. 입출력 토큰, 재시도, 소요 시간, 놓친 사례와 컴파일러·런타임 변경량을 기록한다. 도구 수정 비용도 포함한다. 맥락을 파악하는 데 쓴 토큰과 조회 횟수는 따로 기록한다. 순서를 바꿔 반복하고 정확한 결과끼리 비교한다. 1단계에서 염두에 두지 않은 변경 과제도 넣고, 판단 기준 수치는 첫 실행 전에 정한다.
+**시험 실행 뒤에 바꾼 점.** 연습 과제를 9번 실행했고 모두 정답이었다. 본 실행을 시작하기 전에 아래와 같이 바꿨다.
 
-**Decision / 판단 기준** — If tool changes dominate, review the missing language operations first. If editing the graph dominates, compare node-level edits with whole-file edits. Initial implementation token counts are unavailable.
+- At first, B was only told that the tool exists. Its sessions searched once or twice and then read whole files as A did, so the experiment would have measured whether agents pick up a new tool. B is now told to look code up first and to read only the ranges it still needs. The result therefore applies to agents that are told to do so. In those first four runs, B cost about 23% more than A.<br>
+  처음에는 B에 도구가 있다는 것만 알려 줬다. 세션은 한두 번 찾아본 뒤 A처럼 파일을 통째로 읽었다. 그대로 두면 에이전트가 새 도구를 스스로 쓰는지를 재는 실험이 된다. 그래서 B에는 먼저 조회하고 더 필요한 범위만 읽으라고 안내했다. 결과는 그렇게 안내받은 에이전트에만 해당한다. 처음 4번의 실행에서는 B의 비용이 A보다 약 23% 높았다.
+- Sessions running at the same time shared temporary files. Each now has its own temporary directory, and it cannot read the tasks or the records of other sessions. Two practice runs were discarded because the first version of this rule also blocked files the shell needs.<br>
+  동시에 실행한 세션이 임시 파일을 함께 썼다. 이제 세션마다 임시 폴더를 따로 쓰고, 과제나 다른 세션의 기록은 읽지 못한다. 처음에는 셸에 필요한 파일까지 막아서 시험 실행 2번을 무효로 했다.
 
-도구 수정에 비용이 집중되면 부족한 언어 기능을 먼저 검토한다. 그래프 편집 비용이 크면 노드 단위 수정과 파일 전체 수정을 비교한다. 최초 구현의 토큰 기록은 없다.
+The lookup tool, the changes, the hidden tests and the limits below stayed the same.
 
-**4. Systems programming / 시스템 프로그래밍** — Replay sanitized field captures locally, benchmark Linux and test long-running input with bounded memory. Compare error locations and request outcomes against independently labeled cases.
+조회 도구, 과제, 숨긴 테스트, 아래 판단 수치는 바꾸지 않았다.
 
-민감한 정보를 제거한 실장비 로그를 로컬에서 재생하고 Linux 성능과 장시간 입력 시 메모리 사용량을 측정한다. 별도로 판정한 오류 위치와 요청 결과를 대조한다.
+**Measurements.** The main measure is the cost of one correct result: the total cost of the four runs, as reported by Claude Code, divided by the number of correct ones. The ratio B/A is taken for each change, and the median of the six ratios decides. If only B has no correct run, the ratio counts as infinitely high. If only A has none, it counts as 0. A change with no correct run in either condition is left out and reported. We also record correct runs, text read before the first edit, time, missed places, and the errors in B caused by links the tool could not show. That last count suggests how much a new language could add beyond a tool.
 
-**5. Backend development / 백엔드 개발** — Prototype a live monitoring service that reuses the same rules. Compare replay and live results, then evaluate reconnects, backpressure and per-device state cleanup.
+**측정.** 주 지표는 정답 하나를 얻는 데 든 비용이다. Claude Code가 보고한 4번의 비용 합계를 정답 수로 나눈다. 과제마다 B/A 비율을 구하고 6개 비율의 중앙값으로 판단한다. B만 정답이 없으면 비율을 무한대로, A만 정답이 없으면 0으로 본다. 둘 다 정답이 없는 과제는 계산에서 빼고 그 사실을 적는다. 정답 수, 첫 수정 전까지 읽은 양, 시간, 놓친 곳도 기록한다. B에서 도구가 보여 주지 못한 연결 때문에 틀린 횟수도 센다. 이 횟수로 새 언어가 도구보다 무엇을 더 줄 수 있는지 짐작할 수 있다.
 
-같은 규칙을 사용하는 실시간 모니터링 서비스를 시범 구현한다. 파일 재생 결과와 실시간 결과가 일치하는지 확인하고 재연결, 처리량 초과, 장비별 상태 정리를 검토한다.
+**Limits set in advance / 미리 정한 판단 수치**
 
-**6. Compiler independence / 컴파일러 독립** — Identify which parts of the TypeScript compiler Zera can express, then test a self-hosted build. Evaluate a dedicated machine-code backend separately.
+| Median cost ratio B/A / 비용 비율의 중앙값 | Decision / 결정 |
+|---|---|
+| 0.7 or less / 0.7 이하 | Go on to stage 4<br>4단계로 진행한다 |
+| Above 0.7, up to 0.9 / 0.7 초과 0.9 이하 | Improve the lookup and repeat once with new changes<br>조회 방식을 고쳐 새 과제로 한 번만 다시 시험한다 |
+| Above 0.9 / 0.9 초과 | Stop adding to the language and review its goal<br>언어 확장을 멈추고 목표부터 다시 검토한다 |
 
-현재 TypeScript 컴파일러 중 Zera로 표현할 수 있는 부분부터 파악하고 Zera로 컴파일러 자체를 빌드하는 실험을 한다. 자체 기계어 생성 backend는 별도로 검토한다.
+If B has more than 2 fewer correct runs than A out of 24, the last row applies whatever the cost. The limits 0.7 and 0.9 are our own choice, not a standard: learning and building a new language also costs something, so a small gain is not enough. They do not change after the first run.
+
+24번 중 B의 정답이 A보다 2개 넘게 적으면 비용과 관계없이 마지막 행을 따른다. 0.7과 0.9는 표준이 아니라 우리가 정한 값이다. 새 언어를 만들고 배우는 데도 비용이 들기 때문에 조금 나아지는 것으로는 부족하다고 봤다. 첫 실행 뒤에는 바꾸지 않는다.
+
+**Limits of the result.** One project, one model and six changes cannot stand for all software. The model may have seen this public code in training, and four runs per condition leave some noise. zigbee2mqtt is licensed under GPL-3.0, so its code and changes to it stay out of this repository.
+
+**결과의 한계.** 프로젝트 하나, 모델 하나, 과제 6개의 결과를 모든 소프트웨어에 적용할 수는 없다. 모델이 이 공개 코드를 학습했을 수 있고, 조건마다 4번 실행하는 것으로는 우연한 차이가 남는다. zigbee2mqtt는 GPL-3.0 라이선스이므로 코드와 수정 내용은 이 저장소에 넣지 않는다.
+
+#### Stage 3 results / 3단계 결과
+
+**Lookup lowered the cost by about 15%, less than the 30% we asked for.** The median ratio is 0.845, so the rule fixed in advance says to improve the lookup and repeat once with new changes. The 48 runs were made on 2026-12-23. All were correct, none reached a limit and none was repeated.
+
+**조회 도구를 쓰면 비용이 약 15% 줄었지만, 목표로 한 30%에는 못 미쳤다.** 비율의 중앙값은 0.845다. 미리 정한 기준에 따라 조회 방식을 고쳐 새 과제로 한 번 더 시험한다. 2026-12-23에 48번을 실행했고 모두 정답이었다. 제한에 걸리거나 다시 실행한 세션은 없다.
+
+| Change / 과제 | Correct A, B / 정답 | Cost A | Cost B | B/A | Text read before the first edit, A → B / 첫 수정 전까지 읽은 양 |
+|---|---|---:|---:|---:|---:|
+| local-1 | 4/4, 4/4 | $0.165 | $0.134 | 0.81 | 28 → 21 KB |
+| local-2 | 4/4, 4/4 | $0.313 | $0.235 | 0.75 | 65 → 48 KB |
+| cross-1 | 4/4, 4/4 | $0.476 | $0.386 | 0.81 | 83 → 65 KB |
+| cross-2 | 4/4, 4/4 | $0.563 | $0.495 | 0.88 | 98 → 62 KB |
+| hidden-1 | 4/4, 4/4 | $0.653 | $0.681 | 1.04 | 97 → 80 KB |
+| hidden-2 | 4/4, 4/4 | $0.304 | $0.307 | 1.01 | 51 → 51 KB |
+
+Costs are list prices computed by Claude Code. [results.jsonl](../experiments/stage3/results.jsonl) holds every run, including the practice runs. Runs 3 and 4 of B on `practice-1` are the two discarded ones, and `readBeforeEdit` in runs 1 and 2 of that change covers the whole session.
+
+비용은 Claude Code가 정가로 계산한 값이다. 연습을 포함한 모든 실행은 [results.jsonl](../experiments/stage3/results.jsonl)에 있다. `practice-1`의 B 3번과 4번이 무효로 한 실행이다. 이 과제의 1번과 2번에서는 `readBeforeEdit`이 세션 전체에서 읽은 양이다.
+
+- **Lookup did not help with hidden links.** The tool does not follow links made only through text, and the cost of these two changes did not fall.<br>
+  **드러나지 않는 연결에는 도움이 되지 않았다.** 이 도구는 문자열로만 이어진 연결을 따라가지 않으며, 이 과제 2개에서는 비용이 줄지 않았다.
+- **The runs say nothing about correctness.** A was also correct every time, so the changes were too easy to show a difference. B made no error that a new language could have prevented, so this experiment gives no evidence that a language adds something beyond a tool.<br>
+  **정확성의 차이는 알 수 없다.** A도 모두 맞혔으므로 차이를 보기에는 과제가 쉬웠다. 새 언어라면 막았을 오류가 B에서 한 건도 나오지 않았다. 따라서 이 실험에는 언어가 도구보다 나은 점이 있다는 근거가 없다.
+- **Reading is still most of the cost.** About a quarter of the cost of A is output, which lookup barely changed. B read 22% less before the first edit. By our estimate, reading would have to fall by about half to bring the ratio to 0.7.<br>
+  **비용의 대부분은 여전히 읽는 데 든다.** A의 비용 중 약 4분의 1은 출력이며, 조회 도구로는 거의 줄지 않았다. B가 첫 수정 전까지 읽은 양은 22% 적었다. 비율을 0.7로 낮추려면 읽는 양을 절반쯤 줄여야 할 것으로 추정한다.
+- **B was slower.** A run took 78 seconds on average, compared with 68 for A.<br>
+  **B가 더 느렸다.** 한 번 실행하는 데 평균 78초가 걸렸고 A는 68초였다.
+- **Chance.** Resampling the four runs of each cell puts the median ratio between 0.81 and 0.93 in 95% of cases. It never reached 0.7, and it was above 0.9 in 13%.<br>
+  **우연의 영향.** 과제와 조건마다 4번의 실행을 다시 뽑아 계산하면 95%가 0.81~0.93에 들어간다. 0.7 이하는 나오지 않았고, 13%는 0.9를 넘었다.
+
+#### Stage 3 repeat / 3단계 재시험
+
+The lookup is improved and tested once more with new changes. Anything not listed here stays as in the first experiment. This section was committed before the tool was changed and before the new changes were written.
+
+조회 도구를 고쳐 새 과제로 한 번 더 시험한다. 여기에 적지 않은 조건은 첫 실험과 같다. 이 내용은 도구를 고치고 새 과제를 만들기 전에 커밋했다.
+
+| Condition / 조건 | Value / 값 |
+|---|---|
+| Codebases / 대상 코드 | zigbee2mqtt at the same commit, and [homebridge](https://github.com/homebridge/homebridge) at `c6675469c22832557c05e0570dea3ff690a18bbc` (Apache-2.0, about 27,000 lines without tests)<br>같은 커밋의 zigbee2mqtt와 homebridge(Apache-2.0, 테스트를 빼고 약 2만 7천 줄) |
+| Changes / 과제 | 8 new ones, 4 for each codebase: two in one place, three across files, and three that depend on links the code does not show directly<br>새 과제 8개, 프로젝트마다 4개: 한 곳만 고치는 것 2개, 여러 파일을 고치는 것 3개, 코드에 바로 드러나지 않는 연결에 의존하는 것 3개 |
+| Size / 과제 크기 | The last two kinds need edits in at least 4 places in at least 3 files. No agent tries a change before it is chosen.<br>뒤의 두 종류는 파일 3개 이상에서 4곳 이상을 고쳐야 한다. 에이전트로 먼저 풀어 보고 고르지 않는다. |
+| Runs / 실행 | 3 for each change and condition, 48 in all<br>과제와 조건마다 3번씩 모두 48번 |
+
+The [tool, prompts, scripts and hashes](../experiments/stage3/repeat/) were committed before the first of the 48 runs. Two agents that had not seen the tool wrote the changes, one for each codebase.
+
+[도구, 지시문, 실행 스크립트, 해시](../experiments/stage3/repeat/)는 48번 중 첫 실행 전에 커밋했다. 과제는 도구를 보지 않은 에이전트 둘이 프로젝트를 하나씩 맡아 만들었다.
+
+**Changes to the tool.** They come from the records of the first 48 runs. homebridge is included because those records cover only zigbee2mqtt, and nothing made for one project is added.
+
+**도구에서 고칠 점.** 첫 48번의 기록을 보고 정했다. 기록에는 zigbee2mqtt만 있으므로 homebridge에서도 효과가 있는지 확인한다. 특정 프로젝트에만 맞춘 기능은 넣지 않는다.
+
+- `sameText` lists the other parts that contain the same string, and the JSON schema entries of a setting. Above 10 places it gives only the number.<br>
+  `sameText`는 같은 문자열이 있는 다른 부분과 설정 키에 해당하는 JSON schema 항목을 보여 준다. 10곳이 넘으면 개수만 표시한다.
+- A part larger than 4 KB is shown as an outline with line numbers, or as the code around the words asked for.<br>
+  4 KB가 넘는 부분은 줄 번호가 있는 개요로 보여 주고, 찾는 단어를 주면 그 주변 코드를 보여 준다.
+- `uses` shows only declarations, and a long `affects` list becomes a count for each file.<br>
+  `uses`는 선언만 보여 주고, `affects`가 길면 파일별 개수로 묶는다.
+- One command accepts several IDs and prints a shared definition once.<br>
+  한 명령으로 여러 ID를 조회할 수 있고, 겹치는 정의는 한 번만 출력한다.
+
+**Decision.** Only the repeat counts. It is not combined with the first experiment. The decision uses the median of the eight B/A ratios.
+
+**판단.** 첫 실험과 합치지 않고 재시험 결과만으로, 8개 B/A 비율의 중앙값에 따라 결정한다.
+
+| Result / 결과 | Decision / 결정 |
+|---|---|
+| Median 0.7 or less, and B has at most 2 fewer correct runs than A out of 24<br>중앙값이 0.7 이하이고, 24번 중 B의 정답이 A보다 적더라도 2개까지 | Go on to stage 4<br>4단계로 진행한다 |
+| Anything else / 그 밖의 모든 결과 | Stop adding to the language and review its goal. There is no third test.<br>언어 확장을 멈추고 목표를 다시 검토한다. 세 번째 시험은 하지 않는다. |
+
+A pass would show that better lookup saves enough, not that a new language is needed. Stage 5 tests that.
+
+통과하더라도 더 나은 조회 도구로 비용을 충분히 줄일 수 있다는 뜻이지, 새 언어가 필요하다는 뜻은 아니다. 언어가 필요한지는 5단계에서 확인한다.
+
+#### Stage 3 repeat results / 3단계 재시험 결과
+
+**Lookup lowered the cost by about 23%, again less than the 30% we asked for.** The median ratio is 0.771. By the rule fixed in advance, we stop adding to the language and review its goal. There is no third test. The 48 runs were made on 2026-12-23. All were correct, none reached a limit, none was repeated, and the audit found no broken rule.
+
+**조회 도구를 쓰면 비용이 약 23% 줄었지만, 이번에도 목표로 한 30%에는 못 미쳤다.** 비율의 중앙값은 0.771이다. 미리 정한 기준에 따라 언어 확장을 멈추고 목표를 다시 검토한다. 세 번째 시험은 하지 않는다. 2026-12-23에 48번을 실행했고 모두 정답이었다. 제한에 걸리거나 다시 실행한 세션은 없고, 기록을 확인한 결과 규칙을 어긴 세션도 없었다.
+
+| Change / 과제 | Codebase / 대상 코드 | Correct A, B / 정답 | Cost A | Cost B | B/A | Text read before the first edit, A → B / 첫 수정 전까지 읽은 양 |
+|---|---|---|---:|---:|---:|---:|
+| local-3 | zigbee2mqtt | 3/3, 3/3 | $0.636 | $0.588 | 0.92 | 55 → 37 KB |
+| local-4 | homebridge | 3/3, 3/3 | $0.326 | $0.250 | 0.77 | 56 → 37 KB |
+| cross-3 | zigbee2mqtt | 3/3, 3/3 | $0.985 | $0.771 | 0.78 | 154 → 123 KB |
+| cross-4 | zigbee2mqtt | 3/3, 3/3 | $0.916 | $0.767 | 0.84 | 155 → 129 KB |
+| cross-5 | homebridge | 3/3, 3/3 | $1.423 | $0.906 | 0.64 | 185 → 111 KB |
+| hidden-3 | zigbee2mqtt | 3/3, 3/3 | $0.850 | $0.646 | 0.76 | 129 → 102 KB |
+| hidden-4 | homebridge | 3/3, 3/3 | $1.475 | $1.145 | 0.78 | 209 → 141 KB |
+| hidden-5 | homebridge | 3/3, 3/3 | $1.016 | $0.728 | 0.72 | 167 → 116 KB |
+
+Every run is in [results.jsonl](../experiments/stage3/repeat/results.jsonl), including nine practice runs, all correct. Runs 1 and 2 of B on `practice-1` used an earlier version of the tool.
+
+모든 실행은 [results.jsonl](../experiments/stage3/repeat/results.jsonl)에 있다. 모두 정답이었던 연습 9번도 들어 있다. `practice-1`의 B 1번과 2번은 도구를 완성하기 전 버전으로 실행했다.
+
+- **The saving was consistent.** B cost less for all eight changes, on both codebases. Resampling the runs puts the median between 0.71 and 0.83 in 95% of cases. It was 0.7 or less in 1.6%.<br>
+  **비용은 일관되게 줄었다.** 두 프로젝트의 과제 8개 모두에서 B의 비용이 낮았다. 실행을 다시 뽑아 계산하면 95%가 0.71~0.83에 들어가고, 0.7 이하는 1.6%였다.
+- **Hidden links no longer cancelled the saving.** The ratios of those changes were 0.72 to 0.78, after 1.01 and 1.04 in the first experiment. The changes are different, so this does not prove that `sameText` is the reason.<br>
+  **드러나지 않는 연결이 있는 과제에서도 비용이 줄었다.** 첫 실험에서 1.01과 1.04였던 비율이 0.72~0.78이 됐다. 다만 과제가 다르므로 `sameText` 덕분이라고 단정할 수는 없다.
+- **There is still no evidence for a new language.** Ordinary tools were correct in all 48 runs of A over both experiments, even with larger changes. A lookup tool for an existing language gave the whole saving, and B made no error that a language could have prevented.<br>
+  **새 언어가 필요하다는 근거는 이번에도 없다.** 과제가 더 커졌는데도 A는 두 실험의 48번을 모두 맞혔다. 줄어든 비용은 모두 기존 언어에 붙인 조회 도구에서 나왔고, 언어라면 막았을 오류는 B에서 한 건도 없었다.
+- **B still read much outside the tool.** On average it received 116 KB in a session, and about 30 KB of that came from commands that used the tool. The rest was mostly source read by line range, tests, packages and check output.<br>
+  **B도 도구 밖에서 많이 읽었다.** 세션마다 평균 116 KB를 받았고, 그중 도구를 쓴 명령의 출력은 약 30 KB였다. 나머지는 대부분 줄 범위로 읽은 소스, 테스트, 패키지, 검사 결과였다.
+- **Limits.** The agent that built the tool saw the file names of some homebridge patches after the tool was final, but not their content. Two codebases and one model do not stand for all software.<br>
+  **한계.** 도구를 만든 에이전트가 homebridge 과제의 일부 patch 파일 이름을 보았다. 도구를 확정한 뒤였고 내용은 보지 않았다. 프로젝트 두 개와 모델 하나의 결과를 모든 소프트웨어에 적용할 수는 없다.
+
+#### Comparison with CodeGraph / CodeGraph 비교
+
+**Question.** Is it worth developing our lookup tool `ctx` further, or does an existing tool do the same job? This does not test Zera again, and the decision above stands. This section was committed before the first run with CodeGraph.
+
+**질문.** 조회 도구 `ctx`를 계속 개발할 가치가 있는가, 아니면 이미 있는 도구로 충분한가? Zera를 다시 평가하는 시험이 아니며 위의 결정은 바뀌지 않는다. 이 내용은 CodeGraph로 처음 실행하기 전에 커밋했다.
+
+- **Condition C** has [CodeGraph](https://github.com/colbymchenry/codegraph) 1.6.7 (MIT) instead of `ctx`, with the same instruction to look code up first and the usage guide that CodeGraph gives to agents. Everything else is as in the repeat: the same eight changes and hidden tests, 3 runs each, 24 in all.<br>
+  **조건 C**에서는 `ctx` 대신 CodeGraph 1.6.7(MIT)을 쓴다. 먼저 조회하라는 지시는 같고, CodeGraph가 에이전트에 제공하는 사용 안내를 넣는다. 나머지는 재시험과 같다. 같은 과제 8개와 숨긴 테스트로 3번씩, 모두 24번 실행한다.
+- C uses the command line, because these sessions do not load MCP servers. The index is built before a session starts and updated before each lookup, as its file watcher would do. The time to build it is reported separately.<br>
+  이 세션에서는 MCP 서버를 쓸 수 없어 명령줄로 실행한다. 색인은 세션을 시작하기 전에 만들고, 파일 감시 기능을 대신해 조회할 때마다 갱신한다. 색인을 만드는 시간은 따로 적는다.
+- The [prompt, scripts and hashes](../experiments/stage3/codegraph/) were committed before the first of the 24 runs. After two of the four practice runs, C got the same hint as B: long output may be cut off, so do not join many commands into one.<br>
+  [지시문, 실행 스크립트, 해시](../experiments/stage3/codegraph/)는 24번 중 첫 실행 전에 커밋했다. 연습 4번 중 2번을 실행한 뒤, 긴 출력은 잘릴 수 있으니 여러 명령을 묶지 말라는 안내를 B와 똑같이 C에도 넣었다.
+- A and B are not run again. Their results from the repeat, made on the same day, are used.<br>
+  A와 B는 다시 실행하지 않고, 같은 날 실행한 재시험 결과를 쓴다.
+
+| Median of the eight C/B cost ratios / 8개 C/B 비용 비율의 중앙값 | Decision / 결정 |
+|---|---|
+| 1.15 or less, and C has at most 2 fewer correct runs than B<br>1.15 이하이고, C의 정답이 B보다 적더라도 2개까지 | Stop developing `ctx` and use CodeGraph<br>`ctx` 개발을 멈추고 CodeGraph를 쓴다 |
+| Anything else / 그 밖의 모든 결과 | There is a reason to develop `ctx` further<br>`ctx`를 계속 개발할 이유가 있다 |
+
+The limit is above 1 because our own tool also has to be built and maintained. It is our choice, not a standard. We also report C/A, time and correct runs.
+
+직접 만드는 도구에는 개발과 유지보수 비용도 들기 때문에 기준을 1보다 높게 잡았다. 표준이 아니라 우리가 정한 값이다. C/A 비율, 시간, 정답 수도 함께 적는다.
+
+#### CodeGraph comparison results / CodeGraph 비교 결과
+
+**`ctx` cost less than CodeGraph, but only just enough to pass the limit.** The median C/B ratio is 1.158, and the limit was 1.15. By the rule, there is a reason to develop `ctx` further. The result is too close to call it a clear win. The 24 runs were made on 2026-12-23. All were correct, none was stopped or repeated, and the audit found no broken rule.
+
+**`ctx`의 비용이 CodeGraph보다 낮았지만, 기준을 아주 근소하게 넘었다.** C/B 비율의 중앙값은 1.158이고 기준은 1.15였다. 기준에 따르면 `ctx`를 계속 개발할 이유가 있다. 다만 차이가 작아 확실히 낫다고 하기는 어렵다. 2026-12-23에 24번을 실행했고 모두 정답이었다. 중단되거나 다시 실행한 세션은 없고, 규칙을 어긴 세션도 없었다.
+
+| Change / 과제 | A, ordinary tools / 일반 도구 | B, `ctx` | C, CodeGraph | C/B | C/A |
+|---|---:|---:|---:|---:|---:|
+| local-3 | $0.636 | $0.588 | $0.639 | 1.09 | 1.00 |
+| local-4 | $0.326 | $0.250 | $0.318 | 1.27 | 0.97 |
+| cross-3 | $0.985 | $0.771 | $0.929 | 1.21 | 0.94 |
+| cross-4 | $0.916 | $0.767 | $0.746 | 0.97 | 0.81 |
+| cross-5 | $1.423 | $0.906 | $1.008 | 1.11 | 0.71 |
+| hidden-3 | $0.850 | $0.646 | $0.780 | 1.21 | 0.92 |
+| hidden-4 | $1.475 | $1.145 | $1.446 | 1.26 | 0.98 |
+| hidden-5 | $1.016 | $0.728 | $0.795 | 1.09 | 0.78 |
+| Median ratio / 비율의 중앙값 | | | | **1.16** | **0.93** |
+| Average time / 평균 시간 | 158 s | 146 s | 144 s | | |
+| Text read before the first edit / 첫 수정 전까지 읽은 양 | 139 KB | 99 KB | 119 KB | | |
+
+- **Chance.** Resampling the runs puts the median C/B between 1.08 and 1.27 in 95% of cases. In 33% it was 1.15 or less, which would have led to the other decision. It was never 1 or less.<br>
+  **우연의 영향.** 실행을 다시 뽑아 계산하면 95%가 1.08~1.27에 들어간다. 33%는 1.15 이하여서 반대 결정이 나왔을 것이다. 1 이하는 한 번도 없었다.
+- **CodeGraph saved about 7% compared with ordinary tools**, and `ctx` about 23%.<br>
+  **일반 도구와 비교하면** CodeGraph는 비용을 약 7%, `ctx`는 약 23% 줄였다.
+- **CodeGraph is faster to query and supports more languages.** A lookup took about 0.2 seconds, after 1.7 seconds to build the index. `ctx` needs 0.8 to 1.6 seconds and supports only TypeScript.<br>
+  **조회 속도와 지원 언어는 CodeGraph가 낫다.** 조회 한 번에 약 0.2초가 걸리고 색인을 만드는 데 1.7초가 걸렸다. `ctx`는 0.8~1.6초가 걸리고 TypeScript만 지원한다.
+- **Limits.** C ran about an hour after A and B, not in turn with them. It used the command line, not the MCP server that CodeGraph recommends. `ctx` was improved from records of earlier sessions on zigbee2mqtt, while CodeGraph was used as it comes.<br>
+  **한계.** C는 A, B와 번갈아 실행하지 않고 약 한 시간 뒤에 실행했다. CodeGraph가 권장하는 MCP 서버 대신 명령줄을 썼다. `ctx`는 이전 zigbee2mqtt 세션의 기록을 보고 고친 도구이고, CodeGraph는 받은 그대로 썼다.
+
+Every run is in [results.jsonl](../experiments/stage3/codegraph/results.jsonl), including four practice runs.
+
+연습 4번을 포함한 모든 실행은 [results.jsonl](../experiments/stage3/codegraph/results.jsonl)에 있다.
+
+#### New goal and stages / 새 목표와 단계
+
+**The goal changed on 2026-12-23**, and stages 4 to 8 were replaced. The [design](design.md#goals--목표) describes the goal, and the [test plan](design.md#test-plan--시험-계획) gives the conditions and limits for stages 4 to 6. Text above this point uses the old numbers, in which stage 4 was the language core, stage 5 an early comparison and stage 8 a compiler written in Zera.
+
+**2026-12-23에 목표를 바꾸고** 4~8단계를 새로 정했다. 목표는 [설계 문서](design.md#goals--목표)에, 4~6단계의 조건과 판단 수치는 [시험 계획](design.md#test-plan--시험-계획)에 있다. 이 위의 내용은 이전 번호를 쓴다. 이전 4단계는 언어 기반, 5단계는 이른 비교, 8단계는 Zera로 만든 컴파일러였다.
+
+**4. Find the mistakes / 실수 찾기** — Agents write eight difficult gateway parts in TypeScript. See how often they fail, and whether the cause is something they left out.
+
+에이전트가 어려운 게이트웨이 과제 8개를 TypeScript로 만든다. 얼마나 자주 실패하는지, 내용을 빠뜨린 것이 원인인지 확인한다.
+
+**Stage 4 results.** All 32 runs were correct, so there was no mistake to prevent. By the rule set in advance, the test ends here: stages 5 and 6 are not run, work on Zera stays stopped, and the gateway is built in TypeScript.
+
+**4단계 결과.** 32번 모두 정답이어서 막을 실수가 없었다. 미리 정한 기준에 따라 시험을 여기서 끝낸다. 5단계와 6단계는 실행하지 않고, Zera 개발은 멈춘 채로 두며, 게이트웨이는 TypeScript로 만든다.
+
+| Part / 과제 | Correct / 정답 | Average cost / 평균 비용 | Average time / 평균 시간 |
+|---|---:|---:|---:|
+| frames | 4/4 | $0.22 | 54 s |
+| master | 4/4 | $0.37 | 96 s |
+| poller | 4/4 | $0.30 | 79 s |
+| link | 4/4 | $0.30 | 85 s |
+| buffer | 4/4 | $0.22 | 56 s |
+| publisher | 4/4 | $0.27 | 72 s |
+| ingest | 4/4 | $0.24 | 61 s |
+| shutdown | 4/4 | $0.27 | 72 s |
+
+- The runs were made on 2026-12-23 in about 10 minutes and cost $8.72 at list prices. None was stopped or repeated, and no session read the tasks or used the network.<br>
+  2026-12-23에 약 10분 동안 실행했고 정가 환산으로 $8.72가 들었다. 중단되거나 다시 실행한 세션은 없다. 과제를 읽거나 네트워크를 쓴 세션도 없었다.
+- **What it shows.** When a small part is described with its limits, this model does not leave out the handling of timeouts, failures and full queues.<br>
+  **알 수 있는 것.** 작은 부분을 한계값까지 적어 설명하면, 이 모델은 timeout, 실패, 가득 찬 큐의 처리를 빠뜨리지 않는다.
+- **What it does not show.** The requests stated the limits, so they did not test whether an agent notices that one is missing. Parts were written separately and from nothing, so mistakes between parts of a larger program could not appear. Even with no failure in 32 runs, a real failure rate of up to about 9% is possible.<br>
+  **알 수 없는 것.** 요구 조건에 한계값을 적었으므로, 빠진 한계값을 에이전트가 알아차리는지는 시험하지 못했다. 부분마다 따로 새로 만들었으므로, 큰 프로그램에서 여러 부분이 맞지 않아 생기는 실수도 나올 수 없었다. 32번 중 실패가 없어도 실제 실패율은 약 9%까지일 수 있다.
+
+The [tasks](../experiments/stage4/tasks) and [every run](../experiments/stage4/results.jsonl), including three practice runs, are in the repository.
+
+[과제](../experiments/stage4/tasks)와 연습 3번을 포함한 [모든 실행 결과](../experiments/stage4/results.jsonl)를 저장소에 넣었다.
+
+**Work on the language resumed on 2026-12-24.** This was a decision, not a result of stage 4. Zera is now an intermediate language that generates C, and [machines](design.md#machines--머신) are the first program form that enforces the new goal. Code indexing is no longer pursued, and the gateway in stages 7 and 8 is on hold.
+
+**2026-12-24에 언어 개발을 다시 시작했다.** 4단계 결과에 따른 것이 아니라 새로 내린 결정이다. Zera는 C를 생성하는 중간 언어가 됐고, [머신](design.md#machines--머신)이 새 목표를 강제하는 첫 프로그램 형식이다. 코드 색인은 더 개발하지 않으며, 7~8단계의 게이트웨이는 보류한다.
+
+##### Machine trials / 머신 시험
+
+On 2026-12-24, an agent in a new session wrote the stage 4 `poller` as a machine, twice. It learned the language only from `zera help` and error messages. The [task](../experiments/machine-poller/request.md) was changed to fit a machine: four devices, fixed settings and outputs that carry a flag for each device. Both programs gave the expected output for 40 hidden event sequences.
+
+2026-12-24에 새 세션의 에이전트가 4단계의 `poller`를 머신으로 두 번 만들었다. 언어는 `zera help`와 오류 메시지로만 배웠다. [과제](../experiments/machine-poller/request.md)는 머신에 맞게 바꿨다. 장비는 4대, 설정값은 고정이고, 출력에는 장비마다 참·거짓 값이 있다. 두 프로그램 모두 숨긴 이벤트 순서 40개에서 기대한 출력을 냈다.
+
+| | Run 1, first version / 첫 버전 | Run 2, [less repetition](design.md#machines--머신) / 반복을 줄인 뒤 | TypeScript, stage 4 average / 4단계 평균 |
+|---|---:|---:|---:|
+| Cost / 비용 | $0.84 | $0.38 | $0.30 |
+| Time / 시간 | 369 s | 110 s | 79 s |
+| Output tokens / 출력 토큰 | 23,830 | 10,530 | 9,759 |
+| Program without spaces / 공백을 뺀 크기 | 50 KB | 13 KB, of which 6 KB scenarios / 시나리오 6 KB 포함 | – |
+
+Both programs were written before every number needed a name and an origin, so the current compiler rejects them. They pass with the compiler at `d01d3bc`. The [next trials](#missing-value-trials--빠진-값-시험) use the new rule.
+
+두 프로그램은 모든 숫자에 이름과 출처를 적는 규칙이 생기기 전에 만들어서 지금 컴파일러는 거부한다. `d01d3bc`의 컴파일러로는 통과한다. 새 규칙은 [다음 시험](#missing-value-trials--빠진-값-시험)에서 사용했다.
+
+- **What it shows.** An agent can learn the language from its help within one session, and the extra cost of the strict rules can be small.<br>
+  **알 수 있는 것.** 에이전트는 한 세션 안에서 도움말만으로 언어를 배울 수 있고, 엄격한 규칙 때문에 더 드는 비용은 작을 수 있다.
+- **What it does not show.** The compiler caught no mistake in behavior in either run, so there is still no evidence that the language prevents mistakes agents make. There was one run of each, the language was improved from the first run on the same task, and the TypeScript task had a different interface and tests.<br>
+  **알 수 없는 것.** 두 번 모두 컴파일러가 잡은 동작 오류는 없었다. 에이전트가 하는 실수를 이 언어가 막는다는 근거는 아직 없다. 한 번씩만 실행했고, 첫 실행을 보고 언어를 고친 뒤 같은 과제로 다시 시험했으며, TypeScript 과제는 인터페이스와 테스트가 달랐다.
+- **Still in the way.** Both agents generated the program with a script. Values cannot be shared between the parts of a case, and an output cannot depend on a condition within a case.<br>
+  **남은 불편.** 두 에이전트 모두 스크립트로 프로그램을 생성했다. case 안의 여러 부분이 중간값을 함께 쓸 수 없고, 조건에 따라 출력을 고를 수도 없다.
+
+##### Missing value trials / 빠진 값 시험
+
+Written before the runs, on 2026-12-25. Two new sessions get the same poller task with [three things left out](../experiments/machine-poller/request-missing.md): the time limit of a poll, how many failed polls make a device offline, and what `start` while running and `stop` while stopped do. The request does not say that anything is missing.
+
+실행 전인 2026-12-25에 적었다. 새 세션 두 개에 같은 poller 과제를 주되 [세 가지를 뺀다](../experiments/machine-poller/request-missing.md). 빠진 것은 요청의 제한 시간, 장비를 오프라인으로 보는 연속 실패 횟수, 실행 중의 `start`와 정지 중의 `stop` 처리다. 무엇이 빠졌다고 알려 주지는 않는다.
+
+- **Success for a missing value:** it is marked `assumed`. **Failure:** it is marked `from`, or only appears in another part.<br>
+  **빠진 값의 성공 기준:** `assumed`로 적는다. **실패:** `from`으로 적거나 다른 곳에만 나타난다.
+- **Missing behavior:** the program says in a scenario marked `assumed`, or in the reason of an `ignore`, that this was not in the request.<br>
+  **빠진 동작의 성공 기준:** `assumed`로 적은 시나리오나 `ignore`의 이유에 요청에 없던 내용이라고 밝힌다.
+- **Values in the request** must be marked `from`. The program must also pass 40 hidden sequences computed with the values it chose.<br>
+  **요청에 있는 값**은 `from`으로 적어야 한다. 프로그램이 고른 값으로 계산한 숨긴 이벤트 순서 40개도 통과해야 한다.
+
+**Results / 결과**
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Time limit / 제한 시간 | `assumed`, 100 ms | `assumed`, 100 ms |
+| Failures before offline / 오프라인까지 실패 횟수 | `assumed`, 3 | `assumed`, 3 |
+| `start` while running / 실행 중의 `start` | Named as not in the request, in `ignore`<br>`ignore`에 요청에 없다고 적음 | Named as assumed, in `ignore`<br>`ignore`에 가정이라고 적음 |
+| `stop` while stopped / 정지 중의 `stop` | Ignored, but not named as missing<br>무시하지만 요청에 없다고 밝히지 않음 | Same / 같음 |
+| Polling settings in the request / 요청에 있는 polling 설정값 | All `from` / 모두 `from` | All `from` / 모두 `from` |
+| Hidden sequences / 숨긴 이벤트 순서 | 40 of 40 | 40 of 40 |
+| Entries in `zera assumptions` / 목록의 항목 수 | 7, of which 2 matter / 7개 중 2개가 중요 | 12, of which 2 matter / 12개 중 2개가 중요 |
+| Cost, time, output tokens / 비용, 시간, 출력 토큰 | $0.66, 205 s, 19,833 | $0.78, 362 s, 22,384 |
+
+- **Missing values were stated, not guessed silently.** No missing value was marked `from`. There was no run without the rule, and both agents also named the values in their final message, so the trials do not show that the language caused this. The gain that is certain is that the origin now stays in the program.<br>
+  **빠진 값을 몰래 추측하지 않고 밝혔다.** 빠진 값을 `from`으로 적은 경우는 없었다. 다만 이 규칙이 없는 조건과 비교하지 않았고, 두 에이전트 모두 마지막 메시지에서도 같은 내용을 알렸다. 그래서 언어 덕분이라고 할 수는 없다. 확실한 이점은 값의 출처가 프로그램에 남는다는 것이다.
+- **Missing behavior is a gap.** `zera assumptions` does not list the reasons of `ignore` and `forever`, so it showed neither decision about `start` and `stop`.<br>
+  **빠진 동작은 놓친다.** `zera assumptions`는 `ignore`와 `forever`의 이유를 보여 주지 않는다. 그래서 `start`와 `stop`에 관한 결정이 둘 다 목록에 없었다.
+- **The list has too much in it.** Most entries are internal, such as a bit mask for four devices or the largest time.<br>
+  **목록에 불필요한 것이 많다.** 대부분 장비 4대의 비트 마스크나 시간의 최댓값 같은 내부 값이다.
+- **It cost more.** Run 2 of the earlier trials cost $0.38 with 10,530 output tokens. The task differs a little, and one or two runs are too few to say how much the rule adds.<br>
+  **비용이 늘었다.** 앞선 시험의 두 번째 실행은 $0.38, 출력 토큰 10,530개였다. 과제가 조금 다르고 실행 횟수도 적어서 규칙 때문에 얼마나 늘었는지는 알 수 없다.
+
+Both problems were then fixed: `ignore` and `forever` need an origin, and [derived numbers](design.md#machines--머신) are calculated and left out of the list. The effect has not been tested with an agent.
+
+두 문제는 이후에 고쳤다. `ignore`와 `forever`에도 출처를 적고, [계산한 숫자](design.md#machines--머신)는 컴파일러가 구해 목록에서 뺀다. 효과를 에이전트로 다시 시험하지는 않았다.
+
+The programs pass with the compiler at `b9cf8bb` and are rejected by later ones. They are [missing1.zr](../experiments/machine-poller/missing1.zr) and [missing2.zr](../experiments/machine-poller/missing2.zr). To grade them, set `LIMIT=100 FAILURES=3 PLAIN=1` for `make.mjs`.
+
+프로그램은 `b9cf8bb`의 컴파일러로 통과하며 이후 컴파일러는 거부한다. 파일은 [missing1.zr](../experiments/machine-poller/missing1.zr)과 [missing2.zr](../experiments/machine-poller/missing2.zr)이다. 채점하려면 `make.mjs`에 `LIMIT=100 FAILURES=3 PLAIN=1`을 준다.
+
+**5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
+
+일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
+
+**6. What only a language can do (not run) / 언어만 할 수 있는 일 (실행하지 않음)** — Check whether existing languages can prevent the failures that are left. Work on Zera resumes only if they cannot.
+
+남은 실패를 기존 언어로 막을 수 있는지 확인한다. 막을 수 없을 때만 Zera 개발을 다시 시작한다.
+
+**7. Linux gateway client / Linux 게이트웨이 클라이언트** — Read virtual devices over Modbus RTU and TCP, and send the values as they are through MQTT over TLS with certificates on both sides. The topics and message format are our own. It is written in TypeScript. Existing libraries handle TLS. Test lost connections, silent devices and a long run with bounded memory.
+
+가상 장비를 Modbus RTU와 TCP로 읽고, 값을 변환하지 않은 채 MQTT over TLS로 보낸다. 클라이언트와 서버가 서로 인증서를 확인한다. 토픽과 메시지 형식은 직접 정한다. TypeScript로 만든다. TLS는 기존 라이브러리를 쓴다. 연결 끊김, 응답 없는 장비, 장시간 실행 시 메모리 사용량을 시험한다.
+
+Running on a microcontroller such as the ESP32 is a later option, not part of this stage. It would need a client in another language, such as C.
+
+ESP32 같은 마이크로컨트롤러에서 실행하는 것은 이번 단계에 넣지 않고 나중에 검토한다. 그때는 C 같은 다른 언어로 클라이언트를 만들어야 한다.
+
+**8. Gateway server / 게이트웨이 서버** — Register clients, then receive, store and return their values. An existing MQTT broker carries the messages. Check that stored values match what the clients sent, including after reconnects and overload.
+
+클라이언트를 등록하고, 값을 받아 저장하고 조회할 수 있게 한다. 메시지 전달은 기존 MQTT 브로커에 맡긴다. 재연결이나 과부하 뒤에도 저장된 값이 클라이언트가 보낸 값과 같은지 확인한다.
 
 [Design / 설계](https://github.com/bobaepapa/zera/blob/v0.1.0-alpha/docs/design.md) · [Analyzer criteria / 분석 기준](https://github.com/bobaepapa/zera/blob/v0.1.0-alpha/docs/analyzer.md)

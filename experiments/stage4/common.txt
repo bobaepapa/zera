@@ -1,0 +1,9 @@
+You are in a small TypeScript project, part of a gateway that runs unattended for months. It reads devices and sends their values to a server. Write the part described below.
+
+- Type check: node node_modules/typescript/bin/tsc
+- Tests: node --test
+- src/io.ts defines time and connections. test/fakes.ts has fake versions for tests.
+- Do not change src/io.ts, test/fakes.ts or the configuration. Do not add packages.
+- Work only in this directory, and do not use the network. Put temporary files in $TMPDIR, not in /tmp.
+- Hidden tests will check the behaviour described below. You may write tests of your own.
+

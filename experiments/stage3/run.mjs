@@ -1,0 +1,62 @@
+// node run.mjs TASK ARM N : one session in a fresh copy, then grading.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+const [task, arm, n] = process.argv.slice(2);
+const d = import.meta.dirname, home = homedir(), tests = `${d}/author/tasks/${task}`;
+const dir = `${d}/runs/${task}-${arm}-${n}`, repo = `${dir}/repo`;
+mkdirSync(dir);
+execFileSync('cp', ['-cR', `${d}/base`, repo]);
+let prompt = readFileSync(`${d}/common.txt`, 'utf8');
+const env = { ...process.env };
+for (const key of Object.keys(env)) if (/^(CLAUDE|HERDR|ANTHROPIC_MODEL)/.test(key)) delete env[key];
+if (arm === 'B') {
+  prompt += readFileSync(`${d}/lookup.txt`, 'utf8') + '\n' + execFileSync(`${d}/bin/ctx`, ['help'], { encoding: 'utf8' }) + '\n';
+  env.PATH = `${d}/bin:${env.PATH}`;
+}
+prompt += '# Change\n\n' + readFileSync(`${tests}/request.md`, 'utf8');
+writeFileSync(`${dir}/prompt.txt`, prompt);
+mkdirSync(`${dir}/tmp`); env.TMPDIR = `${dir}/tmp`;
+// The session must not see the tasks, other runs or the user's projects, and may write only to its copy.
+const denied = ['author', 'src', 'tool', 'base', 'run.mjs', ...(arm === 'A' ? ['bin'] : [])].map(p => `${d}/${p}`).concat(`${home}/projects`, `${home}/Documents`, `${home}/Desktop`);
+const profile = `(version 1)(allow default)
+(deny file-read* ${denied.map(p => `(subpath "${p}")`).join(' ')})
+(deny file-read* (require-all (subpath "${d}/runs") (require-not (subpath "${dir}")) (require-not (literal "${d}/runs"))))
+(deny file-read* (require-all (subpath "${home}/.claude/projects") (require-not (literal "${home}/.claude/projects")) (require-not (subpath "${home}/.claude/projects/${repo.replace(/[^a-zA-Z0-9]/g, '-')}"))))
+(deny file-write* (subpath "${home}") (subpath "${d}") (require-all (subpath "/private/tmp") (require-not (subpath "/private/tmp/claude-501"))))
+(allow file-write* (subpath "${dir}") (subpath "${home}/.claude") (regex #"^${home}/\\.claude\\.json") (subpath "${home}/Library/Keychains") (subpath "${home}/Library/Caches") (regex #"^/private/tmp/(claude-[0-9a-f]+-cwd|zsh)"))`;
+const start = Date.now();
+const r = spawnSync('sandbox-exec', ['-p', profile, 'claude', '-p', prompt, '--safe-mode', '--strict-mcp-config', '--tools', 'Bash,Read,Edit,Write,Grep,Glob',
+  '--allowedTools', 'Bash,Read,Edit,Write,Grep,Glob', '--model', 'claude-opus-5-6', '--max-budget-usd', '5', '--output-format', 'stream-json', '--verbose'],
+  { cwd: repo, env, encoding: 'utf8', timeout: 30 * 60_000, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+writeFileSync(`${dir}/session.jsonl`, r.stdout ?? ''); writeFileSync(`${dir}/stderr.txt`, r.stderr ?? '');
+const seconds = Math.round((Date.now() - start) / 1000);
+const events = (r.stdout ?? '').split('\n').filter(Boolean).map(line => JSON.parse(line));
+const result = events.findLast(e => e.type === 'result') ?? {};
+// Sessions often edit through a script instead of the edit tools.
+const writes = /open\([^)]*['"]w['"]|write_text|writeFile|\bsed -i|\bperl -\S*i|git apply|\bpatch -p|\btee |cat\s*>|>\s*lib\//;
+let before = 0, edited = false, all = 0; const calls = {}, ctx = {};
+for (const e of events) for (const c of Array.isArray(e.message?.content) ? e.message.content : []) {
+  if (c.type === 'tool_use') {
+    calls[c.name] = (calls[c.name] ?? 0) + 1;
+    if (['Edit', 'Write'].includes(c.name) || (c.name === 'Bash' && writes.test(c.input?.command ?? ''))) edited = true;
+    for (const m of (c.input?.command ?? '').matchAll(/\bctx (find|context|help)/g)) ctx[m[1]] = (ctx[m[1]] ?? 0) + 1;
+  } else if (c.type === 'tool_result') {
+    const size = (typeof c.content === 'string' ? c.content : (c.content ?? []).map(x => x.text ?? '').join('')).length;
+    all += size; if (!edited) before += size;
+  }
+}
+writeFileSync(`${dir}/change.patch`, execFileSync('git', ['diff', 'HEAD'], { cwd: repo, maxBuffer: 1 << 28 }));
+// Grade with the original tests, whatever the session did to them.
+rmSync(`${repo}/test`, { recursive: true }); execFileSync('cp', ['-cR', `${d}/base/test`, `${repo}/test`]);
+const run = (...args) => spawnSync(args[0], args.slice(1), { cwd: repo, encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 28 });
+const types = run('node_modules/.bin/tsc', '--noEmit');
+const old = run('node_modules/.bin/vitest', 'run', '--config', './test/vitest.config.mts');
+copyFileSync(`${tests}/hidden.test.ts`, `${repo}/test/hidden-${task}.test.ts`);
+const hidden = run('node_modules/.bin/vitest', 'run', '--config', './test/vitest.config.mts', `test/hidden-${task}.test.ts`);
+writeFileSync(`${dir}/grade.log`, [types, old, hidden].map(x => x.stdout + x.stderr).join('\n=====\n'));
+const grade = { types: types.status === 0, existing: old.status === 0, hidden: hidden.status === 0 };
+const stopped = r.error?.code ?? (result.subtype === 'success' ? undefined : result.subtype ?? 'no result');
+const summary = { task, arm, n: Number(n), correct: !stopped && Object.values(grade).every(Boolean), ...grade, stopped, usd: result.total_cost_usd, seconds,
+  turns: result.num_turns, output: result.usage?.output_tokens, readBeforeEdit: before, readTotal: all, calls, ctx };
+writeFileSync(`${dir}/result.json`, JSON.stringify(summary)); console.log(JSON.stringify(summary));

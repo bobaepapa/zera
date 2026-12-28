@@ -10,13 +10,14 @@ import { context, type Linked, type Part } from './context.mts';
 import { applyChanges, findPart, isStream, object, setPart } from './edit.mts';
 import { find } from './find.mts';
 import { commands, graphValues, help, instructions } from './help.mts';
+import { compileMachine, isMachine, Problems } from './machine.mts';
 import { streamDriver } from './stream.mts';
 
 type Kind = 'bytes' | 'u16' | 'bool';
 type Block = Record<string, unknown>;
 type Value = number | boolean | Buffer;
 type Frame = { input?: Buffer; acc?: number; byte?: number; values: Map<string, Value> };
-type Types = { types: Map<string, Kind>; nodeTypes?: Map<string, string> };
+type Types = { types: Map<string, Kind>; nodeTypes?: Map<string, string>; results?: Map<string, unknown> };
 type Expression = { type: Kind; evaluate: (frame: Frame) => Value };
 
 function fail(id: string, reason: string): never {
@@ -161,7 +162,11 @@ function compile(program: Block) {
   return { main, types };
 }
 
-function prepare(path: string, program: Block) {
+function prepare(path: string, program: Block, draft = false) {
+  if (isMachine(program)) {
+    const machine = compileMachine(program, draft);
+    return { program, types: new Map<string, Kind>(), machine, results: machine.results };
+  }
   if (!Object.hasOwn(program, 'stream')) return { program, ...compile(program) };
   const { checksum } = program;
   if (typeof checksum !== 'string' || !/^[\w-]+\.zr$/.test(checksum)) throw Error('Expected sibling checksum graph');
@@ -172,7 +177,7 @@ function prepare(path: string, program: Block) {
 
 async function cli(args: string[]) {
   const arity = new Map([
-    ['check', [2]], ['run', [3]], ['get', [2, 3]], ['context', [3]], ['set', [4]], ['edit', [3]], ['analyze', [3]], ['build', [4]],
+    ['check', [2]], ['run', [3]], ['get', [2, 3]], ['context', [3]], ['set', [4]], ['edit', [3]], ['analyze', [3]], ['build', [4]], ['assumptions', [2, 3]],
   ]);
   const [command, path, arg, replacement] = args;
   if (command === 'help') {
@@ -184,24 +189,35 @@ async function cli(args: string[]) {
     throw Error('Usage: zera ' + [...commands.values()].map(({ form }) => form).join(' | '));
   }
   if (command === 'build' || command === 'run') {
-    const plan = prepare(path, readProgram(path));
-    if (command === 'run' && !('driver' in plan)) {
+    const plan = prepare(path, readProgram(path), command === 'run');
+    const machine = 'machine' in plan ? plan.machine : undefined;
+    if (machine?.incomplete.length) console.error(JSON.stringify({ warning: 'zera check still finds ' + new Problems(machine.incomplete).message }));
+    if (command === 'run' && !('driver' in plan) && !('machine' in plan)) {
       if (!/^(?:[0-9a-f]{2})*$/i.test(arg)) throw Error('Expected hexadecimal byte pairs');
       const result = plan.main.evaluate({ input: Buffer.from(arg, 'hex'), values: new Map() });
       console.log('0x' + Number(result).toString(16).toUpperCase().padStart(4, '0'));
       return;
     }
-    const { build } = await import('./native.mts');
+    const { build, buildMachine, outputPath } = await import('./native.mts');
     const driver = 'driver' in plan ? plan.driver : undefined;
     if (command === 'build') {
+      if (machine && replacement.endsWith('.c')) {
+        writeFileSync(outputPath([path], replacement), machine.code);
+        return;
+      }
+      if (machine) {
+        buildMachine(path, replacement, machine);
+        return;
+      }
       const sources = 'source' in plan ? [path, plan.source] : [path];
       build(sources, replacement, plan.program, plan.types, driver);
       return;
     }
     const dir = mkdtempSync(join(tmpdir(), 'zera-run-'));
     try {
-      const binary = join(dir, 'stream');
-      build([path], binary, plan.program, plan.types, driver);
+      const binary = join(dir, 'program');
+      if (machine) buildMachine(path, binary, machine);
+      else build([path], binary, plan.program, plan.types, driver);
       const result = spawnSync(binary, [arg], { stdio: 'inherit' });
       if (result.error) throw result.error;
       process.exitCode = result.status ?? 2;
@@ -213,7 +229,7 @@ async function cli(args: string[]) {
   if (command === 'analyze') {
     const { analyze } = await import('./analyze.mts');
     const graph = readProgram(path);
-    if (isStream(graph)) throw Error('analyze takes a checksum graph. For a stream program, use: zera run file log');
+    if (isStream(graph) || isMachine(graph)) throw Error('analyze takes a checksum graph. For a stream program, use: zera run file log');
     const { main } = compile(graph);
     const report = await analyze(arg, input => main.evaluate({ input, values: new Map() }) === 0);
     console.log(JSON.stringify(report));
@@ -232,7 +248,13 @@ async function cli(args: string[]) {
   }
   const program = readProgram(path);
   if (command === 'get') console.log(JSON.stringify(describe(path, program, arg)));
-  else if (command === 'find') {
+  else if (command === 'assumptions') {
+    if (!isMachine(program)) throw Error('assumptions takes a machine');
+    if (arg !== undefined && arg !== 'all') throw Error('Expected all, got ' + arg);
+    const { origins } = compileMachine(program, true);
+    const listed = arg === 'all' ? { origins } : { assumptions: origins.filter(({ assumed }) => assumed !== undefined) };
+    console.log(JSON.stringify({ count: Object.values(listed)[0].length, ...listed }));
+  } else if (command === 'find') {
     const plan = prepare(path, program);
     console.log(JSON.stringify(find(program, args.slice(2), id => describePart(program, plan, id))));
   } else if (command === 'context') console.log(JSON.stringify(explain(path, program, arg)));
@@ -315,7 +337,7 @@ function describe(path: string, program: Block, id?: string) {
 function explain(path: string, program: Block, id: string) {
   const part = findPart(program, id);
   const plan = prepare(path, program);
-  const { files, unread } = 'source' in plan
+  const { files, unread } = 'machine' in plan ? { files: [], unread: [] } : 'source' in plan
     ? { files: [{ file: String(program.checksum), program: plan.program }], unread: [] } : streamsUsing(path);
   function describe(target: string, linked?: Linked): Part {
     if (linked) return describePart(linked.program, { types: plan.types }, target);
@@ -361,12 +383,14 @@ function describePart(program: Block, plan: Types, id: string, part = findPart(p
   if (part.list) return { id };
   const type = !plan.nodeTypes ? plan.types.get(id)
     : id.startsWith('nodes.') ? plan.nodeTypes.get(id.slice('nodes.'.length)) : undefined;
-  return type ? { id, type, instruction: part.value } : { id, value: part.value };
+  const result = plan.results?.has(id) ? { result: plan.results.get(id) } : {};
+  return type ? { id, type, instruction: part.value } : { id, value: part.value, ...result };
 }
 
 try {
   await cli(process.argv.slice(2));
 } catch (error) {
-  console.error(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
+  const problems = error instanceof Problems ? { problems: error.problems } : {};
+  console.error(JSON.stringify({ error: error instanceof Error ? error.message : String(error), ...problems }));
   process.exitCode = 2;
 }

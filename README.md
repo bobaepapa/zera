@@ -1,11 +1,13 @@
 # Zera
 
-**A programming language designed for AI agents to understand instantly.**
-(AI 에이전트가 맥락을 즉시 파악하도록 설계한 프로그래밍 언어)
+**A programming language in which AI agents state things explicitly instead of guessing.**
+(AI 에이전트가 추측하지 않고 명시할 수 있게 하는 프로그래밍 언어)
 
 [![Linux](https://github.com/bobaepapa/zera/actions/workflows/linux.yml/badge.svg)](https://github.com/bobaepapa/zera/actions/workflows/linux.yml) · Alpha · [MIT](LICENSE)
 
 A Zera program is a typed graph stored as JSON. An agent looks up any part by ID together with the definitions it uses, changes it, and gets the edit checked before the file is saved. The same program compiles to a native binary.
+
+> **Zera is now an intermediate language.** It checks a program far more strictly than a person would put up with, then generates C for clang. [Machines](#machines) are the first program form built this way. In a [first trial](docs/progress.md#machine-trials--머신-시험), an agent learned it from the built-in help and wrote a correct program at a cost close to TypeScript. Whether it prevents mistakes that agents make is not yet known. An [earlier test](docs/progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for a stricter language to prevent in small, fully specified parts.
 
 ## Background
 
@@ -13,37 +15,51 @@ In 2016, AlphaGo beat Lee Sedol, one of the greatest Go players in the world. It
 
 Programming languages today are like the first AlphaGo: built on human experience. They evolved to be convenient for people and to prevent human mistakes. Zera started from the expectation that a different kind of language is coming: **one made only for AI agents.**
 
-## Why Zera
+## The problems Zera solves · Zera가 해결하려는 문제
 
-Existing languages evolved for people. Portability, protection from human mistakes and reuse save human effort, often at some cost in productivity or performance. Agents have a different strength: they take in context far faster than people, as long as it reaches them directly. **Zera is designed to deliver that context instantly.**
+Existing languages evolved for people. This is what makes them hard for an agent, most important first. **This list is the fixed reference of the project.** Plans, program forms and features may change, but each must solve a problem on this list. The order is our judgment, not a measurement: a mistake that nobody notices comes before one that costs a retry.
 
-| When people write code | When agents write code |
-|---|---|
-| Context is learned once and remembered | Context is rebuilt in every new session |
-| Typing and remembering syntax is expensive | Reading and writing tokens is expensive |
-| One portable implementation saves effort | Generating one per target may be cheap |
-| Errors are explained in prose | Errors should name the exact node to fix |
+기존 언어는 사람에게 맞춰 발전했다. 아래는 그 때문에 에이전트가 겪는 문제를 중요한 순서로 정리한 것이다. **이 목록은 프로젝트의 변하지 않는 기준이다.** 계획, 프로그램 형식, 기능은 바뀔 수 있지만 모두 이 목록의 문제를 풀어야 한다. 순서는 측정한 결과가 아니라 판단이다. 아무도 알아차리지 못하는 실수를 다시 하면 되는 실수보다 앞에 두었다.
 
-Existing languages store a program as text files laid out for human readers. That can cost an agent at every step of a change:
+| | Problem / 문제 | What happens to an agent / 에이전트가 겪는 일 | Zera today / 지금 Zera |
+|---|---|---|---|
+| | **1. It has to guess / 추측해야 한다** | | |
+| 1.1 | Reasons are not written down<br>값과 결정의 이유가 없다 | Cannot tell whether `timeout = 200` was required or made up<br>`timeout = 200`이 요구 조건인지 임의로 정한 값인지 모른다 | ✅ Every number except 0 and 1 has an origin<br>0과 1을 뺀 모든 숫자에 출처를 적는다 |
+| 1.2 | Missing cases are not reported<br>빠뜨린 처리를 알려 주지 않는다 | An event, timeout or failure nobody handled still compiles<br>이벤트, timeout, 실패 처리가 빠져도 컴파일된다 | ✅ Every mode handles every event and has a longest wait<br>모드마다 모든 이벤트와 최대 대기 시간을 적는다 |
+| 1.3 | Units, limits and conditions of use are not in the declaration<br>단위, 범위, 사용 조건이 선언에 없다 | Reads the whole implementation, or mixes 0.1 V with 1 V<br>구현까지 읽거나 0.1 V와 1 V를 혼동한다 | 🔶 Ranges are proven and units are compared. Whether a scale is right is not checked, and conditions of use are not covered<br>범위는 증명하고 단위는 비교한다. 환산 값이 맞는지는 확인하지 못하고, 사용 조건은 아직 다루지 않는다 |
+| 1.4 | Time and order are hidden<br>시간과 실행 순서가 드러나지 않는다 | Late replies and races are hard to see and to repeat<br>늦게 온 응답이나 경쟁 상태를 알아보거나 재현하기 어렵다 | 🔶 Time is an input, but only within one machine<br>시간을 입력으로 다루지만 머신 하나 안에서만 된다 |
+| | **2. Things disagree without notice / 모르는 사이에 어긋난다** | | |
+| 2.1 | Requirements, code and tests are kept apart<br>요구 조건, 구현, 테스트가 흩어져 있다 | Has to check separately whether they still agree<br>서로 맞는지 따로 확인해야 한다 | 🔶 Kept in one program, and each requirement needs a scenario. Whether the scenario really shows it is not checked<br>한 프로그램에 있고 요구 조건마다 시나리오가 필요하다. 시나리오가 그 조건을 제대로 보여 주는지는 확인하지 못한다 |
+| 2.2 | Dependencies are implicit<br>의존 관계가 드러나지 않는다 | Has to work out what a change affects, through globals, pointers and callbacks<br>전역 상태, 포인터, callback을 따라가며 영향 범위를 추론한다 | 🔶 `context` shows them, within one program<br>`context`로 볼 수 있지만 프로그램 하나 안에서만 된다 |
+| 2.3 | Errors are allowed silently<br>잘못된 동작을 조용히 허용한다 | Overflow, conversions and uninitialized values give wrong results<br>overflow, 형 변환, 초기화 누락으로 결과가 틀린다 | ✅ Refused by the compiler<br>컴파일러가 거부한다 |
+| 2.4 | Passing tests do not show what was not tested<br>테스트를 통과해도 무엇을 확인하지 않았는지 모른다 | Cannot tell whether a change is really correct<br>제대로 고쳤는지 확신할 수 없다 | 🔶 Every case, both sides of every `if` and every assignment are tested, but not every limit<br>모든 case, `if`의 양쪽, 대입을 시험하지만 모든 한계값을 시험하지는 않는다 |
+| | **3. It has to read again / 다시 읽어야 한다** | | |
+| 3.1 | Code is managed in files<br>코드를 파일 단위로 관리한다 | Opens many files to change one function<br>함수 하나를 고치려고 여러 파일을 읽는다 | ✅ One program without modules, read by part<br>모듈 없는 프로그램 하나를 부분별로 읽는다 |
+| 3.2 | Context is limited<br>컨텍스트에 한계가 있다 | Reads the same code again, in every new session<br>이미 읽은 코드를 새 세션마다 다시 읽는다 | 🔶 `find` and `context` return only the related parts. Large programs are not measured<br>`find`와 `context`가 관련된 부분만 보여 준다. 큰 프로그램에서는 측정하지 않았다 |
+| 3.3 | Compiler errors need interpretation<br>컴파일 오류를 해석해야 한다 | One cause gives many errors, or a new one after each fix<br>원인 하나에 오류가 여러 개 나거나, 고칠 때마다 새 오류가 나온다 | 🔶 Problems are listed together with their IDs. Some appear only after others are fixed<br>문제를 ID와 함께 한꺼번에 알린다. 일부는 다른 문제를 고친 뒤에 나온다 |
+| | **4. The form gets in the way / 표현 방식이 방해된다** | | |
+| 4.1 | Source code is text<br>소스 코드가 텍스트다 | Works out syntax and structure again each time<br>문법과 구조를 반복해서 해석한다 | ✅ The program is structured data (JSON)<br>프로그램이 구조화된 데이터(JSON)다 |
+| 4.2 | Edits match strings<br>문자열을 찾아 수정한다 | Searches for the place and writes nearby code again<br>위치를 찾고 주변 코드를 다시 쓴다 | ✅ Edits name an ID and are checked before saving<br>ID로 수정하고 저장하기 전에 검사한다 |
+| 4.3 | Syntax is made for people<br>문법이 사람 중심이다 | Spends tokens on readability<br>가독성을 위한 표현에 토큰을 쓴다 | ❌ Not solved. The strict rules make programs longer<br>해결하지 못했다. 엄격한 규칙 때문에 오히려 길어진다 |
 
-- **Building context.** One function rarely explains itself. To change it safely, an agent follows imports to types, helpers and configuration, then looks for callers, often opening many files to use a few lines from each. The links between them are names in text, so the agent has to work out what each name refers to. Much of this is repeated in a new session, and everything read takes up limited context.
-- **Finding the exact spot.** Search returns matching text, not meaning. The same name can appear in comments, tests and unrelated code, and the agent reads around each match to rule it out.
-- **Making the edit.** Common edit tools match exact text or line numbers. A small change means repeating nearby code, and the edit can fail if the text has shifted or appears twice.
-- **Checking the result.** The edit is usually saved first and checked later by a separate compiler or test run. One mistake can produce many errors, and each retry adds more output to read.
+✅ enforced or available · 🔶 partly · ❌ not solved. The marks for groups 1 and 2 are about [machines](#machines). They describe what the compiler does, **not a measured benefit**: no trial has yet shown that agents make fewer mistakes with Zera.
 
-Language servers and structured edit tools reduce some of these costs, but the source is still text. Zera makes the typed graph itself the source: every part has an ID, an agent can read one node at a time, and a rejected edit never reaches the file. One command returns a node, the definitions it uses and the IDs that use it, so the agent does not have to open files and trace names to learn what a change affects.
+✅ 적용됨 · 🔶 일부 · ❌ 미해결. 1번과 2번 묶음의 표시는 [머신](#machines)이 기준이다. 컴파일러가 하는 일을 나타낸 것이며 **효과를 측정한 결과가 아니다.** 에이전트의 실수가 실제로 줄었다고 확인한 시험은 아직 없다.
 
-Zera tests whether a language designed for the right-hand column is actually better. **That is still an open question**, and the roadmap is built to answer it early.
+Stricter languages and better tools solve part of this list too. They also have to suit people, who leave out what is tedious to write. For an agent, writing it down is a small burden. **Zera asks how much a language can require when no person has to write it.**
 
 ## Goals
 
-**The main goal is instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects, without parsing the rest of the program. The other goals follow from this one, and every later stage has to keep it true.
+**The main goal answers the first group of [problems](#the-problems-zera-solves--zera가-해결하려는-문제): an agent can state everything explicitly, so that no one has to guess**, neither the agent that writes a program nor the one that changes it later. Fewer bugs and less repeated analysis should follow, and both have to be measured.
+
+**A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** That includes the longest wait and what follows it, how each failure is handled, the largest size of every queue, and what each event does in each state. The [design](docs/design.md#goals--목표) has the full list and explains what a compiler cannot catch.
 
 The first adoption goal is to replace existing languages with Zera in two areas: **systems programming** and **backend development**.
 
 | Goal | How we measure it |
 |---|---|
-| **Instant context** | Tokens and lookups needed before the first correct edit, including documentation |
+| **Nothing left to guess** | How often finished programs still fail tests written independently |
+| Instant context | Tokens and lookups needed before the first correct edit, including documentation |
 | Cheaper edits | Tokens, retries and time to finish one verified change |
 | Cheaper fixes | Whether an error gives the location and, where possible, a failing input |
 | Fast programs | Run time and peak memory on the real target |
@@ -51,14 +67,42 @@ The first adoption goal is to replace existing languages with Zera in two areas:
 
 The aim is practical: replace existing languages early, one real workload at a time. Zera starts with a single workload, compares it with an existing language, and expands only when the results justify it. The [roadmap](#roadmap) breaks this into milestones, each with a condition for moving on.
 
+## Machines
+
+A machine reacts to events, changes its state and emits outputs. [rtu.zr](rtu.zr) reads a register over Modbus RTU, with a CRC check, a timeout and retries. The compiler refuses a machine unless:
+
+- every mode says what every event does and how long it may wait,
+- every number except 0 and 1 has a name, a unit and an origin: a requirement, an assumption with its reason, or a calculation from other numbers,
+- every ignored event and every wait without an end has an origin too,
+- every requirement has a scenario that shows it,
+- numbers that are added, subtracted, compared or assigned have the same unit, and every change of unit is written in the program,
+- every number has a range, and every calculation, array index and assignment is proven to stay inside it,
+- examples and scenarios run every case and both sides of every `if`,
+- every assignment matters: the compiler removes each one in turn, and some scenario must then fail.
+
+There are no modules, imports or declaration order. Problems are reported together, each with the ID of its part. Some appear only after others are fixed. The [design](docs/design.md#machines--머신) explains the rules and their limits.
+
+```console
+$ ./zera build rtu.zr -o rtu
+$ printf '0 request 1 16\n1000\n' | ./rtu
+0 send 1 3 0 16 0 1 133 207
+200 send 1 3 0 16 0 1 133 207
+400 send 1 3 0 16 0 1 133 207
+600 failed 1 16 timeout
+$ ./zera build rtu.zr -o rtu.c     # C to include in another program
+$ ./zera assumptions rtu.zr        # what no requirement says, for a person to approve
+{"count":3,"assumptions":[{"id":"settings.replyTimeout","value":200,"unit":"ms","assumed":"no requirement or device manual gives a time; 200 ms was chosen for the example"},...]}
+```
+
 ## What works today
 
 | Part | Status |
 |---|---|
 | Editing by ID | Read, add, replace or remove any part of a program, including rules, tables and reports. Several changes can be applied together. Types, references and cycles are checked before saving. If another command is saving the same file, an edit waits for up to 10 seconds. |
 | Finding parts | `find` prints the parts that match every given word, such as a name, an event or a value they read or change. More than 20 matches print only IDs. |
-| Context by ID | `context` returns one part, the definitions it uses, the rules that run before and after it, the meaning of its built-in names and what a change affects, including across files. |
+| Context by ID | `context` returns one part, the definitions it uses, the rules that run before and after it, the meaning of its built-in names and what a change affects, including across files. For a machine it includes the range and unit of every value the part uses. |
 | Built-in help | `help` explains every built-in name, how to write each part and how to write a list of changes. |
+| Machines | Checked, simulated and compiled through C. The native program must repeat every scenario before the build succeeds. |
 | CRC-16 program | [crc16.zr](crc16.zr) runs in the interpreter or as a native binary built through LLVM IR. |
 | Log analyzer | [analyzer.zr](analyzer.zr) matches Modbus RTU requests with responses and reports errors and latency. |
 | Reference | [analyze.mts](analyze.mts) implements the same analyzer in TypeScript. Tests compare the two. |
@@ -66,10 +110,10 @@ The aim is practical: replace existing languages early, one real workload at a t
 **Current limits**
 
 - The [edit commands](docs/design.md#edit-commands--수정-명령) cannot rename a part together with its references.
-- [`context`](docs/design.md#context--맥락-조회) shows what a part does, but not why it was written that way. A program has no place for descriptions.
+- [`context`](docs/design.md#context--맥락-조회) shows what a part does, but not why it was written that way. Only machines record where their numbers and scenarios come from.
 - A program is [one file](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나). Only the `checksum` graph is separate. Two versions of a program cannot be merged by ID yet.
 - If two commands `set` the same ID, the later one wins.
-- On a small program, one `context` result can be close to the size of the whole file. Larger programs have not been measured.
+- On a small program, one `context` result can be close to the size of the whole file. Larger Zera programs have not been measured.
 - [Keyed tables](docs/design.md#keyed-tables--키별-표) hold only u64 values, and their rows cannot be removed before the end of the file.
 - The log parser is handwritten C, and the compiler is written in TypeScript.
 - Tests use synthetic logs. Field captures and Linux performance have not been measured.
@@ -97,7 +141,7 @@ cp crc16.zr demo.zr
 ./zera edit demo.zr '[["add","main.zero",["u16",0]],["set","main.result",["fold","input","zero","update"]],["remove","main.seed"]]'
 
 # Test
-node --test test.mjs analyze.test.mjs zera.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
 ```
 
 A rejected edit leaves the file unchanged and exits with code 2:
@@ -114,24 +158,33 @@ crc16.zr ───── check ──┬── interpreter
                        └── LLVM IR ──┐
                                      ├── clang ── native binary
 analyzer.zr ── check ───── C rules ──┤
-watch.h (log parser and runtime) ────┘
+watch.h (log parser and runtime) ────┤
+rtu.zr ─────── check ───── C ────────┘
 ```
 
 ## Roadmap
 
+**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. The next step is to compare agents writing the same event-driven programs as machines and in TypeScript.
+
 Each stage has an exit condition. The next stage starts only when it is met.
+
+**Stage 4 ended the test of the new goal.** Agents wrote eight difficult gateway parts in TypeScript, and [all 32 runs were correct](docs/progress.md#new-goal-and-stages--새-목표와-단계). By the [limits set in advance](docs/design.md#test-plan--시험-계획), stages 5 and 6 are not run and work on Zera stopped until 2026-12-24.
 
 | Stage | Build | Done when |
 |---|---|---|
 | **0. Alpha** ✅ | Graph checks, interpreter, native build, log analyzer | Native and TypeScript analyzers agree on the test suite |
 | **1. Editable language** ✅ | Keyed tables, and adding, removing and editing every part of a program by ID | Per-device statistics can be added to `analyzer.zr` with the edit commands alone, with no compiler or runtime change |
 | **2. Complete context** ✅ | A wider `context` and a `help` command ([design](docs/design.md#context--맥락-조회)) | An agent in a new session makes three changes chosen in advance correctly, using only `zera` commands and without reading `.zr` files, documentation or compiler and runtime source |
-| **3. Edit-cost experiment** ← next | [`find`](docs/design.md#find--부분-찾기) ✅, then the same change requests given to agents in one Zera file, TypeScript split into files the usual way and one TypeScript file, on a small program as a baseline and on one with more than 100 rules | Results are published, including failures, and we decide whether to continue, redesign or stop |
-| **4. Systems programming** | Replay of sanitized field logs, Linux benchmarks, long-running input | Results match independently labeled logs and memory stays bounded |
-| **5. Backend development** | A live monitoring service using the same rules | Live and replayed results match, including after reconnects and overload |
-| **6. Self-hosting** | The Zera compiler written in Zera | The compiler builds itself and passes the same tests |
+| **3. Context experiment** ✅ limit not met | [`find`](docs/design.md#find--부분-찾기) ✅, then the same changes to a TypeScript backend by agents with and without a lookup tool like `find` and `context` | Results are published, including failures, and the [limits set in advance](docs/progress.md#stage-3-experiment--3단계-실험) decide whether to continue, redesign or stop |
+| **4. Find the mistakes** ✅ none found | Eight difficult gateway parts, written in TypeScript by agents | We know how often they fail, and whether the cause is something left out |
+| **5. Strict TypeScript** (not run) | The same kind of work with ordinary TypeScript, a checklist, and rules that reject incomplete code | We know whether strict rules in an existing language are enough |
+| **6. What only a language can do** (not run) | A list of the failures that are left, and what would prevent each one | Work on Zera resumes only if at least half need something existing languages cannot enforce in practice |
+| **7. Linux gateway client** | Reads virtual devices over Modbus RTU and TCP and sends their values unchanged through MQTT over TLS | Every value arrives unchanged, the client recovers from lost connections, and memory stays bounded in a long run |
+| **8. Gateway server** | Registers clients, then receives, stores and returns their values | Stored values match what the clients sent, including after reconnects and overload |
 
-**Every stage keeps context cheap.** A new language feature is finished only when its parts have IDs, `context` reports their references, and tests cover both. The [context rules](docs/design.md#context--맥락-조회) give the details.
+**The gateway is the first real program.** It needs byte-level protocol code, timers, device state, TLS and a server, so it covers both systems and backend work. The devices and their data are virtual, and the message format is our own. It is written in TypeScript, and we record the mistakes agents make while building it. An existing library handles TLS. Running the client on a microcontroller such as the ESP32 is a later option.
+
+**A new language feature also keeps context cheap.** It is finished only when its parts have IDs, `context` reports their references, and tests cover both. The [context rules](docs/design.md#context--맥락-조회) give the details.
 
 ### Stages 1 to 3, step by step
 
@@ -140,10 +193,10 @@ Each stage has an exit condition. The next stage starts only when it is met.
 3. **Complete `context`.** ✅ Show rule order, indirect references, references between files and the meaning of built-in names. Add `zera help` for the vocabulary and the format of each part.
 4. **Check it in a new session.** ✅ Three changes chosen before the work started were all made correctly, but each session read every rule and more text than the program holds. They also read the sample log outside `zera`, which the test rule did not allow. The [results](docs/progress.md#stage-2-results--2단계-결과) give the details.
 5. **Find parts without an ID.** ✅ In stage 2, every session read the whole `rules` section because no command could find the parts it needed. `find` prints only the parts that match every word. A program stays [one file](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나).
-6. **Prepare the programs.** Keep the small program as a baseline and build a log analyzer with the same behavior and more than 100 rules in three forms: one Zera file, TypeScript split into several files the usual way, and one TypeScript file. The third shows whether a difference comes from the language or from having one file. If it does as well as Zera, the case for a new language is weaker. Zera can only build `watch` log analyzers today, so the results will not apply to backend programs in general.
-7. **Write the experiment down first.** Fix the change requests, hidden tests, token accounting and decision thresholds before any run. Count the tokens and lookups spent on gathering context separately from the edit. Include changes that stage 1 was not designed around.
-8. **Run it fairly.** Use the same model, tools, time limit and starting commit. Leave the repository history and tests out of the copies agents work on, because an earlier test had a table similar to one of the tasks. Use a fresh session for each run, alternate the order and repeat.
-9. **Decide.** Count compiler and runtime changes as part of Zera's cost, and compare only correct results. If the decision is to continue, build [merging by ID](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나).
+6. **Test the idea on a large codebase first.** Zera can only build `watch` log analyzers today, so a larger one would say little about backend or systems work. Instead, agents change an existing TypeScript gateway, [zigbee2mqtt](https://github.com/Koenkk/zigbee2mqtt), with ordinary tools and with an added lookup tool. If lookup does not help there, the main goal of Zera needs another look. If it does, the next question is what a language adds that a tool cannot.
+7. **Write the experiment down first.** The [conditions, measurements and limits](docs/progress.md#stage-3-experiment--3단계-실험) are fixed before the first run. Someone who has not seen the lookup tool writes the changes and hidden tests.
+8. **Run it fairly.** Use the same model, budget and starting commit, a fresh session for each run and an alternating order.
+9. **Decide.** Publish every result and follow the limits. In the first 48 runs every change was correct, and lookup lowered the cost by about 15%. That is less than the 30% needed to go on, so the lookup was improved and [tested once more](docs/progress.md#stage-3-repeat--3단계-재시험) with new changes. It then [saved about 23%](docs/progress.md#stage-3-repeat-results--3단계-재시험-결과), still less than 30%, and again every change was correct with ordinary tools too. The rule for that result was to stop adding to the language and review its goal, which led to the new one.
 
 ## Learn more
 
