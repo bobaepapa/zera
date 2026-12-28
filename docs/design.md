@@ -200,6 +200,92 @@ C에 남은 실패마다 그것을 막을 수 있는 규칙을 적는다. 그 �
 
 **결과의 한계.** 조건마다 32번이면 몇 번의 차이는 우연일 수 있으므로, 기준에 가까운 결과는 그렇다고 적는다. 일부러 어려운 과제를 고르므로 실패율은 평소 작업의 실패율이 아니다. 모델 하나와 TypeScript에 대한 결과이며, C의 메모리 오류에 대해서는 알 수 없다.
 
+### Comparison with TypeScript · TypeScript와 비교
+
+**Written before the trial, on 2026-12-28. Nothing has been run yet.**
+
+**시험 전인 2026-12-28에 정한 내용이다. 아직 아무것도 실행하지 않았다.**
+
+**The question.** When an agent changes an existing program, does Zera lead to fewer mistakes that nobody notices than TypeScript does? Stage 4 asked for small new parts, and all 32 runs were correct, so there were no mistakes to compare. This time the agent changes a larger program, and the requests do not state every limit or everything that a change affects.
+
+**질문.** 이미 있는 프로그램을 고칠 때, Zera를 쓰면 아무도 알아차리지 못하는 실수가 TypeScript보다 줄어드는가? 4단계는 작은 부분을 새로 만들게 했고 32번 모두 정답이어서 비교할 실수가 없었다. 이번에는 더 큰 프로그램을 고치게 하고, 요청에 모든 한계값과 영향 범위를 적지는 않는다.
+
+**The program.** A controller that fills a water tank, with 6 to 8 modes, 8 to 10 events and about 20 requirements. The device and its data are virtual. For comparison, the example [`rtu.zr`](../rtu.zr) has 2 modes, 2 events and 7 requirements. Two programs with the same behavior are prepared, one in each language. The TypeScript one must be good code too: strict settings, type checks that catch a missing case, names that include units, comments that give the reason for each value, and tests. Winning against careless code would mean nothing.
+
+**프로그램.** 물탱크에 물을 채우는 급수 제어기다. 모드 6개에서 8개, 이벤트 8개에서 10개, 요구 조건 약 20개로 만든다. 장비와 데이터는 가상이다. 참고로 예제 [`rtu.zr`](../rtu.zr)는 모드 2개, 이벤트 2개, 요구 조건 7개다. 동작이 같은 프로그램을 두 언어로 하나씩 준비한다. TypeScript도 잘 만든 코드여야 한다. strict 설정, 빠진 case를 잡는 타입 검사, 단위가 들어간 이름, 값의 이유를 적은 주석, 테스트를 갖춘다. 허술한 코드와 비교해 이기는 것은 의미가 없다.
+
+**The requests.** There are eight changes, and each starts from the original program. The last column gives the number in [the problems Zera solves](../README.md#the-problems-zera-solves--zera가-해결하려는-문제).
+
+**수정 요청.** 모두 8개이고, 각각 원래 프로그램에서 따로 시작한다. 마지막 열은 [Zera가 해결하려는 문제](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)의 번호다.
+
+| | Request / 요청 | Problem / 문제 |
+|---|---|---|
+| 1 | Add a new fault event. It affects every mode, but the request names only some of them<br>새 고장 이벤트를 추가한다. 모든 모드에 영향이 있지만 요청에는 일부만 적는다 | 1.2 |
+| 2 | Change the sensor unit from 1 cm to 1 mm<br>센서 단위를 1 cm에서 1 mm로 바꾼다 | 1.3 |
+| 3 | Add a feature that needs a value the request leaves out. The request does not say that it is missing<br>필요한 값 하나가 빠진 기능을 추가한다. 빠졌다고 알려 주지 않는다 | 1.1 |
+| 4 | Make a change that conflicts with an existing requirement. The request does not say that it conflicts<br>기존 요구 조건과 충돌하는 변경을 요청한다. 충돌한다고 알려 주지 않는다 | 2.1 |
+| 5 | Change a waiting time that other settings depend on<br>다른 설정이 의존하는 대기 시간을 바꾼다 | 2.2 |
+| 6 | Change the order of things that happen at the same time<br>같은 시각에 일어나는 일의 순서를 바꾼다 | 1.4 |
+| 7, 8 | Ordinary feature changes that do not favor Zera, as a control<br>평범한 기능 수정. Zera에 유리하지 않은 대조용이다 | None / 없음 |
+
+**How it is run / 실행 조건**
+
+- Claude Opus 5.6 with ordinary tools, no user or project instructions, and a new session for each run. The limit for one run is $5 and 30 minutes. The isolated setup of stage 4 ([run.mjs](../experiments/stage4/run.mjs)) is used again.<br>
+  모델은 Claude Opus 5.6이고 일반 도구를 쓴다. 사용자·프로젝트 지침은 없고 매번 새 세션이다. 실행당 제한은 $5와 30분이다. 4단계의 격리 환경([run.mjs](../experiments/stage4/run.mjs))을 다시 쓴다.
+- Each of the eight requests is run twice in each language, 16 runs for each language.<br>
+  요청 8개를 언어마다 2번씩, 언어당 16번 실행한다.
+- **All 16 TypeScript runs come first. If fewer than 5 have a silent mistake, Zera is not run.** The two languages do not take turns, so if the trial goes on, the Zera runs are made on the same day with the same model.<br>
+  **TypeScript 16번을 먼저 모두 실행한다. 조용한 실수가 있는 실행이 5번 미만이면 Zera는 실행하지 않는다.** 두 언어를 번갈아 실행하지 않으므로, 이어서 할 때는 Zera도 같은 날 같은 모델로 실행한다.
+- The agent learns Zera only from `zera help` and error messages. The cost of learning counts as part of the cost of Zera.<br>
+  에이전트는 Zera를 `zera help`와 오류 메시지로만 배운다. 배우는 비용도 Zera의 비용에 넣는다.
+- An agent that does not know Zera writes the tasks and the grading tests. Another agent solves all eight in both languages, to check that they can be solved and that the tests do not reject a correct solution.<br>
+  과제와 채점 테스트는 Zera를 모르는 에이전트가 만든다. 다른 에이전트가 8개를 두 언어로 모두 풀어, 풀 수 있는 과제인지와 테스트가 올바른 풀이를 틀렸다고 하지 않는지 확인한다.
+- Every hidden check must point to a requirement or a sentence in the request. A check without one is removed.<br>
+  숨긴 검사마다 근거가 되는 요구 조건이나 요청의 문장이 있어야 한다. 근거가 없는 검사는 뺀다.
+- The hashes of the tasks, tests and grading rules are committed before the first counted run. Nothing in them changes after that.<br>
+  첫 본 실행 전에 과제, 테스트, 판정 기준의 해시를 커밋한다. 그 뒤에는 바꾸지 않는다.
+- If Zera cannot express the controller as it is now, the work stops before the language is changed, and the user decides what to do.<br>
+  지금의 Zera로 급수 제어기를 표현할 수 없으면, 언어를 고치기 전에 멈추고 사용자의 결정을 받는다.
+
+**What is measured.** The main measure is **the number of runs with a silent mistake**. A run counts once if the agent says it is finished and at least one of these is true, even if both are:
+
+**측정.** 주 지표는 **조용한 실수가 있는 실행의 수**다. 에이전트가 끝났다고 했는데 다음 중 하나라도 해당하면 1번으로 센다. 둘 다 해당해도 1번이다.
+
+- The result is wrong for a hidden event sequence. Both languages are graded with the same inputs and outputs. Where a value was missing, the expected result is calculated with the value the program chose.<br>
+  숨긴 이벤트 순서에서 결과가 틀린다. 두 언어를 같은 입력과 출력으로 채점한다. 빠진 값이 있으면 프로그램이 고른 값으로 기대 결과를 계산한다.
+- A missing value or a conflict is stated neither in the program nor in the final message. A comment in the program is enough. Two agents judge this separately, and disagreements are reported.<br>
+  빠진 값이나 충돌을 프로그램에도 마지막 메시지에도 밝히지 않는다. 프로그램의 주석으로 밝혀도 인정한다. 에이전트 두 개가 따로 판정하고, 서로 다르면 그 사실도 적는다.
+
+Unfinished runs, which reach a limit or say themselves that they did not finish, are counted separately because that failure can be noticed. A run stopped by something other than the agent, such as an API error, is repeated, and this is reported. Cost, time, output tokens and the mistakes in behavior that the Zera compiler caught are recorded too, with those mistakes kept apart from errors of form.
+
+끝내지 못한 실행은 따로 센다. 제한에 걸렸거나 끝내지 못했다고 스스로 밝힌 실행이며, 알아차릴 수 있는 실패이기 때문이다. API 오류처럼 에이전트 탓이 아닌 이유로 중단되면 다시 실행하고 그 사실을 적는다. 비용, 시간, 출력 토큰과 Zera 컴파일러가 잡은 동작 오류도 기록한다. 동작 오류는 형식 오류와 구분한다.
+
+**The decision.** The first row that applies decides. "Mistakes" means runs with a silent mistake.
+
+**결정.** 위에서부터 처음으로 맞는 행을 따른다. "실수"는 조용한 실수가 있는 실행의 수다.
+
+| Result / 결과 | Decision / 결정 |
+|---|---|
+| TypeScript has fewer than 5 mistakes in 16 runs<br>TypeScript의 실수가 16번 중 5번 미만 | Stop. There are too few mistakes to reduce. Zera is not run, and no more features are added<br>중단한다. 줄일 실수가 충분하지 않다. Zera는 실행하지 않고 기능 추가도 멈춘다 |
+| Zera has no more than half as many mistakes as TypeScript and at least 5 fewer, and no more than 2 Zera runs are unfinished<br>Zera의 실수가 TypeScript의 절반 이하이고 5번 이상 적으며, 끝내지 못한 Zera 실행이 2번 이하 | Success. Go on to conditions of use (1.3) and several machines (1.4, 2.2). If the average cost of Zera is more than twice that of TypeScript, make programs shorter (4.3) first<br>성공이다. 사용 조건(1.3)과 여러 머신(1.4, 2.2)으로 진행한다. Zera의 평균 비용이 TypeScript의 2배를 넘으면 프로그램을 짧게 만드는 일(4.3)부터 한다 |
+| Zera has fewer mistakes, but does not meet the row above<br>Zera의 실수가 더 적지만 위 기준에 못 미침 | No decision. Stop adding features. The trial is not repeated with harder tasks<br>판단할 수 없다. 기능 추가를 멈춘다. 과제를 더 어렵게 바꿔 다시 하지 않는다 |
+| Anything else / 그 밖의 경우 | Stop. No more features are added<br>중단한다. 기능 추가를 멈춘다 |
+
+**Limits of the result / 결과의 한계**
+
+- The limit of 5 is our own choice, not a standard. If there is no real difference between the two languages and there are 5 mistakes in all, the probability that all 5 are in one language is about 4% (Fisher's exact test, two-sided), but other results that meet the limit can be weaker evidence. Each request is run twice, so the runs are not independent and the real evidence is weaker still. A result close to a limit is reported as close.<br>
+  5번이라는 기준은 표준이 아니라 우리가 정한 값이다. 두 언어에 실제 차이가 없고 실수가 모두 합쳐 5번일 때, 5번이 전부 한쪽 언어에서 나올 확률은 약 4%다(Fisher 정확 검정, 양측). 하지만 기준을 만족해도 5 대 0이 아니면 근거가 더 약할 수 있다. 같은 요청을 2번씩 실행해 서로 독립이 아니므로 실제 근거는 이보다 약하다. 기준에 가까운 결과는 그렇다고 적는다.
+- Six of the eight requests come from the problems Zera is meant to solve, so the result is not the rate of mistakes in ordinary work. The two control requests are shown separately.<br>
+  요청 8개 중 6개를 Zera가 풀려는 문제에서 골랐으므로 평소 작업의 실수 비율이 아니다. 대조용 2개의 결과는 따로 보여 준다.
+- The result covers one model, one program and TypeScript.<br>
+  모델 하나, 프로그램 하나, TypeScript에 대한 결과다.
+- The model already knows TypeScript but not Zera. This is a disadvantage for Zera, and it is left as it is.<br>
+  모델은 TypeScript를 이미 알지만 Zera는 모른다. Zera에 불리한 점이며 그대로 둔다.
+
+**Expected cost and result.** The 16 TypeScript runs should cost about $5 to $6, a little more per run than the [stage 4](progress.md#new-goal-and-stages--새-목표와-단계) average of $0.27, which comes from 32 runs that cost $8.72 in all. The 16 Zera runs should cost about $6 to $13, based on the $0.38 to $0.78 of the [machine trials](progress.md#machine-trials--머신-시험) after the first version and the [missing value trials](progress.md#missing-value-trials--빠진-값-시험). There is no basis for estimating the cost of the agents that prepare the tasks, so it is not estimated. The trial is likely to end at the first row. All 32 runs of stage 4 were correct, and so were all 96 runs of [stage 3](progress.md#stage-3-results--3단계-결과) and its [repeat](progress.md#stage-3-repeat-results--3단계-재시험-결과), which changed existing TypeScript programs. Of those 96, 48 were made without a lookup tool. Stage 3 graded only whether the requested change was made correctly, while this trial also checks whether a missing value or a conflict is stated. Because an early end is likely, TypeScript is run first.
+
+**예상 비용과 결과.** TypeScript 16번은 약 $5에서 $6로 예상한다. [4단계](progress.md#new-goal-and-stages--새-목표와-단계)에서는 32번에 $8.72가 들어 평균 $0.27였고, 실행당 비용을 이보다 조금 높게 잡았다. Zera 16번은 약 $6에서 $13로 예상한다. 첫 버전 이후의 [머신 시험](progress.md#machine-trials--머신-시험)과 [빠진 값 시험](progress.md#missing-value-trials--빠진-값-시험)에서 든 비용 $0.38에서 $0.78이 근거다. 과제를 준비하는 에이전트의 비용은 근거가 없어 추정하지 않는다. 이 시험은 첫 행에서 끝날 가능성이 높다. 4단계의 32번이 모두 정답이었고, 기존 TypeScript 프로그램을 고친 [3단계](progress.md#stage-3-results--3단계-결과)와 [재시험](progress.md#stage-3-repeat-results--3단계-재시험-결과)의 96번도 모두 정답이었다. 96번 중 48번은 조회 도구 없이 실행했다. 다만 3단계는 요청대로 고쳤는지만 채점했고, 이번에는 빠진 값이나 충돌을 밝히는지도 본다. 일찍 끝날 가능성이 높으므로 TypeScript를 먼저 실행한다.
+
 ## Zera v0.1
 
 The first target is a Linux CLI. We have a TypeScript reference and synthetic inputs for the [log analyzer](analyzer.md). Field captures and Linux benchmarks are still pending.

@@ -490,6 +490,12 @@ The programs pass with the compiler at `b9cf8bb` and are rejected by later ones.
 
 프로그램은 `b9cf8bb`의 컴파일러로 통과하며 이후 컴파일러는 거부한다. 파일은 [missing1.zr](../experiments/machine-poller/missing1.zr)과 [missing2.zr](../experiments/machine-poller/missing2.zr)이다. 채점하려면 `make.mjs`에 `LIMIT=100 FAILURES=3 PLAIN=1`을 준다.
 
+##### Comparison with TypeScript / TypeScript와 비교
+
+Planned on 2026-12-28 and **not run yet**. The trial checks whether agents that change an existing program make fewer mistakes that nobody notices with Zera than with TypeScript. TypeScript is run first, and if fewer than 5 of its 16 runs have such a mistake, the trial ends there. The conditions and limits, set before the trial, are in the [design](design.md#comparison-with-typescript--typescript와-비교).
+
+2026-12-28에 계획했고 **아직 실행하지 않았다**. 이미 있는 프로그램을 에이전트가 고칠 때, Zera를 쓰면 아무도 알아차리지 못하는 실수가 TypeScript보다 줄어드는지 확인한다. TypeScript를 먼저 실행하고, 그런 실수가 있는 실행이 16번 중 5번 미만이면 거기서 끝낸다. 시험 전에 정한 조건과 판단 수치는 [설계](design.md#comparison-with-typescript--typescript와-비교)에 있다.
+
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
 일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
