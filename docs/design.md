@@ -234,16 +234,18 @@ C에 남은 실패마다 그것을 막을 수 있는 규칙을 적는다. 그 �
   모델은 Claude Opus 5.6이고 일반 도구를 쓴다. 사용자·프로젝트 지침은 없고 매번 새 세션이다. 실행당 제한은 $5와 30분이다. 4단계의 격리 환경([run.mjs](../experiments/stage4/run.mjs))을 다시 쓴다.
 - Each of the eight requests is run twice in each language, 16 runs for each language.<br>
   요청 8개를 언어마다 2번씩, 언어당 16번 실행한다.
-- **All 16 TypeScript runs come first. If fewer than 5 have a silent mistake, Zera is not run.** The two languages do not take turns, so if the trial goes on, the Zera runs are made on the same day with the same model.<br>
-  **TypeScript 16번을 먼저 모두 실행한다. 조용한 실수가 있는 실행이 5번 미만이면 Zera는 실행하지 않는다.** 두 언어를 번갈아 실행하지 않으므로, 이어서 할 때는 Zera도 같은 날 같은 모델로 실행한다.
+- **All 16 TypeScript runs come first. If fewer than 5 have a silent mistake, Zera is not run.** The two languages do not take turns, so if the trial goes on, the Zera runs use the same model, and a new version of the model or of Claude Code is reported.<br>
+  **TypeScript 16번을 먼저 모두 실행한다. 조용한 실수가 있는 실행이 5번 미만이면 Zera는 실행하지 않는다.** 두 언어를 번갈아 실행하지 않으므로, 이어서 할 때는 Zera도 같은 모델로 실행하고, 모델이나 Claude Code의 버전이 바뀌었으면 그 사실을 적는다.
 - The agent learns Zera only from `zera help` and error messages. The cost of learning counts as part of the cost of Zera.<br>
   에이전트는 Zera를 `zera help`와 오류 메시지로만 배운다. 배우는 비용도 Zera의 비용에 넣는다.
-- An agent that does not know Zera writes the tasks and the grading tests. Another agent solves all eight in both languages, to check that they can be solved and that the tests do not reject a correct solution.<br>
-  과제와 채점 테스트는 Zera를 모르는 에이전트가 만든다. 다른 에이전트가 8개를 두 언어로 모두 풀어, 풀 수 있는 과제인지와 테스트가 올바른 풀이를 틀렸다고 하지 않는지 확인한다.
+- An agent that does not know Zera writes the tasks and the grading tests. Before the runs in a language, another agent solves all eight in it, to check that they can be solved and that the tests do not reject a correct solution.<br>
+  과제와 채점 테스트는 Zera를 모르는 에이전트가 만든다. 언어마다 실행하기 전에 다른 에이전트가 그 언어로 8개를 모두 풀어, 풀 수 있는 과제인지와 테스트가 올바른 풀이를 틀렸다고 하지 않는지 확인한다.
 - Every hidden check must point to a requirement or a sentence in the request. A check without one is removed.<br>
   숨긴 검사마다 근거가 되는 요구 조건이나 요청의 문장이 있어야 한다. 근거가 없는 검사는 뺀다.
 - The hashes of the tasks, tests and grading rules are committed before the first counted run. Nothing in them changes after that.<br>
   첫 본 실행 전에 과제, 테스트, 판정 기준의 해시를 커밋한다. 그 뒤에는 바꾸지 않는다.
+- **The Zera program is written only if the trial goes on.** This order was chosen on 2026-12-28, before anything was run, because the trial is likely to end at the first row. An agent that has not seen the TypeScript runs writes it, and its hash is committed before the first Zera run. The disadvantage is that we learn late whether Zera can express the controller.<br>
+  **Zera 프로그램은 시험을 이어서 할 때만 만든다.** 첫 행에서 끝날 가능성이 높아서, 아무것도 실행하기 전인 2026-12-28에 이 순서로 정했다. TypeScript 실행 결과를 보지 않은 에이전트가 만들고, 첫 Zera 실행 전에 해시를 커밋한다. 급수 제어기를 Zera로 표현할 수 있는지 늦게 알게 되는 것이 단점이다.
 - If Zera cannot express the controller as it is now, the work stops before the language is changed, and the user decides what to do.<br>
   지금의 Zera로 급수 제어기를 표현할 수 없으면, 언어를 고치기 전에 멈추고 사용자의 결정을 받는다.
 
