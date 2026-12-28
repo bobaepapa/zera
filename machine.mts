@@ -14,7 +14,7 @@ type Scope = {
   // Every expression is pure and reads the values from the start of the event, so a fact can be keyed by its JSON text.
   facts: Map<string, [number, number]>;
 };
-type Param = { name: string; type: Type };
+type Param = { name: string; type: Type; id?: string };
 type Case = { test?: Expr['run']; run: (frame: Frame, machine: Running) => void; branch: Branch };
 type Branch = { id: string; problem: string; hit: boolean };
 type Handler = { cases: Case[]; symbol: string };
@@ -428,11 +428,11 @@ export function compileMachine(program: Fields, draft = false): Machine {
 
   const enums = new Map<string, string[]>();
   const types = new Map<string, Type>();
-  function typeOf(value: unknown): Type {
+  function typeOf(value: unknown, user = location): Type {
     if (value === 'bool') return { kind: 'bool' };
     const known = typeof value === 'string' ? types.get(value) : undefined;
     if (!known) fail('unknown type: ' + JSON.stringify(value) + '; expected "bool" or the name of a type, which has the range and unit of a number');
-    edges.push([location, 'types.' + value]);
+    edges.push([user, 'types.' + value]);
     return known;
   }
   function constant(value: unknown, type: Type): Value {
@@ -483,11 +483,13 @@ export function compileMachine(program: Fields, draft = false): Machine {
     });
   }
 
-  function params(value: unknown): Param[] {
+  function params(value: unknown, event?: string): Param[] {
     if (!object(value)) fail('expected an object of names and types');
     return Object.entries(value).map(([name, type]) => {
       checkName(name);
-      return { name, type: typeOf(type) };
+      if (event === undefined) return { name, type: typeOf(type) };
+      const id = event + '.' + name;
+      return { name, type: typeOf(type, id), id };
     });
   }
 
@@ -511,7 +513,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
   function signatures(name: string) {
     const result = new Map<string, Param[]>();
     for (const [key, value] of section(name)) {
-      const list = part(name + '.' + key, () => params(value));
+      const list = part(name + '.' + key, () => params(value, name === 'events' ? name + '.' + key : undefined));
       if (list) result.set(key, list);
     }
     return result;
@@ -831,7 +833,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
   function compileCases(id: string, value: unknown, list: Param[], symbol: string, timeout: boolean, until?: unknown): Handler {
     if (!object(value) || !Object.keys(value).length) fail('expected named cases');
     const names = new Map(base);
-    for (const param of list) names.set(param.name, variable(param.name, param.type));
+    for (const { name, type, id } of list) names.set(name, { ...variable(name, type), id });
     let scope: Scope | undefined = { names, arrays, facts: new Map() };
     if (until !== undefined) scope = refine(['le', until, 'now'], true, scope);
     const lines = [`static void ${symbol}(${prefix}Machine *m, int64_t now${signatureOf(list)}) {`,

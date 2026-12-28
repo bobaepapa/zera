@@ -876,6 +876,40 @@ test('edit, get, find and context work on the parts of a machine', t => {
   assert.equal(zera('set', file, 'modes.idle.on.byte.ignore', '{"assumed":"late bytes do not matter"}').status, 0);
 });
 
+test('context shows the range and unit of every value that a mode uses', t => {
+  const file = join(directory(t), 'rtu.zr');
+  const program = JSON.parse(source);
+  program.handlers = { retry: { on: 'byte', cases: program.modes.waiting.on.byte } };
+  program.modes.waiting.on.byte = { use: 'retry' };
+  writeFileSync(file, JSON.stringify(program));
+  const context = id => {
+    const result = zera('context', file, id);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const ids = parts => (parts ?? []).map(({ id }) => id);
+  const typesOf = ({ id, value }) => {
+    if (id.startsWith('state.')) return [value.type];
+    if (id.startsWith('functions.')) return [...Object.values(value.in), value.out];
+    if (/^events\.\w+\./.test(id)) return [value];
+    return /^(events|outputs)\./.test(id) ? Object.values(value) : [];
+  };
+  for (const id of ['handlers.retry', 'handlers.retry.cases.value.if', 'modes.waiting.wait', 'modes.idle.on.request.start', 'modes.idle.on.request.start.set.unit']) {
+    const { uses, indirect } = context(id);
+    const shown = [...ids(uses), ...ids(indirect)];
+    assert.equal(new Set(shown).size, shown.length, id);
+    for (const part of uses) for (const type of typesOf(part)) assert.ok(shown.includes('types.' + type), id + ': ' + part.id + ' ' + type);
+  }
+  const unit = context('modes.idle.on.request.start.set.unit');
+  assert.deepEqual(ids(unit.uses), ['state.unit', 'events.request.newUnit']);
+  assert.equal(unit.indirect.find(({ id }) => id === 'types.unit').value.unit, 'device address');
+  assert.deepEqual(context('events.request.newUnit').usedBy.sort(), ['modes.idle.on.request.start.emit', 'modes.idle.on.request.start.set.unit']);
+  assert.ok(context('types.unit').usedBy.includes('events.request.newUnit'));
+  assert.ok(ids(context('handlers.retry').uses).includes('events.byte'));
+  assert.ok(!ids(context('handlers.retry').uses).includes('events.byte.value'));
+  assert.ok(!ids(context('functions.requestCrc').indirect).includes('settings.crcPolynomial'));
+});
+
 test('the generated C is accepted by another program and never overwrites the source', t => {
   const dir = directory(t);
   assert.equal(zera('build', 'rtu.zr', '-o', join(dir, 'rtu.c')).status, 0);

@@ -240,7 +240,7 @@ export const commands = table<Entry & { form: string }>({
 
 const contextFields = table({
   uses: { meaning: 'definitions of the parts it refers to directly' },
-  indirect: { meaning: 'definitions reached through the nodes, settings and types in uses and the conditions in before' },
+  indirect: { meaning: 'definitions reached through the nodes, settings and types in uses and the conditions in before. In a machine also the types of the state values, event values, outputs and functions in uses, which give their ranges and units' },
   setBy: { meaning: 'on a state value that is read: the other rule parts that change it' },
   before: { meaning: 'rules that check the same event earlier, in order; one without continue ends the event if it matches' },
   after: { meaning: 'rules that check the same event later' },

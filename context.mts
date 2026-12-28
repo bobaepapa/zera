@@ -212,7 +212,10 @@ export function context(program: Fields, id: string, describe: (id: string, link
   const stream = isStream(program);
   const machine = isMachine(program);
   const edges = programEdges(program);
-  const { uses, usedBy } = references(program, id, edges);
+  const direct = references(program, id, edges);
+  const { usedBy } = direct;
+  // An event is listed with its values, so a value in it is not listed again.
+  const uses = direct.uses.filter(part => !machine || !direct.uses.some(other => part.startsWith(other + '.')));
   const { before, after } = neighbors(program, id);
   const [section, name] = parse(program, id);
   const reads = new Set(edges.filter(([from, , write]) => !write && contains(program, id, from)).map(([, to]) => to));
@@ -220,7 +223,7 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   function follow(source: string) {
     for (const [from, to] of edges) {
-      if (from !== source || (!stream && !machine && !to.startsWith(section + '.'))) continue;
+      if ((from !== source && !(machine && source.startsWith('events.') && from.startsWith(source + '.'))) || (!stream && !machine && !to.startsWith(section + '.'))) continue;
       reads.add(to);
       if (uses.includes(to) || indirect.includes(to)) continue;
       indirect.push(to);
@@ -230,7 +233,11 @@ export function context(program: Fields, id: string, describe: (id: string, link
   function followNode(part: string) {
     if (machine ? /^(settings|types)\./.test(part) : part.startsWith((stream ? 'nodes' : section) + '.')) follow(part);
   }
-  uses.forEach(followNode);
+  for (const part of uses) {
+    // The type of a value gives its range and unit. The parts that a function calls are not followed.
+    if (machine && /^(state|events|outputs|functions)\./.test(part)) follow(part);
+    else followNode(part);
+  }
   for (const rule of before) follow(rule.id + '.when');
 
   const owner = stream && section === 'rules' && name !== undefined ? 'rules.' + name : id;
