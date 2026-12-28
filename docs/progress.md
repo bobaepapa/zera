@@ -496,6 +496,14 @@ Planned on 2026-12-28 and **not run yet**. The trial checks whether agents that 
 
 2026-12-28에 계획했고 **아직 실행하지 않았다**. 이미 있는 프로그램을 에이전트가 고칠 때, Zera를 쓰면 아무도 알아차리지 못하는 실수가 TypeScript보다 줄어드는지 확인한다. TypeScript를 먼저 실행하고, 그런 실수가 있는 실행이 16번 중 5번 미만이면 거기서 끝낸다. 시험 전에 정한 조건과 판단 수치는 [설계](design.md#comparison-with-typescript--typescript와-비교)에 있다.
 
+**Before the first counted run.** The [program, tasks, hidden cases and judging rules](../experiments/compare) are fixed, with their hashes in [SHA256SUMS](../experiments/compare/SHA256SUMS). The program has 8 modes, 9 events and 24 requirements in about 790 lines. The session that wrote them could not see this repository. Two other sessions solved all eight changes from the requests alone, and every first solution passed the hidden cases. They knew that they were checking the tasks, so this does not count as a result. Two practice runs on an easier change were correct and cost $0.37 and $0.39.
+
+**첫 본 실행 전에 한 일.** [프로그램, 과제, 숨긴 이벤트 순서, 판정 기준](../experiments/compare)을 정하고 해시를 [SHA256SUMS](../experiments/compare/SHA256SUMS)에 적었다. 프로그램은 모드 8개, 이벤트 9개, 요구 조건 24개이고 약 790줄이다. 과제를 만든 세션은 이 저장소를 볼 수 없었다. 다른 세션 2개가 요청만 보고 8개를 모두 풀었고, 첫 풀이가 모두 숨긴 이벤트 순서를 통과했다. 과제를 확인하는 일이라는 것을 알고 풀었으므로 시험 결과로 세지 않는다. 더 쉬운 과제로 한 연습 실행 2번은 정답이었고 비용은 $0.37와 $0.39였다.
+
+One of them also found a mistake in the correct solution of task 6. It changed the list that sets the order of due things, but another place in the code still started a filling too early, and every test passed. The solution was fixed and a case was added before any run.
+
+그중 하나는 과제 6의 정답 코드에서 실수도 찾았다. 같은 시각에 할 일의 순서를 정한 목록은 바꿨지만, 코드의 다른 곳에서 급수를 너무 일찍 시작했고 테스트는 모두 통과했다. 실행하기 전에 정답을 고치고 이 상황을 채점에 추가했다.
+
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
 일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
