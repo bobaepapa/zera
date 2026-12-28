@@ -302,7 +302,7 @@ A pass would show that better lookup saves enough, not that a new language is ne
 
 | Change / 과제 | Codebase / 대상 코드 | Correct A, B / 정답 | Cost A | Cost B | B/A | Text read before the first edit, A → B / 첫 수정 전까지 읽은 양 |
 |---|---|---|---:|---:|---:|---:|
-| local-3 | zigbee2mqtt | 3/3, 3/3 | $0.636 | $0.588 | 0.93 | 55 → 37 KB |
+| local-3 | zigbee2mqtt | 3/3, 3/3 | $0.636 | $0.588 | 0.92 | 55 → 37 KB |
 | local-4 | homebridge | 3/3, 3/3 | $0.326 | $0.250 | 0.77 | 56 → 37 KB |
 | cross-3 | zigbee2mqtt | 3/3, 3/3 | $0.985 | $0.771 | 0.78 | 154 → 123 KB |
 | cross-4 | zigbee2mqtt | 3/3, 3/3 | $0.916 | $0.767 | 0.84 | 155 → 129 KB |

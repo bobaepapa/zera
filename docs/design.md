@@ -368,8 +368,10 @@ A machine is a program that reacts to events, changes its state and emits output
   **시간도 입력이다.** 이벤트마다 밀리초 시간이 있어 시나리오를 실행할 때 실제로 기다리지 않는다. timeout은 정확히 마감 시각에, 같은 시각의 이벤트보다 먼저 실행된다.
 - **Fixed memory.** The generated C uses no heap and one struct of known size, and it needs only two standard headers. It uses statement expressions, a GNU extension that clang and GCC support.<br>
   **고정된 메모리.** 생성한 C는 heap을 쓰지 않고 크기가 정해진 구조체 하나만 쓴다. 필요한 표준 헤더는 두 개다. clang과 GCC가 지원하는 GNU 확장인 statement expression을 사용한다.
-- **All problems at once.** An error lists every problem as `{"id", "problem"}`, so an agent can fix them in one edit. Coverage is reported after the types and scenarios pass.<br>
-  **문제를 한꺼번에 알린다.** 모든 문제를 `{"id", "problem"}`으로 알려 한 번에 고칠 수 있다. 실행되지 않은 부분은 타입과 시나리오를 통과한 뒤에 알린다.
+- **Problems reported together.** An error lists all the problems found as `{"id", "problem"}`, so an agent can fix them in one edit. Some appear only after others are fixed: the bodies are checked after the declarations, then the scenarios, then coverage.<br>
+  **문제를 함께 알린다.** 찾은 문제를 모두 `{"id", "problem"}`으로 알려 한 번에 고칠 수 있다. 일부는 다른 문제를 고친 뒤에 나온다. 선언, 본문, 시나리오, 실행되지 않은 부분 순으로 검사하기 때문이다.
+- **Names in C (problem 2.3).** Every name in the generated C starts with the name of the machine. Two parts that would get the same C name are refused, such as a mode `idle` and an item `idle` of a type `mode`. A machine cannot be named `v`, `names` or `va`, or start with `v_`, `names_` or `__`, because C or the generated code uses those names.<br>
+  **C의 이름(문제 2.3).** 생성한 C의 이름은 모두 머신 이름으로 시작한다. 모드 `idle`과 타입 `mode`의 항목 `idle`처럼 C에서 이름이 같아지는 두 부분은 거부한다. `v`, `names`, `va`와 `v_`, `names_`, `__`로 시작하는 이름은 C나 생성한 코드가 쓰므로 머신 이름으로 쓸 수 없다.
 
 **Check on the example.** We changed [rtu.zr](../rtu.zr) in 325 ways, one at a time: removed a part, changed a number by 1 or swapped an operator. The compiler refused 309. Of the 16 it missed, 9 replace `eq` with `le` in the check of a reply, 3 move a limit of the device address by 1, 1 lets the number of tries start at 0 and 3 change a start value that is always overwritten. The first two groups are real gaps: no scenario sends a reply with a smaller value there or uses a device address at the limit. An earlier check of the first version missed forgotten resets, which led to the rule about assignments. This is one small program that we wrote ourselves, so the numbers do not show how agents do with the language.
 
@@ -631,9 +633,9 @@ A change can also reach the report through a total. For `nodes.elapsed`, `affect
 
 `terms`와 `help`는 아래 영문 설명에서 backtick을 빼고 보여 준다. 설명의 원본은 [help.mts](../help.mts)에 있다.
 
-These tables cover stream programs only. Names in graph programs, such as `acc`, `byte` and `fold`, are described under [Graph execution](#graph-execution--첫-실행-모델). `help` covers both.
+These tables cover stream programs only. Names in graph programs, such as `acc`, `byte` and `fold`, are described under [Graph execution](#graph-execution--첫-실행-모델). `help` covers these and machines.
 
-아래 표는 스트림 프로그램의 용어만 다룬다. `acc`, `byte`, `fold` 같은 그래프 프로그램의 용어는 [Graph execution](#graph-execution--첫-실행-모델) 절에 있다. `help`는 둘 다 다룬다.
+아래 표는 스트림 프로그램의 용어만 다룬다. `acc`, `byte`, `fold` 같은 그래프 프로그램의 용어는 [Graph execution](#graph-execution--첫-실행-모델) 절에 있다. `help`는 이 용어들과 머신의 용어를 모두 다룬다.
 
 | Event / 이벤트 | Meaning / 뜻 |
 |---|---|
