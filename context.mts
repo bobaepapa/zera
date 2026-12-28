@@ -1,4 +1,4 @@
-import { isStream, object, parse } from './edit.mts';
+import { findPart, isStream, object, parse } from './edit.mts';
 import { actions, events, eventValue, eventValues, graphValues, instructions, machineOperators, operators, reportOperators } from './help.mts';
 import { compileMachine, isMachine } from './machine.mts';
 
@@ -92,11 +92,28 @@ function contains(program: Fields, id: string, part: string): boolean {
   return parse(program, id).every((key, depth) => key === other[depth]);
 }
 
+function names(value: unknown): Set<string> {
+  if (typeof value === 'string') return new Set([value]);
+  if (object(value)) return names(Object.values(value));
+  // The unit of `as` is text and can look like a name.
+  return new Set(Array.isArray(value) ? value.slice(value[0] === 'as' ? 2 : 0).flatMap(item => [...names(item)]) : []);
+}
+
 // Requires a program that has passed every check. References to other files are left to context().
 export function references(program: Fields, id: string, edges = programEdges(program)): { uses: string[]; usedBy: string[] } {
   const inside = (part: string) => contains(program, id, part);
   const uses = edges.filter(([from, to]) => inside(from) && !inside(to)).map(([, to]) => to);
   const usedBy = edges.filter(([from, to]) => inside(to) && !inside(from)).map(([from]) => from);
+  if (isMachine(program)) {
+    // The compiler records most references of a definition for the whole part, so a field takes the ones it names.
+    const [section, , field] = parse(program, id);
+    const named = field === 'unit' && ['settings', 'types'].includes(section) ? new Set() : names(findPart(program, id).value);
+    for (const [from, to] of edges) {
+      if (id.startsWith(from + '.') && !inside(to) && !(section === 'modes' && to.startsWith('events.')) &&
+        (named.has(to) || named.has(to.slice(to.indexOf('.') + 1)) || [...named].some(name => String(name).startsWith(to.slice(to.indexOf('.') + 1) + '.')))) uses.push(to);
+      if (/^(settings|types|state|outputs|functions|handlers)\./.test(to) && id.startsWith(to + '.') && !from.startsWith(to + '.')) usedBy.push(from);
+    }
+  }
   return { uses: [...new Set(uses)], usedBy: [...new Set(usedBy)] };
 }
 
@@ -223,7 +240,9 @@ export function context(program: Fields, id: string, describe: (id: string, link
 
   function follow(source: string) {
     for (const [from, to] of edges) {
-      if ((from !== source && !(machine && source.startsWith('events.') && from.startsWith(source + '.'))) || (!stream && !machine && !to.startsWith(section + '.'))) continue;
+      const inputs = source.startsWith('functions.') ? source + '.in.' : source + '.';
+      const value = machine && /^(events|functions)\./.test(source) && from.startsWith(inputs);
+      if ((from !== source && !value) || (!stream && !machine && !to.startsWith(section + '.'))) continue;
       reads.add(to);
       if (uses.includes(to) || indirect.includes(to)) continue;
       indirect.push(to);
@@ -267,7 +286,11 @@ export function context(program: Fields, id: string, describe: (id: string, link
   const users = [...usedBy];
   const affects: string[] = [];
   if (machine) {
-    const bodies = Object.keys((program.functions ?? {}) as Fields).map((key): Edge => ['functions.' + key, 'functions.' + key + '.is']);
+    const bodies = Object.keys((program.functions ?? {}) as Fields).flatMap((key): Edge[] => {
+      const id = 'functions.' + key;
+      const inputs = Object.keys(((program.functions as Fields)[key] as Fields).in as Fields);
+      return [[id, id + '.is'], ...inputs.map((name): Edge => [id, id + '.in.' + name])];
+    });
     affects.push(...[...reach([...edges, ...bodies], usedBy, part => /^(functions|settings|types)\./.test(part))]
       .filter(from => !usedBy.includes(from) && !contains(program, id, from)));
   } else if (stream) {

@@ -910,6 +910,69 @@ test('context shows the range and unit of every value that a mode uses', t => {
   assert.ok(!ids(context('functions.requestCrc').indirect).includes('settings.crcPolynomial'));
 });
 
+test('names that would be the same in the generated C are refused', t => {
+  const dir = directory(t);
+  const problems = (name, change) => {
+    const program = JSON.parse(source);
+    const file = join(dir, name + '.zr');
+    writeFileSync(file, JSON.stringify(change(program) ?? program));
+    const { status, stderr } = zera('build', file, '-o', join(dir, name + '.c'));
+    assert.equal(status, 2, name);
+    return JSON.parse(stderr).problems;
+  };
+  const enumNamed = (type, item) => () => JSON.parse(source.replaceAll('reason.timeout', type + '.' + item).replaceAll('reason.exception', type + '.exception')
+    .replaceAll('"reason": "reason"', '"reason": "' + type + '"').replaceAll('"reason": ["timeout"', '"' + type + '": ["' + item + '"').replaceAll('16, "timeout"]', '16, "' + item + '"]'));
+  for (const [type, item, other] of [['mode', 'idle', 'modes.idle'], ['event', 'request', 'events.request'], ['output', 'busy', 'outputs.busy'], ['f', 'crcStep', 'functions.crcStep'], ['timeout', 'waiting', 'modes.waiting.wait.then']]) {
+    const [problem, ...rest] = problems(type, enumNamed(type, item));
+    assert.equal(rest.length, 0, type);
+    const pair = [problem.id, problem.problem.match(/both this and (\S+);/)[1]];
+    assert.deepEqual(pair.sort(), [other, 'types.' + type].sort());
+  }
+  const [clash] = problems('modes', program => {
+    program.modes.idle_byte = program.modes.idle;
+    program.events.byte_request = {};
+    for (const mode of Object.values(program.modes)) mode.on.byte_request = { any: { go: 'idle' } };
+    program.modes.idle_byte = { ...program.modes.idle_byte, on: { ...program.modes.idle_byte.on, request: { any: { go: 'idle' } } } };
+  }).filter(({ problem }) => problem.includes('rtu_on_idle_byte_request'));
+  assert.equal(clash.id, 'modes.idle_byte.on.request');
+  for (const name of ['v', 'v_x', 'names']) assert.match(problems(name, program => { program.machine = name; })[0].problem, /reserved name/);
+});
+
+test('context shows the references of every field of a definition', t => {
+  const program = JSON.parse(source);
+  const context = id => {
+    const result = zera('context', 'rtu.zr', id);
+    assert.equal(result.status, 0, result.stderr);
+    const { uses, usedBy, indirect } = JSON.parse(result.stdout);
+    return { uses: uses.map(({ id }) => id), indirect: (indirect ?? []).map(({ id }) => id), usedBy };
+  };
+  const expected = {
+    'types.tries.derived': ['settings.maxTries'], 'types.unit.from': ['requirements.protocol'], 'settings.byteMask.derived': ['settings.byteBits'],
+    'state.unit.type': ['types.unit'], 'state.reply.size': ['settings.replySize'], 'state.crc.start': ['settings.crcStart'],
+    'outputs.register.unit': ['types.unit'], 'functions.crcStep.out': ['types.word'], 'functions.requestCrc.in.to': ['types.unit'],
+    'settings.byteMask.unit': [], 'settings.replyTimeout.value': [],
+  };
+  for (const [id, uses] of Object.entries(expected)) {
+    const found = context(id);
+    assert.deepEqual(found.uses, uses, id);
+    assert.ok(found.usedBy.length, id);
+  }
+  assert.deepEqual(context('settings.replyTimeout.value').usedBy, ['modes.waiting.wait.ms']);
+  const body = context('functions.requestCrc.is');
+  assert.ok(body.uses.includes('functions.requestCrc.in.to') && body.indirect.includes('types.unit'));
+  assert.ok(context('functions.requestCrc.in.to').usedBy.includes('functions.requestCrc.is'));
+  const read = context('scenarios.read');
+  assert.deepEqual(read.uses.sort(), ['events.byte', 'events.request', 'outputs.register', 'outputs.send', 'requirements.read']);
+  assert.deepEqual(context('outputs.busy').usedBy, ['modes.waiting.on.request.refuse.emit', 'scenarios.busy']);
+  assert.equal(context('events.request').usedBy.filter(id => id.startsWith('scenarios.')).length, Object.keys(program.scenarios).length);
+});
+
+test('a file of events that does not exist is named in the error', () => {
+  const { status, stderr } = zera('run', 'rtu.zr', 'missing-events');
+  assert.equal(status, 2);
+  assert.match(stderr, /missing-events: No such file or directory/);
+});
+
 test('the generated C is accepted by another program and never overwrites the source', t => {
   const dir = directory(t);
   assert.equal(zera('build', 'rtu.zr', '-o', join(dir, 'rtu.c')).status, 0);

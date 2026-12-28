@@ -307,9 +307,17 @@ export function compileMachine(program: Fields, draft = false): Machine {
     shape(program, ['machine', 'requirements', 'events', 'outputs', 'first', 'modes', 'scenarios'], ['settings', 'types', 'state', 'functions', 'handlers']);
     if (typeof program.machine !== 'string') fail('expected a name');
     checkName(program.machine);
+    // Local variables in the generated C start with v_, and name tables in the driver with names_.
+    if (/^(v|names)(_|$)/.test(program.machine)) fail('reserved name: ' + program.machine + '; the generated C uses it');
   });
   finish();
   const prefix = program.machine + '_';
+  const cNames = new Map<string, string>();
+  function claim(name: string, id: string) {
+    const other = cNames.get(name);
+    if (other !== undefined) problems.push({ id, problem: 'the generated C would use the name ' + name + ' for both this and ' + other + '; rename one of them' });
+    else cNames.set(name, id);
+  }
 
   const requirements = new Set<string>();
   for (const [name, value] of section('requirements')) {
@@ -483,12 +491,12 @@ export function compileMachine(program: Fields, draft = false): Machine {
     });
   }
 
-  function params(value: unknown, event?: string): Param[] {
+  function params(value: unknown, owner?: string): Param[] {
     if (!object(value)) fail('expected an object of names and types');
     return Object.entries(value).map(([name, type]) => {
       checkName(name);
-      if (event === undefined) return { name, type: typeOf(type) };
-      const id = event + '.' + name;
+      if (owner === undefined) return { name, type: typeOf(type) };
+      const id = owner + '.' + name;
       return { name, type: typeOf(type, id), id };
     });
   }
@@ -530,7 +538,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     part('functions.' + name, () => {
       const { in: input, out, is, examples } = shape(value, ['in', 'out', 'is'], ['examples']);
       if (examples !== undefined && (!Array.isArray(examples) || !examples.length)) fail('examples: expected at least one [[ARGUMENT, ...], RESULT]');
-      const list = params(input);
+      const list = params(input, 'functions.' + name + '.in');
       functions.set(name, { params: list, out: typeOf(out), body: is, ...(examples === undefined ? {} : { examples }) });
     });
   }
@@ -808,7 +816,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
       const names = new Map(readable);
       const visible = new Map(arrays);
       for (const param of target.params) {
-        names.set(param.name, variable(param.name, param.type));
+        names.set(param.name, { ...variable(param.name, param.type), id: param.id });
         visible.delete(param.name);
       }
       const { run, code } = typed(target.body, target.out, { names, arrays: visible, facts: new Map() }, name);
@@ -836,6 +844,7 @@ export function compileMachine(program: Fields, draft = false): Machine {
     for (const { name, type, id } of list) names.set(name, { ...variable(name, type), id });
     let scope: Scope | undefined = { names, arrays, facts: new Map() };
     if (until !== undefined) scope = refine(['le', until, 'now'], true, scope);
+    claim(symbol, id);
     const lines = [`static void ${symbol}(${prefix}Machine *m, int64_t now${signatureOf(list)}) {`,
       '  (void)now;', ...list.map(param => `  (void)v_${param.name};`)];
     const cases: Case[] = [];
@@ -1086,6 +1095,11 @@ export function compileMachine(program: Fields, draft = false): Machine {
     unused('outputs', outputs.keys(), 'nothing emits this output');
     for (const event of events.keys()) if (!handled.has(event)) problems.push({ id: 'events.' + event, problem: 'every mode ignores this event' });
   }
+  for (const mode of modes.keys()) claim(prefix + 'mode_' + mode, 'modes.' + mode);
+  for (const [name, items] of enums) for (const item of items) claim(prefix + name + '_' + item, 'types.' + name);
+  for (const name of functions.keys()) claim(prefix + 'f_' + name, 'functions.' + name);
+  for (const name of outputs.keys()) claim(prefix + 'output_' + name, 'outputs.' + name);
+  for (const name of events.keys()) claim(prefix + 'event_' + name, 'events.' + name);
   finish();
 
   function step(machine: Running, list: Case[]) {
@@ -1151,6 +1165,8 @@ export function compileMachine(program: Fields, draft = false): Machine {
       origin(source);
       const { outputs: actual, input } = simulate(steps);
       if (JSON.stringify(actual) !== JSON.stringify(expect)) fail('expected ' + JSON.stringify(expect) + ', got ' + JSON.stringify(actual));
+      for (const [, event] of steps as unknown[][]) if (event !== undefined) edges.push([id, 'events.' + event]);
+      for (const [, output] of actual) edges.push([id, 'outputs.' + output]);
       scenarios.push({ id, input, output: lines(actual) });
     });
   }

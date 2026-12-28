@@ -28,7 +28,11 @@ static bool read_value(const char *word, const char *const *names, int64_t *valu
 
 static int run_lines(int argc, char **argv, void (*start)(int64_t), bool (*handle)(int64_t, char **, int)) {
   FILE *input = argc > 1 ? fopen(argv[1], "r") : stdin;
-  if (argc > 2 || !input) {
+  if (argc == 2 && !input) {
+    fprintf(stderr, "%s: %s\n", argv[1], strerror(errno));
+    return 2;
+  }
+  if (argc > 2) {
     fprintf(stderr, "Usage: %s [events]\n", argv[0]);
     return 2;
   }
