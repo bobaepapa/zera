@@ -1,0 +1,666 @@
+diff --git a/requirements.md b/requirements.md
+index 5544496..1eff605 100644
+--- a/requirements.md
++++ b/requirements.md
+@@ -19,7 +19,7 @@ The program reads lines from standard input and writes lines to standard output.
+ 
+ | Event | Value | Meaning |
+ |---|---|---|
+-| `level CM` | 0 to 400, centimetres | Measurement of the level sensor: height of the water above the tank floor. |
++| `level MM` | 0 to 4000, millimetres | Measurement of the level sensor: height of the water above the tank floor. |
+ | `flow RATE` | 0 to 2000, decilitres per minute | The flow into the tank has changed to this rate. It stays at this rate until the next `flow`. |
+ | `valve_opened` | none | The valve has reached its open position. |
+ | `valve_closed` | none | The valve has reached its closed position. |
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..c7d859a 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -1,8 +1,8 @@
+ /** Start of the program and handling of events. */
+ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+-import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
++import { enterAutomatic, followState, knownLevelMm, watchFlow } from './filling.ts';
+ import { changeMode, emit } from './output.ts';
+-import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
++import { HIGHEST_TARGET_CM, JUMP_LIMIT_MM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_MM, START_TARGET_CM } from './settings.ts';
+ import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+ import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
+ 
+@@ -39,7 +39,7 @@ function applyEvent(controller: Controller, event: Event): void {
+   const { state } = controller;
+   switch (event.kind) {
+     case 'level':
+-      measureLevel(controller, event.levelCm);
++      measureLevel(controller, event.levelMm);
+       return;
+     case 'flow':
+       state.flowDlPerMin = event.flowDlPerMin;
+@@ -73,16 +73,16 @@ function applyEvent(controller: Controller, event: Event): void {
+ }
+ 
+ /** Accepts or rejects a measurement (R8), and checks it for overflow (R10). */
+-function measureLevel(controller: Controller, measuredCm: number): void {
++function measureLevel(controller: Controller, measuredMm: number): void {
+   const { state } = controller;
+-  const lastCm = knownLevelCm(state);
+-  if (lastCm !== undefined && Math.abs(measuredCm - lastCm) > JUMP_LIMIT_CM) {
++  const lastMm = knownLevelMm(state);
++  if (lastMm !== undefined && Math.abs(measuredMm - lastMm) > JUMP_LIMIT_MM) {
+     raiseAlarm(controller, 'level_jump');
+     return;
+   }
+-  state.level = { status: 'known', levelCm: measuredCm, acceptedAtMs: state.nowMs };
++  state.level = { status: 'known', levelMm: measuredMm, acceptedAtMs: state.nowMs };
+   clearCause(state, 'no_level');
+-  if (measuredCm >= OVERFLOW_LEVEL_CM) raiseLastingAlarm(controller, 'overflow');
++  if (measuredMm >= OVERFLOW_LEVEL_MM) raiseLastingAlarm(controller, 'overflow');
+   else clearCause(state, 'overflow');
+ }
+ 
+diff --git a/src/filling.ts b/src/filling.ts
+index e334e6e..bedbb35 100644
+--- a/src/filling.ts
++++ b/src/filling.ts
+@@ -1,29 +1,29 @@
+ /** The automatic modes: when a filling starts, goes on, fails and ends (R15 to R19). */
+ import { raiseAlarm } from './alarms.ts';
+ import { changeMode } from './output.ts';
+-import { ATTEMPT_LIMIT, LEAST_RISE_CM, LOW_LEVEL_CM, LOWEST_FLOW_DL_PER_MIN } from './settings.ts';
++import { ATTEMPT_LIMIT, LEAST_RISE_MM, LOW_LEVEL_MM, LOWEST_FLOW_DL_PER_MIN, MM_PER_CM } from './settings.ts';
+ import type { AlarmName, Controller, Mode, State } from './types.ts';
+ import { closeValve, commandValve, isConfirmedClosed, isConfirmedOpen, mayOpen } from './valve.ts';
+ 
+-/** The level in cm, or undefined while it is unknown. */
+-export function knownLevelCm({ level }: State): number | undefined {
+-  return level.status === 'known' ? level.levelCm : undefined;
++/** The level in mm, or undefined while it is unknown. */
++export function knownLevelMm({ level }: State): number | undefined {
++  return level.status === 'known' ? level.levelMm : undefined;
+ }
+ 
+ export function isLevelLow(state: State): boolean {
+-  const levelCm = knownLevelCm(state);
+-  return levelCm !== undefined && levelCm <= LOW_LEVEL_CM;
++  const levelMm = knownLevelMm(state);
++  return levelMm !== undefined && levelMm <= LOW_LEVEL_MM;
+ }
+ 
+ function isTargetReached(state: State): boolean {
+-  const levelCm = knownLevelCm(state);
+-  return levelCm !== undefined && levelCm >= state.targetCm;
++  const levelMm = knownLevelMm(state);
++  return levelMm !== undefined && levelMm >= state.targetCm * MM_PER_CM;
+ }
+ 
+ /** The mode in which the automatic control goes on after `fault` or `manual` (R14). */
+ export function enterAutomatic(controller: Controller): void {
+   const { state } = controller;
+-  const isReady = isConfirmedClosed(state) && knownLevelCm(state) !== undefined;
++  const isReady = isConfirmedClosed(state) && knownLevelMm(state) !== undefined;
+   changeMode(controller, { name: isReady ? 'idle' : 'starting' });
+ }
+ 
+@@ -41,7 +41,7 @@ function followStateOnce(controller: Controller): void {
+   const { mode } = state;
+   switch (mode.name) {
+     case 'starting':
+-      if (isConfirmedClosed(state) && knownLevelCm(state) !== undefined) changeMode(controller, { name: 'idle' });
++      if (isConfirmedClosed(state) && knownLevelMm(state) !== undefined) changeMode(controller, { name: 'idle' });
+       return;
+     case 'idle':
+       if (isLevelLow(state) && mayOpen(state)) startAttempt(controller, 1);
+@@ -72,14 +72,14 @@ export function startAttempt(controller: Controller, attempt: number): void {
+ 
+ function enterFilling(controller: Controller, attempt: number): void {
+   const { state } = controller;
+-  const levelCm = knownLevelCm(state);
+-  if (levelCm === undefined) throw new Error('a filling needs a known level');
++  const levelMm = knownLevelMm(state);
++  if (levelMm === undefined) throw new Error('a filling needs a known level');
+   changeMode(controller, {
+     name: 'filling',
+     attempt,
+     lowFlowSinceMs: isFlowLow(state) ? state.nowMs : undefined,
+     riseCheckFromMs: state.nowMs,
+-    riseCheckLevelCm: levelCm,
++    riseCheckLevelMm: levelMm,
+   });
+ }
+ 
+@@ -113,12 +113,12 @@ export function failAttempt(controller: Controller, attempt: number, alarm: Alar
+ export function checkRise(controller: Controller): void {
+   const { state } = controller;
+   const { mode } = state;
+-  const levelCm = knownLevelCm(state);
+-  if (mode.name !== 'filling' || levelCm === undefined) return;
+-  if (levelCm < mode.riseCheckLevelCm + LEAST_RISE_CM) {
++  const levelMm = knownLevelMm(state);
++  if (mode.name !== 'filling' || levelMm === undefined) return;
++  if (levelMm < mode.riseCheckLevelMm + LEAST_RISE_MM) {
+     raiseAlarm(controller, 'no_rise');
+     return;
+   }
+   mode.riseCheckFromMs = state.nowMs;
+-  mode.riseCheckLevelCm = levelCm;
++  mode.riseCheckLevelMm = levelMm;
+ }
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..2da29ab 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -16,7 +16,7 @@ export function parseLine(line: string): InputLine {
+ function parseEvent(name: string, [value]: string[]): Event {
+   switch (name) {
+     case 'level':
+-      return { kind: 'level', levelCm: parseInteger(value) };
++      return { kind: 'level', levelMm: parseInteger(value) };
+     case 'flow':
+       return { kind: 'flow', flowDlPerMin: parseInteger(value) };
+     case 'valve_opened':
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..a99ff93 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -9,6 +9,9 @@ const SECOND_MS = 1_000;
+ const MINUTE_MS = 60 * SECOND_MS;
+ const HOUR_MS = 60 * MINUTE_MS;
+ 
++/** The level sensor measures in mm; target levels and reports are in cm. */
++export const MM_PER_CM = 10;
++
+ /** The valve needs about 8 s for its way; more than twice that means it is stuck. */
+ export const TRAVEL_LIMIT_MS = 20 * SECOND_MS;
+ 
+@@ -22,13 +25,13 @@ export const OPEN_LIMIT_MS = 4 * HOUR_MS;
+ export const LEVEL_TIMEOUT_MS = 90 * SECOND_MS;
+ 
+ /** The level cannot change that much within the level timeout. */
+-export const JUMP_LIMIT_CM = 50;
++export const JUMP_LIMIT_MM = 50 * MM_PER_CM;
+ 
+ /** 20 cm below the rim of the tank. */
+-export const OVERFLOW_LEVEL_CM = 380;
++export const OVERFLOW_LEVEL_MM = 380 * MM_PER_CM;
+ 
+ /** Below this a filling is worth a movement of the valve. */
+-export const LOW_LEVEL_CM = 120;
++export const LOW_LEVEL_MM = 120 * MM_PER_CM;
+ 
+ /** Three quarters of the tank. */
+ export const START_TARGET_CM = 300;
+@@ -55,7 +58,7 @@ export const ATTEMPT_LIMIT = 3;
+ export const RISE_CHECK_TIME_MS = 450 * SECOND_MS;
+ 
+ /** More than the waves on the water, and less than a slow filling adds within the rise check time. */
+-export const LEAST_RISE_CM = 2;
++export const LEAST_RISE_MM = 2 * MM_PER_CM;
+ 
+ /** Once an hour is enough to follow the use of water. */
+ export const REPORT_INTERVAL_MS = HOUR_MS;
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..f459d5d 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -1,10 +1,11 @@
+ /** Everything that happens because of time: when it is due, in which order, and what it does. */
+ import { raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+-import { checkRise, failAttempt, followState, isLevelLow, knownLevelCm, startAttempt } from './filling.ts';
++import { checkRise, failAttempt, followState, isLevelLow, knownLevelMm, startAttempt } from './filling.ts';
+ import { emit } from './output.ts';
+ import {
+   FLOW_CHECK_TIME_MS,
+   LEVEL_TIMEOUT_MS,
++  MM_PER_CM,
+   OPEN_LIMIT_MS,
+   REPORT_INTERVAL_MS,
+   RETRY_WAIT_MS,
+@@ -135,7 +136,9 @@ function runTimer(controller: Controller, timer: Timer): void {
+ function report(controller: Controller): void {
+   const { state } = controller;
+   const volumeL = Math.floor(state.inflowDlPerMinMs / DL_PER_MIN_MS_PER_LITRE);
+-  emit(controller, { kind: 'report', levelCm: knownLevelCm(state), volumeL });
++  const levelMm = knownLevelMm(state);
++  const levelCm = levelMm === undefined ? undefined : Math.floor(levelMm / MM_PER_CM);
++  emit(controller, { kind: 'report', levelCm, volumeL });
+   state.inflowDlPerMinMs = 0;
+   state.lastReportAtMs = state.nowMs;
+ }
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..15c787a 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -6,7 +6,7 @@ export type LeakState = 'wet' | 'dry';
+ export type OnOff = 'on' | 'off';
+ 
+ export type Event =
+-  | { kind: 'level'; levelCm: number }
++  | { kind: 'level'; levelMm: number }
+   | { kind: 'flow'; flowDlPerMin: number }
+   | { kind: 'valve_opened' }
+   | { kind: 'valve_closed' }
+@@ -57,7 +57,7 @@ export type Mode =
+       lowFlowSinceMs: number | undefined;
+       /** Beginning of the present rise check time, and the level at that moment. */
+       riseCheckFromMs: number;
+-      riseCheckLevelCm: number;
++      riseCheckLevelMm: number;
+     }
+   | { name: 'waiting'; attempt: number; sinceMs: number }
+   | { name: 'closing' }
+@@ -74,7 +74,7 @@ export interface Valve {
+ export type Level =
+   /** No measurement since the start. */
+   | { status: 'awaited'; sinceMs: number }
+-  | { status: 'known'; levelCm: number; acceptedAtMs: number }
++  | { status: 'known'; levelMm: number; acceptedAtMs: number }
+   /** The level timeout has passed. */
+   | { status: 'lost' };
+ 
+diff --git a/test/alarms.test.ts b/test/alarms.test.ts
+index 8f22d0c..ce864a1 100644
+--- a/test/alarms.test.ts
++++ b/test/alarms.test.ts
+@@ -9,12 +9,12 @@ test('R12: an alarm that is on is not raised again', () => {
+ });
+ 
+ test('R12: a second alarm sounds the horn only if it is off', () => {
+-  check(LEAK, '4000 level 251', '4000 alarm level_jump on');
+-  check(LEAK, '4000 ack\n 5000 level 251', '4000 horn off\n 5000 alarm level_jump on\n 5000 horn on');
++  check(LEAK, '4000 level 2510', '4000 alarm level_jump on');
++  check(LEAK, '4000 ack\n 5000 level 2510', '4000 horn off\n 5000 alarm level_jump on\n 5000 horn on');
+ });
+ 
+ test('R13: a warning changes neither the valve nor the mode', () => {
+-  check(FILLING, '63000 level 200', '63000 alarm level_jump on\n 63000 horn on');
++  check(FILLING, '63000 level 2000', '63000 alarm level_jump on\n 63000 horn on');
+ });
+ 
+ test('R14: ack only switches off alarms whose cause is gone', () => {
+@@ -24,8 +24,8 @@ test('R14: ack only switches off alarms whose cause is gone', () => {
+ test('R14: ack switches alarms off in the order of the alarm table', () => {
+   check(
+     `0
+-     1000 level 200
+-     2000 level 300
++     1000 level 2000
++     2000 level 3000
+      20000
+      21000 leak wet
+      22000 leak dry`,
+@@ -40,7 +40,7 @@ test('R14: ack switches alarms off in the order of the alarm table', () => {
+ });
+ 
+ test('R14: ack in another mode than fault clears a warning', () => {
+-  check(`${IDLE}\n 3000 level 300`, '4000 ack', '4000 alarm level_jump off\n 4000 horn off');
++  check(`${IDLE}\n 3000 level 3000`, '4000 ack', '4000 alarm level_jump off\n 4000 horn off');
+ });
+ 
+ test('R14: fault is left to manual if the switch is at manual', () => {
+@@ -55,7 +55,7 @@ test('R14: fault is left to manual if the switch is at manual', () => {
+ test('R14: fault is left to starting while the level is unknown', () => {
+   check(
+     '0\n 1000 valve_closed\n 2000 leak wet\n 3000 leak dry',
+-    '4000 ack\n 5000 level 200',
++    '4000 ack\n 5000 level 2000',
+     '4000 alarm leak off\n 4000 horn off\n 4000 mode starting\n 5000 mode idle',
+   );
+ });
+diff --git a/test/filling.test.ts b/test/filling.test.ts
+index 44e82a0..749a1b0 100644
+--- a/test/filling.test.ts
++++ b/test/filling.test.ts
+@@ -4,18 +4,18 @@ import { check, FILLING, IDLE, OPENING, steadyLevel } from './helpers.ts';
+ /** Leads to `waiting` at 80000 after the first failed attempt. */
+ const FAILED_ONCE = `
+   ${OPENING}
+-  80000 level 120
++  80000 level 1200
+   85000 valve_closed
+-  ${steadyLevel(120, 140_000, 199_999)}`;
++  ${steadyLevel(1200, 140_000, 199_999)}`;
+ 
+ test('R15: starting ends when the valve is closed and the level is known, in any order', () => {
+-  check('0\n 1000 valve_closed', '2000 level 200', '2000 mode idle');
+-  check('0\n 1000 level 200', '2000 valve_closed', '2000 mode idle');
++  check('0\n 1000 valve_closed', '2000 level 2000', '2000 mode idle');
++  check('0\n 1000 level 2000', '2000 valve_closed', '2000 mode idle');
+ });
+ 
+ test('R15: a filling starts at the low level', () => {
+-  check(IDLE, '60000 level 150\n 61000 level 121', '');
+-  check(IDLE, '60000 level 150\n 61000 level 120', '61000 valve open\n 61000 mode opening');
++  check(IDLE, '60000 level 1500\n 61000 level 1210', '');
++  check(IDLE, '60000 level 1500\n 61000 level 1200', '61000 valve open\n 61000 mode opening');
+ });
+ 
+ test('R16: filling begins when the valve confirms', () => {
+@@ -31,10 +31,10 @@ test('R17: a valve that does not open is tried again after the retry wait', () =
+ test('R17: the last failed attempt raises the alarm of its failure', () => {
+   const failedTwice = `
+     ${FAILED_ONCE}
+-    200000 level 120
++    200000 level 1200
+     220000
+     225000 valve_closed
+-    ${steadyLevel(120, 260_000, 339_999)}
++    ${steadyLevel(1200, 260_000, 339_999)}
+     340000`;
+   check(
+     failedTwice,
+@@ -61,37 +61,37 @@ test('R17: the flow has to be low for the whole flow check time', () => {
+ 
+ test('R18: a level that does not rise is an alarm', () => {
+   const stopped = '512000 alarm no_rise on\n 512000 horn on\n 512000 valve close\n 512000 mode fault';
+-  check(`${FILLING}\n ${steadyLevel(121, 100_000, 500_000)}`, '512000', stopped);
+-  check(`${FILLING}\n ${steadyLevel(122, 100_000, 500_000)}`, '512000', '');
++  check(`${FILLING}\n ${steadyLevel(1210, 100_000, 500_000)}`, '512000', stopped);
++  check(`${FILLING}\n ${steadyLevel(1220, 100_000, 500_000)}`, '512000', '');
+ });
+ 
+ test('R18: each check compares with the check before', () => {
+   check(
+     `${FILLING}
+-     ${steadyLevel(125, 100_000, 500_000)}
+-     ${steadyLevel(126, 520_000, 960_000)}`,
++     ${steadyLevel(1250, 100_000, 500_000)}
++     ${steadyLevel(1260, 520_000, 960_000)}`,
+     '962000',
+     '962000 alarm no_rise on\n 962000 horn on\n 962000 valve close\n 962000 mode fault',
+   );
+ });
+ 
+ test('R19: a filling ends at the target level', () => {
+-  const nearTarget = '63000 target 150\n 64000 level 149';
++  const nearTarget = '63000 target 150\n 64000 level 1490';
+   check(
+     `${FILLING}\n ${nearTarget}`,
+-    '65000 level 150\n 68000 valve_closed',
++    '65000 level 1500\n 68000 valve_closed',
+     '65000 valve close\n 65000 mode closing\n 68000 mode idle',
+   );
+ });
+ 
+ test('R19: a filling also ends in opening and in waiting', () => {
+-  check(`${OPENING}\n 61000 target 150`, '62000 level 150', '62000 valve close\n 62000 mode closing');
+-  check(`${FAILED_ONCE}\n 190000 target 150`, '191000 level 150', '191000 mode idle');
++  check(`${OPENING}\n 61000 target 150`, '62000 level 1500', '62000 valve close\n 62000 mode closing');
++  check(`${FAILED_ONCE}\n 190000 target 150`, '191000 level 1500', '191000 mode idle');
+ });
+ 
+ test('R19: a valve that does not close raises valve_stuck', () => {
+   check(
+-    `${FILLING}\n 63000 target 150\n 64000 level 150`,
++    `${FILLING}\n 63000 target 150\n 64000 level 1500`,
+     '84000',
+     '84000 alarm valve_stuck on\n 84000 horn on\n 84000 mode fault',
+   );
+diff --git a/test/helpers.ts b/test/helpers.ts
+index b7e0608..b87809b 100644
+--- a/test/helpers.ts
++++ b/test/helpers.ts
+@@ -19,9 +19,9 @@ export function check(setup: string, input: string, expected: string): void {
+ }
+ 
+ /** The same level again and again, so that the level timeout does not pass. */
+-export function steadyLevel(levelCm: number, fromMs: number, toMs: number): string {
++export function steadyLevel(levelMm: number, fromMs: number, toMs: number): string {
+   let lines = '';
+-  for (let timeMs = fromMs; timeMs <= toMs; timeMs += 60_000) lines += `${timeMs} level ${levelCm}\n`;
++  for (let timeMs = fromMs; timeMs <= toMs; timeMs += 60_000) lines += `${timeMs} level ${levelMm}\n`;
+   return lines;
+ }
+ 
+@@ -29,14 +29,14 @@ export function steadyLevel(levelCm: number, fromMs: number, toMs: number): stri
+ export const IDLE = `
+   0
+   1000 valve_closed
+-  2000 level 200`;
++  2000 level 2000`;
+ 
+ /** Leads to `opening` at 60000, the end of the rest time, with the level at 120 cm. */
+ export const OPENING = `
+   0
+   1000 valve_closed
+-  2000 level 120
+-  60000 level 120`;
++  2000 level 1200
++  60000 level 1200`;
+ 
+ /** Leads to `filling` at 62000, with enough flow. */
+ export const FILLING = `
+diff --git a/test/level.test.ts b/test/level.test.ts
+index 5849f7c..6952300 100644
+--- a/test/level.test.ts
++++ b/test/level.test.ts
+@@ -2,16 +2,16 @@ import { test } from 'node:test';
+ import { check, FILLING, IDLE, MANUAL } from './helpers.ts';
+ 
+ test('R8: a measurement up to the jump limit is accepted', () => {
+-  check(IDLE, '3000 level 250\n 4000 level 300', '');
++  check(IDLE, '3000 level 2500\n 4000 level 3000', '');
+ });
+ 
+ test('R8: a larger jump is a warning and is not accepted', () => {
+-  check(IDLE, '3000 level 251', '3000 alarm level_jump on\n 3000 horn on');
++  check(IDLE, '3000 level 2510', '3000 alarm level_jump on\n 3000 horn on');
+   // The level is still 200, and the level timeout still runs from 2000.
+   check(
+     `${IDLE}
+-     3000 level 251`,
+-    '4000 level 150\n 5000 level 251\n 94000',
++     3000 level 2510`,
++    '4000 level 1500\n 5000 level 2510\n 94000',
+     '94000 alarm no_level on\n 94000 mode fault',
+   );
+ });
+@@ -20,15 +20,15 @@ test('R8: any measurement is accepted while the level is unknown', () => {
+   check(
+     `${IDLE}
+      92000`,
+-    '93000 level 350\n 94000 ack',
++    '93000 level 3500\n 94000 ack',
+     '94000 alarm no_level off\n 94000 horn off\n 94000 mode idle',
+   );
+ });
+ 
+ test('R9: the level timeout runs from the start and from each accepted measurement', () => {
+   check('0\n 1000 valve_closed', '90000', '90000 alarm no_level on\n 90000 horn on\n 90000 mode fault');
+-  check(MANUAL, '50000 level 200\n 139999', '');
+-  check(MANUAL, '50000 level 200\n 140000', '140000 alarm no_level on\n 140000 horn on\n 140000 mode fault');
++  check(MANUAL, '50000 level 2000\n 139999', '');
++  check(MANUAL, '50000 level 2000\n 140000', '140000 alarm no_level on\n 140000 horn on\n 140000 mode fault');
+ });
+ 
+ test('R9: the alarm no_level comes once', () => {
+@@ -36,13 +36,13 @@ test('R9: the alarm no_level comes once', () => {
+ });
+ 
+ test('R10: overflow stops in every mode, and before a filling ends', () => {
+-  const nearlyFull = '63000 level 170\n 64000 level 220\n 65000 level 270\n 66000 level 299\n 66500 target 377\n 67000 level 340';
++  const nearlyFull = '63000 level 1700\n 64000 level 2200\n 65000 level 2700\n 66000 level 2990\n 66500 target 377\n 67000 level 3400';
+   const stopped = '68000 alarm overflow on\n 68000 horn on\n 68000 valve close\n 68000 mode fault';
+-  check(`${FILLING}\n ${nearlyFull}`, '68000 level 380', stopped);
+-  check(`${MANUAL}\n 3000 level 250\n 4000 level 300\n 5000 level 350`, '6000 level 379', '');
++  check(`${FILLING}\n ${nearlyFull}`, '68000 level 3800', stopped);
++  check(`${MANUAL}\n 3000 level 2500\n 4000 level 3000\n 5000 level 3500`, '6000 level 3790', '');
+   check(
+-    `${MANUAL}\n 3000 level 250\n 4000 level 300\n 5000 level 350`,
+-    '6000 level 380',
++    `${MANUAL}\n 3000 level 2500\n 4000 level 3000\n 5000 level 3500`,
++    '6000 level 3800',
+     '6000 alarm overflow on\n 6000 horn on\n 6000 mode fault',
+   );
+ });
+@@ -51,3 +51,9 @@ test('R11: a leak stops in every mode', () => {
+   check('0', '10 leak wet', '10 alarm leak on\n 10 horn on\n 10 mode fault');
+   check(FILLING, '63000 leak wet', '63000 alarm leak on\n 63000 horn on\n 63000 valve close\n 63000 mode fault');
+ });
++
++test('R8, R15, R19: levels are compared in full millimetres', () => {
++  check(IDLE, '3000 level 2501', '3000 alarm level_jump on\n 3000 horn on');
++  check(IDLE, '60000 level 1500\n 61000 level 1201', '');
++  check(`${FILLING}\n 63000 target 150`, '64000 level 1499', '');
++});
+diff --git a/test/operator.test.ts b/test/operator.test.ts
+index e828d89..5ca4bf0 100644
+--- a/test/operator.test.ts
++++ b/test/operator.test.ts
+@@ -2,7 +2,7 @@ import { test } from 'node:test';
+ import { check, FILLING, IDLE, MANUAL, OPENING } from './helpers.ts';
+ 
+ test('R20: manual leaves the valve as it is', () => {
+-  check(FILLING, '63000 switch manual\n 64000 level 110', '63000 mode manual');
++  check(FILLING, '63000 switch manual\n 64000 level 1100', '63000 mode manual');
+   check(
+     OPENING,
+     '61000 switch manual\n 80000',
+@@ -25,7 +25,7 @@ test('R20: back to auto closes the valve unless it is confirmed closed', () => {
+ 
+ test('R20: the buttons command the valve in manual', () => {
+   check(
+-    `${MANUAL}\n 60000 level 200`,
++    `${MANUAL}\n 60000 level 2000`,
+     `61000 button open
+      62000 button open
+      63000 valve_opened
+@@ -50,7 +50,7 @@ test('R21: the target level is limited and always output', () => {
+ 
+ test('R21: a new target level can end a filling', () => {
+   check(
+-    `${FILLING}\n 63000 level 160`,
++    `${FILLING}\n 63000 level 1600`,
+     '64000 target 160',
+     '64000 target 160\n 64000 valve close\n 64000 mode closing',
+   );
+diff --git a/test/report.test.ts b/test/report.test.ts
+index 0738911..ec0b098 100644
+--- a/test/report.test.ts
++++ b/test/report.test.ts
+@@ -5,15 +5,15 @@ test('R22: the report has the level and the volume since the report before', ()
+   // 600 dL/min for 10 minutes are 600 L; 600 dL/min for 1 minute after the report are 60 L.
+   check(
+     `${IDLE}
+-     ${steadyLevel(210, 60_000, 540_000)}
++     ${steadyLevel(2100, 60_000, 540_000)}
+      600000 flow 600
+-     ${steadyLevel(210, 600_000, 1_199_999)}
++     ${steadyLevel(2100, 600_000, 1_199_999)}
+      1200000 flow 0
+-     ${steadyLevel(210, 1_200_000, 3_599_999)}`,
+-    `3600000 level 210
++     ${steadyLevel(2100, 1_200_000, 3_599_999)}`,
++    `3600000 level 2100
+      3600000 flow 600
+      3660000 flow 0
+-     ${steadyLevel(210, 3_660_000, 7_200_000)}`,
++     ${steadyLevel(2100, 3_660_000, 7_200_000)}`,
+     '3600000 report 210 600\n 7200000 report 210 60',
+   );
+ });
+@@ -33,8 +33,12 @@ test('R23: the volume is rounded down', () => {
+     `${IDLE}
+      3000 flow 100
+      68999 flow 0
+-     ${steadyLevel(200, 69_000, 3_599_999)}`,
++     ${steadyLevel(2000, 69_000, 3_599_999)}`,
+     '3600000',
+     '3600000 report 200 10',
+   );
+ });
++
++test('R23: the level in the report is rounded down to centimetres', () => {
++  check(`${IDLE}\n ${steadyLevel(2009, 60_000, 3_599_999)}`, '3600000', '3600000 report 200 0');
++});
+diff --git a/test/settings.test.ts b/test/settings.test.ts
+index 6d8e0ee..257abf0 100644
+--- a/test/settings.test.ts
++++ b/test/settings.test.ts
+@@ -8,9 +8,9 @@ test('section 4: settings that depend on others follow them', () => {
+   assert.equal(settings.REST_TIME_MS, 3 * settings.TRAVEL_LIMIT_MS);
+   assert.equal(settings.RETRY_WAIT_MS, 2 * settings.REST_TIME_MS);
+   assert.equal(settings.RISE_CHECK_TIME_MS, 5 * settings.LEVEL_TIMEOUT_MS);
+-  assert.equal(settings.LOWEST_TARGET_CM, settings.LOW_LEVEL_CM + 30);
++  assert.equal(settings.LOWEST_TARGET_CM, settings.LOW_LEVEL_MM / settings.MM_PER_CM + 30);
+   const riseWhileSilentCm = (FASTEST_INFLOW_CM_PER_MIN * settings.LEVEL_TIMEOUT_MS) / 60_000;
+-  assert.equal(settings.HIGHEST_TARGET_CM, settings.OVERFLOW_LEVEL_CM - riseWhileSilentCm);
++  assert.equal(settings.HIGHEST_TARGET_CM, settings.OVERFLOW_LEVEL_MM / settings.MM_PER_CM - riseWhileSilentCm);
+ });
+ 
+ test('section 4: the start target is an allowed target', () => {
+diff --git a/test/time.test.ts b/test/time.test.ts
+index 0906c7d..fa6b92a 100644
+--- a/test/time.test.ts
++++ b/test/time.test.ts
+@@ -30,7 +30,7 @@ test('R2: the level timeout comes before the flow check, which then does not hap
+ test('R2: the level timeout comes before the travel limit', () => {
+   check(
+     `${MANUAL}
+-     50000 level 200
++     50000 level 2000
+      120000 button open`,
+     '140000',
+     `140000 alarm no_level on
+@@ -43,7 +43,7 @@ test('R2: the level timeout comes before the travel limit', () => {
+ test('R2: the report comes last', () => {
+   check(
+     `${IDLE}
+-     ${steadyLevel(200, 30_000, 3_510_000)}`,
++     ${steadyLevel(2000, 30_000, 3_510_000)}`,
+     '3600000',
+     `3600000 alarm no_level on
+      3600000 horn on
+@@ -56,7 +56,7 @@ test('R3: a mode that is left at once is output first', () => {
+   check(
+     `0
+      1000 valve_closed`,
+-    '70000 level 100',
++    '70000 level 1000',
+     '70000 mode idle\n 70000 valve open\n 70000 mode opening',
+   );
+ });
+diff --git a/test/valve.test.ts b/test/valve.test.ts
+index d11cf6b..506551b 100644
+--- a/test/valve.test.ts
++++ b/test/valve.test.ts
+@@ -16,7 +16,7 @@ test('R5: a command that is not confirmed raises valve_stuck, also at the start'
+ test('R5: in manual, a valve that does not open raises valve_stuck at once', () => {
+   check(
+     `${MANUAL}
+-     60000 level 200
++     60000 level 2000
+      61000 button open`,
+     '81000',
+     '81000 alarm valve_stuck on\n 81000 horn on\n 81000 valve close\n 81000 mode fault',
+@@ -30,7 +30,7 @@ test('R5: a confirmation that does not belong to the last command has no effect'
+ test('R5: a late confirmation still counts', () => {
+   check(
+     `0
+-     1000 level 200
++     1000 level 2000
+      20000
+      25000 valve_closed`,
+     '26000 ack',
+@@ -39,8 +39,8 @@ test('R5: a late confirmation still counts', () => {
+ });
+ 
+ test('R6: an automatic opening waits for the end of the rest time', () => {
+-  check(IDLE, '30000 level 150\n 40000 level 120\n 59999', '');
+-  check(IDLE, '30000 level 150\n 40000 level 120\n 60000', '60000 valve open\n 60000 mode opening');
++  check(IDLE, '30000 level 1500\n 40000 level 1200\n 59999', '');
++  check(IDLE, '30000 level 1500\n 40000 level 1200\n 60000', '60000 valve open\n 60000 mode opening');
+ });
+ 
+ test('R6: the open button has no effect during the rest time and is not remembered', () => {
+@@ -52,10 +52,10 @@ test('R7: a valve that is open for too long is an alarm, also in manual', () =>
+   const openLimitMs = 4 * 3_600_000;
+   check(
+     `${MANUAL}
+-     ${steadyLevel(200, 10_000, 10_000)}
++     ${steadyLevel(2000, 10_000, 10_000)}
+      60000 button open
+      61000 valve_opened
+-     ${steadyLevel(200, 70_000, 60_000 + openLimitMs - 1)}`,
++     ${steadyLevel(2000, 70_000, 60_000 + openLimitMs - 1)}`,
+     `${60_000 + openLimitMs}`,
+     `14460000 alarm open_too_long on
+      14460000 horn on

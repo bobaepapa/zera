@@ -1,0 +1,227 @@
+diff --git a/requirements.md b/requirements.md
+index 5544496..aca8807 100644
+--- a/requirements.md
++++ b/requirements.md
+@@ -37,7 +37,7 @@ The program reads lines from standard input and writes lines to standard output.
+ | `horn STATE` | `on` or `off` | The horn goes on or off. |
+ | `valve COMMAND` | `open` or `close` | Command to the valve. |
+ | `mode MODE` | MODE from the mode table in section 2 | The program has changed to this mode. |
+-| `target CM` | 150 to 377, centimetres | The target level now in use. |
++| `target CM` | 150 to 360, centimetres | The target level now in use. |
+ | `report LEVEL VOLUME` | LEVEL -1 to 400, centimetres, -1 means that the level is unknown; VOLUME 0 to 12000, litres | Hourly report. |
+ 
+ ## 2. Modes and terms
+@@ -188,17 +188,17 @@ Where the reason gives a relation to another setting, the value follows from tha
+ | travel limit | 20 s | Chosen. The valve needs about 8 s for its way; more than twice that means it is stuck. |
+ | rest time | 60 s | Three times the travel limit, so that the valve drive cools down. |
+ | open limit | 4 h | Chosen. The longest filling takes less than 3 h 40 min at the usual inflow of 1.2 cm per minute. |
+-| level timeout | 90 s | Chosen. The sensor sends every 25 s, so that two measurements may be lost. |
++| level timeout | 10 min | The radio sensor sends every 3 min, so that two measurements may be lost. |
+ | jump limit | 50 cm | Chosen. The level cannot change that much within the level timeout. |
+ | overflow level | 380 cm | Chosen. 20 cm below the rim of the tank. |
+ | low level | 120 cm | Chosen. Below this a filling is worth a movement of the valve. |
+ | start target | 300 cm | Chosen. Three quarters of the tank. |
+ | lowest target | 150 cm | 30 cm above the low level, so that a filling is never very short. |
+-| highest target | 377 cm | The overflow level less what the fastest inflow, 2 cm per minute, adds within the level timeout. The tank then cannot overflow while the sensor is silent. |
++| highest target | 360 cm | The overflow level less what the fastest inflow, 2 cm per minute, adds within the level timeout. The tank then cannot overflow while the sensor is silent. |
+ | lowest flow | 50 dL/min | Chosen. Less than this is a dripping supply. |
+ | flow check time | 15 s | Chosen. The supply pipe needs up to 10 s to fill. |
+ | retry wait | 120 s | Twice the rest time, so that the supply can recover. |
+ | attempt limit | 3 | Chosen. More attempts only wear the valve. |
+-| rise check time | 450 s | Five times the level timeout, so that several measurements lie within it. |
++| rise check time | 50 min | Five times the level timeout, so that several measurements lie within it. |
+ | least rise | 2 cm | Chosen. More than the waves on the water, and less than a slow filling adds in this time. |
+ | report interval | 1 h | Chosen. |
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..5a962d8 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -18,8 +18,8 @@ export const REST_TIME_MS = 60 * SECOND_MS;
+ /** The longest filling takes less than 3 h 40 min at the usual inflow of 1.2 cm/min. */
+ export const OPEN_LIMIT_MS = 4 * HOUR_MS;
+ 
+-/** The sensor sends every 25 s, so that two measurements may be lost. */
+-export const LEVEL_TIMEOUT_MS = 90 * SECOND_MS;
++/** The radio sensor sends every 3 min, so that two measurements may be lost. */
++export const LEVEL_TIMEOUT_MS = 10 * MINUTE_MS;
+ 
+ /** The level cannot change that much within the level timeout. */
+ export const JUMP_LIMIT_CM = 50;
+@@ -37,7 +37,7 @@ export const START_TARGET_CM = 300;
+ export const LOWEST_TARGET_CM = 150;
+ 
+ /** The overflow level less what the fastest inflow (2 cm/min) adds within the level timeout. */
+-export const HIGHEST_TARGET_CM = 377;
++export const HIGHEST_TARGET_CM = 360;
+ 
+ /** Less than this is a dripping supply. */
+ export const LOWEST_FLOW_DL_PER_MIN = 50;
+@@ -52,7 +52,7 @@ export const RETRY_WAIT_MS = 120 * SECOND_MS;
+ export const ATTEMPT_LIMIT = 3;
+ 
+ /** Five times the level timeout, so that several measurements lie within it. */
+-export const RISE_CHECK_TIME_MS = 450 * SECOND_MS;
++export const RISE_CHECK_TIME_MS = 50 * MINUTE_MS;
+ 
+ /** More than the waves on the water, and less than a slow filling adds within the rise check time. */
+ export const LEAST_RISE_CM = 2;
+diff --git a/test/filling.test.ts b/test/filling.test.ts
+index 44e82a0..e8958de 100644
+--- a/test/filling.test.ts
++++ b/test/filling.test.ts
+@@ -60,18 +60,18 @@ test('R17: the flow has to be low for the whole flow check time', () => {
+ });
+ 
+ test('R18: a level that does not rise is an alarm', () => {
+-  const stopped = '512000 alarm no_rise on\n 512000 horn on\n 512000 valve close\n 512000 mode fault';
+-  check(`${FILLING}\n ${steadyLevel(121, 100_000, 500_000)}`, '512000', stopped);
+-  check(`${FILLING}\n ${steadyLevel(122, 100_000, 500_000)}`, '512000', '');
++  const stopped = '3062000 alarm no_rise on\n 3062000 horn on\n 3062000 valve close\n 3062000 mode fault';
++  check(`${FILLING}\n ${steadyLevel(121, 100_000, 3_000_000)}`, '3062000', stopped);
++  check(`${FILLING}\n ${steadyLevel(122, 100_000, 3_000_000)}`, '3062000', '');
+ });
+ 
+ test('R18: each check compares with the check before', () => {
+   check(
+     `${FILLING}
+-     ${steadyLevel(125, 100_000, 500_000)}
+-     ${steadyLevel(126, 520_000, 960_000)}`,
+-    '962000',
+-    '962000 alarm no_rise on\n 962000 horn on\n 962000 valve close\n 962000 mode fault',
++     ${steadyLevel(125, 100_000, 3_000_000)}
++     ${steadyLevel(126, 3_070_000, 6_060_000)}`,
++    '6062000',
++    '6062000 alarm no_rise on\n 6062000 horn on\n 6062000 valve close\n 6062000 mode fault',
+   );
+ });
+ 
+diff --git a/test/level.test.ts b/test/level.test.ts
+index 5849f7c..02e7d1a 100644
+--- a/test/level.test.ts
++++ b/test/level.test.ts
+@@ -11,32 +11,32 @@ test('R8: a larger jump is a warning and is not accepted', () => {
+   check(
+     `${IDLE}
+      3000 level 251`,
+-    '4000 level 150\n 5000 level 251\n 94000',
+-    '94000 alarm no_level on\n 94000 mode fault',
++    '4000 level 150\n 5000 level 251\n 604000',
++    '604000 alarm no_level on\n 604000 mode fault',
+   );
+ });
+ 
+ test('R8: any measurement is accepted while the level is unknown', () => {
+   check(
+     `${IDLE}
+-     92000`,
+-    '93000 level 350\n 94000 ack',
+-    '94000 alarm no_level off\n 94000 horn off\n 94000 mode idle',
++     602000`,
++    '603000 level 350\n 604000 ack',
++    '604000 alarm no_level off\n 604000 horn off\n 604000 mode idle',
+   );
+ });
+ 
+ test('R9: the level timeout runs from the start and from each accepted measurement', () => {
+-  check('0\n 1000 valve_closed', '90000', '90000 alarm no_level on\n 90000 horn on\n 90000 mode fault');
+-  check(MANUAL, '50000 level 200\n 139999', '');
+-  check(MANUAL, '50000 level 200\n 140000', '140000 alarm no_level on\n 140000 horn on\n 140000 mode fault');
++  check('0\n 1000 valve_closed', '600000', '600000 alarm no_level on\n 600000 horn on\n 600000 mode fault');
++  check(MANUAL, '50000 level 200\n 649999', '');
++  check(MANUAL, '50000 level 200\n 650000', '650000 alarm no_level on\n 650000 horn on\n 650000 mode fault');
+ });
+ 
+ test('R9: the alarm no_level comes once', () => {
+-  check(`${IDLE}\n 92000`, '500000 ack\n 900000', '500000 horn off');
++  check(`${IDLE}\n 602000`, '700000 ack\n 900000', '700000 horn off');
+ });
+ 
+ test('R10: overflow stops in every mode, and before a filling ends', () => {
+-  const nearlyFull = '63000 level 170\n 64000 level 220\n 65000 level 270\n 66000 level 299\n 66500 target 377\n 67000 level 340';
++  const nearlyFull = '63000 level 170\n 64000 level 220\n 65000 level 270\n 66000 level 299\n 66500 target 360\n 67000 level 340';
+   const stopped = '68000 alarm overflow on\n 68000 horn on\n 68000 valve close\n 68000 mode fault';
+   check(`${FILLING}\n ${nearlyFull}`, '68000 level 380', stopped);
+   check(`${MANUAL}\n 3000 level 250\n 4000 level 300\n 5000 level 350`, '6000 level 379', '');
+diff --git a/test/operator.test.ts b/test/operator.test.ts
+index e828d89..146d050 100644
+--- a/test/operator.test.ts
++++ b/test/operator.test.ts
+@@ -43,8 +43,8 @@ test('R20: the buttons have no effect in other modes', () => {
+ test('R21: the target level is limited and always output', () => {
+   check(
+     IDLE,
+-    '3000 target 149\n 4000 target 150\n 5000 target 377\n 6000 target 378',
+-    '3000 target 150\n 4000 target 150\n 5000 target 377\n 6000 target 377',
++    '3000 target 149\n 4000 target 150\n 5000 target 360\n 6000 target 361',
++    '3000 target 150\n 4000 target 150\n 5000 target 360\n 6000 target 360',
+   );
+ });
+ 
+diff --git a/test/report.test.ts b/test/report.test.ts
+index 0738911..206127e 100644
+--- a/test/report.test.ts
++++ b/test/report.test.ts
+@@ -23,7 +23,7 @@ test('R22: the volume counts in every mode, and an unknown level is reported as
+     20000 alarm valve_stuck on
+     20000 horn on
+     20000 mode fault
+-    90000 alarm no_level on
++    600000 alarm no_level on
+     3600000 report -1 600`);
+ });
+ 
+diff --git a/test/time.test.ts b/test/time.test.ts
+index 0906c7d..8e99119 100644
+--- a/test/time.test.ts
++++ b/test/time.test.ts
+@@ -2,7 +2,7 @@ import { test } from 'node:test';
+ import { check, FILLING, IDLE, MANUAL, OPENING, steadyLevel } from './helpers.ts';
+ 
+ test('R1: what is due happens at its own moment, even if the next line comes later', () => {
+-  check(IDLE, '500000', '92000 alarm no_level on\n 92000 horn on\n 92000 mode fault');
++  check(IDLE, '700000', '602000 alarm no_level on\n 602000 horn on\n 602000 mode fault');
+ });
+ 
+ test('R1: what is due happens before the events of that moment', () => {
+@@ -19,11 +19,11 @@ test('R1: events of one moment are handled in input order', () => {
+ });
+ 
+ test('R2: the level timeout comes before the flow check, which then does not happen', () => {
+-  // Last level at 60000: timeout at 150000. Flow too low from 135000: flow check at 150000.
++  // Last level at 60000: timeout at 660000. Flow too low from 645000: flow check at 660000.
+   check(
+     FILLING,
+-    '135000 flow 0\n 150000',
+-    '150000 alarm no_level on\n 150000 horn on\n 150000 valve close\n 150000 mode fault',
++    '645000 flow 0\n 660000',
++    '660000 alarm no_level on\n 660000 horn on\n 660000 valve close\n 660000 mode fault',
+   );
+ });
+ 
+@@ -31,19 +31,19 @@ test('R2: the level timeout comes before the travel limit', () => {
+   check(
+     `${MANUAL}
+      50000 level 200
+-     120000 button open`,
+-    '140000',
+-    `140000 alarm no_level on
+-     140000 horn on
+-     140000 valve close
+-     140000 mode fault`,
++     630000 button open`,
++    '650000',
++    `650000 alarm no_level on
++     650000 horn on
++     650000 valve close
++     650000 mode fault`,
+   );
+ });
+ 
+ test('R2: the report comes last', () => {
+   check(
+     `${IDLE}
+-     ${steadyLevel(200, 30_000, 3_510_000)}`,
++     ${steadyLevel(200, 60_000, 3_000_000)}`,
+     '3600000',
+     `3600000 alarm no_level on
+      3600000 horn on

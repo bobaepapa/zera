@@ -1,0 +1,45 @@
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..2527890 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -16,14 +16,14 @@ import { restEndsAtMs } from './valve.ts';
+ 
+ /** The order of things that are due at the same moment (R2). */
+ const TIMER_ORDER = [
+-  'level_timeout',
+-  'travel_limit',
++  'report',
++  'rise_check',
+   'open_limit',
+   'flow_check',
+-  'rise_check',
++  'level_timeout',
++  'travel_limit',
+   'retry_wait',
+   'rest_time',
+-  'report',
+ ] as const;
+ 
+ type Timer = (typeof TIMER_ORDER)[number];
+@@ -34,8 +34,8 @@ const DL_PER_MIN_MS_PER_LITRE = 10 * 60_000;
+ /** Lets time pass until `timeMs`, and does everything that is due until then and at that moment (R1). */
+ export function passTime(controller: Controller, timeMs: number): void {
+   const { state } = controller;
+-  for (let next = nextTimer(state); next.dueAtMs <= timeMs; next = nextTimer(state)) {
+-    moveClock(state, next.dueAtMs);
++  for (let next = nextTimer(state, timeMs); next.dueAtMs <= timeMs; next = nextTimer(state, timeMs)) {
++    moveClock(state, Math.max(state.nowMs, next.dueAtMs));
+     runTimer(controller, next.timer);
+     followState(controller);
+   }
+@@ -48,7 +48,9 @@ function moveClock(state: State, timeMs: number): void {
+ }
+ 
+ /** The timer that is due first; of several at the same moment, the first in TIMER_ORDER. */
+-function nextTimer(state: State): { timer: Timer; dueAtMs: number } {
++function nextTimer(state: State, untilMs: number): { timer: Timer; dueAtMs: number } {
++  const reportDueAtMs = state.lastReportAtMs + REPORT_INTERVAL_MS;
++  if (reportDueAtMs <= untilMs) return { timer: 'report', dueAtMs: reportDueAtMs };
+   let next: { timer: Timer; dueAtMs: number } = { timer: 'report', dueAtMs: Infinity };
+   for (const timer of TIMER_ORDER) {
+     const dueAtMs = timerDueAtMs(state, timer);

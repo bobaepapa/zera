@@ -1,0 +1,104 @@
+diff --git a/src/alarms.ts b/src/alarms.ts
+index c8b0534..4fa43ac 100644
+--- a/src/alarms.ts
++++ b/src/alarms.ts
+@@ -8,6 +8,7 @@ type AlarmKind = 'stopping' | 'warning';
+ const ALARM_KINDS: Record<AlarmName, AlarmKind> = {
+   overflow: 'stopping',
+   leak: 'stopping',
++  drive_hot: 'stopping',
+   no_level: 'stopping',
+   valve_stuck: 'stopping',
+   open_too_long: 'stopping',
+@@ -26,6 +27,7 @@ const ALARM_ORDER: readonly AlarmName[] = [
+   'no_flow',
+   'no_rise',
+   'level_jump',
++  'drive_hot',
+ ];
+ 
+ export function noAlarms(): Record<AlarmName, AlarmState> {
+@@ -33,6 +35,7 @@ export function noAlarms(): Record<AlarmName, AlarmState> {
+   return {
+     overflow: off(),
+     leak: off(),
++    drive_hot: off(),
+     no_level: off(),
+     valve_stuck: off(),
+     open_too_long: off(),
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..082f7d3 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -3,7 +3,7 @@ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm,
+ import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
+ import { changeMode, emit } from './output.ts';
+ import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
+-import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
++import type { Controller, DriveState, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+ import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
+ 
+ /** Starts the program (R4). Everything it outputs, now and later, goes to `emitOutput`. */
+@@ -54,6 +54,9 @@ function applyEvent(controller: Controller, event: Event): void {
+     case 'leak':
+       changeLeak(controller, event.state);
+       return;
++    case 'drive':
++      changeDrive(controller, event.state);
++      return;
+     case 'switch':
+       turnSwitch(controller, event.position);
+       return;
+@@ -91,6 +94,11 @@ function changeLeak(controller: Controller, leak: LeakState): void {
+   else clearCause(controller.state, 'leak');
+ }
+ 
++function changeDrive(controller: Controller, drive: DriveState): void {
++  if (drive === 'hot') raiseLastingAlarm(controller, 'drive_hot');
++  else clearCause(controller.state, 'drive_hot');
++}
++
+ function turnSwitch(controller: Controller, position: SwitchPosition): void {
+   const { state } = controller;
+   state.switchPosition = position;
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..a4aa2e1 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -25,6 +25,8 @@ function parseEvent(name: string, [value]: string[]): Event {
+       return { kind: 'valve_closed' };
+     case 'leak':
+       return { kind: 'leak', state: parseName(value, ['wet', 'dry']) };
++    case 'drive':
++      return { kind: 'drive', state: parseName(value, ['hot', 'normal']) };
+     case 'switch':
+       return { kind: 'switch', position: parseName(value, ['auto', 'manual']) };
+     case 'button':
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..39017bc 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -3,6 +3,7 @@
+ export type ValveCommand = 'open' | 'close';
+ export type SwitchPosition = 'auto' | 'manual';
+ export type LeakState = 'wet' | 'dry';
++export type DriveState = 'hot' | 'normal';
+ export type OnOff = 'on' | 'off';
+ 
+ export type Event =
+@@ -11,6 +12,7 @@ export type Event =
+   | { kind: 'valve_opened' }
+   | { kind: 'valve_closed' }
+   | { kind: 'leak'; state: LeakState }
++  | { kind: 'drive'; state: DriveState }
+   | { kind: 'switch'; position: SwitchPosition }
+   | { kind: 'button'; action: ValveCommand }
+   | { kind: 'target'; targetCm: number }
+@@ -25,6 +27,7 @@ export interface InputLine {
+ export type AlarmName =
+   | 'overflow'
+   | 'leak'
++  | 'drive_hot'
+   | 'no_level'
+   | 'valve_stuck'
+   | 'open_too_long'

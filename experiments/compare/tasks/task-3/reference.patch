@@ -1,0 +1,166 @@
+diff --git a/requirements.md b/requirements.md
+index 5544496..7743fd3 100644
+--- a/requirements.md
++++ b/requirements.md
+@@ -127,6 +127,7 @@ This comes before the other effects of the measurement: a filling does not end w
+ | `no_flow` | stopping | at once |
+ | `no_rise` | stopping | at once |
+ | `level_jump` | warning | at once |
++| `low_level` | warning | when a measurement at least the *pump margin* above the *pump level* has been accepted |
+ 
+ **R12. Raising an alarm.** An alarm that is raised goes on and stays on until it is acknowledged (R14), also when its cause is gone.
+ The horn goes on if it is off. Raising an alarm that is already on has no effect, and does not sound the horn again.
+@@ -178,6 +179,8 @@ report before, or since the start. The volume is the sum of flow times time, wha
+ 
+ **R24. No effect.** An event to which no requirement gives an effect in the present mode changes nothing and causes no output.
+ 
++**R25. Too little water for the pumps.** In every mode, an accepted measurement at or below the *pump level* raises the alarm `low_level`.
++
+ ## 4. Settings
+ 
+ The settings are fixed in the program. "Chosen" means that no requirement of the plant gave the value; it was chosen as reasonable for this design and may be changed.
+@@ -192,6 +195,8 @@ Where the reason gives a relation to another setting, the value follows from tha
+ | jump limit | 50 cm | Chosen. The level cannot change that much within the level timeout. |
+ | overflow level | 380 cm | Chosen. 20 cm below the rim of the tank. |
+ | low level | 120 cm | Chosen. Below this a filling is worth a movement of the valve. |
++| pump level | 40 cm | **Assumption.** The level at which the booster pumps begin to draw air was not given. It has to be checked against the data of the pumps. |
++| pump margin | 5 cm | The water in the tank moves a little. |
+ | start target | 300 cm | Chosen. Three quarters of the tank. |
+ | lowest target | 150 cm | 30 cm above the low level, so that a filling is never very short. |
+ | highest target | 377 cm | The overflow level less what the fastest inflow, 2 cm per minute, adds within the level timeout. The tank then cannot overflow while the sensor is silent. |
+diff --git a/src/alarms.ts b/src/alarms.ts
+index c8b0534..476cb31 100644
+--- a/src/alarms.ts
++++ b/src/alarms.ts
+@@ -14,6 +14,7 @@ const ALARM_KINDS: Record<AlarmName, AlarmKind> = {
+   no_flow: 'stopping',
+   no_rise: 'stopping',
+   level_jump: 'warning',
++  low_level: 'warning',
+ };
+ 
+ /** The order of the alarm table, in which `ack` switches alarms off (R14). */
+@@ -26,6 +27,7 @@ const ALARM_ORDER: readonly AlarmName[] = [
+   'no_flow',
+   'no_rise',
+   'level_jump',
++  'low_level',
+ ];
+ 
+ export function noAlarms(): Record<AlarmName, AlarmState> {
+@@ -39,6 +41,7 @@ export function noAlarms(): Record<AlarmName, AlarmState> {
+     no_flow: off(),
+     no_rise: off(),
+     level_jump: off(),
++    low_level: off(),
+   };
+ }
+ 
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..3723a04 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -2,7 +2,15 @@
+ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+ import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
+ import { changeMode, emit } from './output.ts';
+-import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
++import {
++  HIGHEST_TARGET_CM,
++  JUMP_LIMIT_CM,
++  LOWEST_TARGET_CM,
++  OVERFLOW_LEVEL_CM,
++  PUMP_LEVEL_CM,
++  PUMP_LEVEL_MARGIN_CM,
++  START_TARGET_CM,
++} from './settings.ts';
+ import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+ import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
+ 
+@@ -72,7 +80,7 @@ function applyEvent(controller: Controller, event: Event): void {
+   }
+ }
+ 
+-/** Accepts or rejects a measurement (R8), and checks it for overflow (R10). */
++/** Accepts or rejects a measurement (R8), and checks it for overflow (R10) and for the pumps (R25). */
+ function measureLevel(controller: Controller, measuredCm: number): void {
+   const { state } = controller;
+   const lastCm = knownLevelCm(state);
+@@ -84,6 +92,8 @@ function measureLevel(controller: Controller, measuredCm: number): void {
+   clearCause(state, 'no_level');
+   if (measuredCm >= OVERFLOW_LEVEL_CM) raiseLastingAlarm(controller, 'overflow');
+   else clearCause(state, 'overflow');
++  if (measuredCm <= PUMP_LEVEL_CM) raiseLastingAlarm(controller, 'low_level');
++  else if (measuredCm >= PUMP_LEVEL_CM + PUMP_LEVEL_MARGIN_CM) clearCause(state, 'low_level');
+ }
+ 
+ function changeLeak(controller: Controller, leak: LeakState): void {
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..c3964bd 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -30,6 +30,15 @@ export const OVERFLOW_LEVEL_CM = 380;
+ /** Below this a filling is worth a movement of the valve. */
+ export const LOW_LEVEL_CM = 120;
+ 
++/**
++ * At or below this level the booster pumps may draw air.
++ * ASSUMPTION: the plant has not given this level. It has to be checked against the data of the pumps.
++ */
++export const PUMP_LEVEL_CM = 40;
++
++/** The water moves a little; the level has to be this much higher before the pumps are safe again. */
++export const PUMP_LEVEL_MARGIN_CM = 5;
++
+ /** Three quarters of the tank. */
+ export const START_TARGET_CM = 300;
+ 
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..3e8a804 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -30,7 +30,8 @@ export type AlarmName =
+   | 'open_too_long'
+   | 'no_flow'
+   | 'no_rise'
+-  | 'level_jump';
++  | 'level_jump'
++  | 'low_level';
+ 
+ export type Output =
+   | { kind: 'alarm'; name: AlarmName; state: OnOff }
+diff --git b/test/pumps.test.ts b/test/pumps.test.ts
+new file mode 100644
+index 0000000..2794c79
+--- /dev/null
++++ b/test/pumps.test.ts
+@@ -0,0 +1,29 @@
++import { test } from 'node:test';
++import { check, MANUAL } from './helpers.ts';
++
++/** Leads to 41 cm in `manual`. */
++const NEARLY_EMPTY = `${MANUAL}\n 4000 level 150\n 5000 level 100\n 6000 level 60\n 7000 level 41`;
++
++test('R25: an accepted measurement at the pump level is a warning', () => {
++  check(NEARLY_EMPTY, '8000 level 40', '8000 alarm low_level on\n 8000 horn on');
++});
++
++test('R25: the first measurement counts, and the filling goes on', () => {
++  check(
++    '0\n 1000 valve_closed',
++    '70000 level 40',
++    `70000 alarm low_level on
++     70000 horn on
++     70000 mode idle
++     70000 valve open
++     70000 mode opening`,
++  );
++});
++
++test('R25: the cause is gone only above the margin', () => {
++  check(
++    `${NEARLY_EMPTY}\n 8000 level 40`,
++    '9000 level 44\n 10000 ack\n 11000 level 45\n 12000 ack',
++    '10000 horn off\n 12000 alarm low_level off',
++  );
++});
