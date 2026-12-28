@@ -4,9 +4,9 @@
 
 **Zera는 에이전트가 가장 빠르게 읽고 구현하는 언어를 목표로 한다.** 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓴다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 주고, 에이전트는 컴파일러가 알 수 없는 것만 쓴다.
 
-This goal was set on 2026-12-28. The [language design](language.md) describes the new syntax for it, which does not compile yet. This document describes what works today, and the plans and trials made under the earlier goals.
+This goal was set on 2026-12-28. The [language design](language.md) describes the new syntax for it and its compiler. This document describes the JSON forms, which still work, and the plans and trials made under the earlier goals.
 
-이 목표는 2026-12-28에 정했다. 이를 위한 새 문법은 [언어 설계](language.md)에 있고 아직 컴파일되지 않는다. 이 문서는 지금 동작하는 것과, 이전 목표로 세운 계획과 시험을 설명한다.
+이 목표는 2026-12-28에 정했다. 이를 위한 새 문법과 컴파일러는 [언어 설계](language.md)에 있다. 이 문서는 지금도 동작하는 JSON 형식과, 이전 목표로 세운 계획과 시험을 설명한다.
 
 **Earlier goals.** The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no guessing, was made explicit on 2026-12-24. The compiler of that time was built for the one before it, instant context, and did not enforce the newer one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces that goal.
 
@@ -36,13 +36,13 @@ Until 2026-12-28 the main goal was that an agent states everything explicitly, s
 
 2026-12-28까지는 에이전트가 모든 것을 명시해서 추측할 필요를 없애는 것이 주요 목표였다.
 
-**A person approves only the requirements. The compiler finds what a program depends on and what is missing, and shows it. The agent writes only what the compiler cannot know.** We measure the time of finished changes and how often they still fail tests written independently. The machines that work today still require the agent to write everything down.
+**A person approves only the requirements. The compiler finds what a program depends on and what is missing, and shows it. The agent writes only what the compiler cannot know.** We measure the time of finished changes and how often they still fail tests written independently. Machines in the JSON form still require the agent to write everything down.
 
-**사람은 요구 조건만 확인한다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 준다. 에이전트는 컴파일러가 알 수 없는 것만 쓴다.** 수정을 마치는 데 걸린 시간과, 따로 만든 테스트에서 얼마나 자주 실패하는지를 측정한다. 지금 동작하는 머신에서는 여전히 에이전트가 모두 적어야 한다.
+**사람은 요구 조건만 확인한다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 준다. 에이전트는 컴파일러가 알 수 없는 것만 쓴다.** 수정을 마치는 데 걸린 시간과, 따로 만든 테스트에서 얼마나 자주 실패하는지를 측정한다. JSON 형식의 머신에서는 여전히 에이전트가 모두 적어야 한다.
 
-**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. Group 0, speed, is now at the top, so the work starts with [stage L1](language.md#stages-and-limits--단계와-중단-기준), which connects the new syntax to the present compiler. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
+**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. Group 0, speed, is now at the top, so the work follows [stages L1 to L3](language.md#stages-and-limits--단계와-중단-기준). L1, a compiler for the new syntax, is finished. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
 
-**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 속도를 다루는 0번 묶음이 맨 위에 있으므로, 새 문법을 지금 컴파일러에 연결하는 [L1 단계](language.md#stages-and-limits--단계와-중단-기준)부터 한다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
+**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 속도를 다루는 0번 묶음이 맨 위에 있으므로, [L1부터 L3까지의 단계](language.md#stages-and-limits--단계와-중단-기준)를 따른다. 새 문법의 컴파일러를 만드는 L1은 마쳤다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
 
 The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler has to find each item on the left and show it when what is on the right is missing:
 

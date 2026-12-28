@@ -1,8 +1,8 @@
 # A language for speed · 속도를 위한 언어
 
-**This is a design. Nothing in the new syntax compiles yet.** What works today is described in the [README](../README.md) and the [design](design.md).
+**The syntax on this page compiles since stage L1.** `zera` checks, edits, runs and builds programs written in it. Showing what an edit changes in behavior is stage L2 and does not exist yet. Whether the language is faster is not measured; that is stage L3. The older JSON form is described in the [design](design.md).
 
-**이 문서는 설계다. 새 문법은 아직 하나도 컴파일되지 않는다.** 지금 동작하는 것은 [README](../README.md)와 [설계 문서](design.md)에 있다.
+**이 문서의 문법은 L1 단계부터 컴파일된다.** `zera`로 검사, 수정, 실행, 빌드를 할 수 있다. 수정 전후의 동작 차이를 보여 주는 기능은 L2 단계에서 만들며 아직 없다. 이 언어가 더 빠른지는 측정하지 않았고, L3 단계에서 확인한다. 이전의 JSON 형식은 [설계 문서](design.md)에 있다.
 
 ## Goal · 목표
 
@@ -62,56 +62,107 @@ The numbers in the last column refer to [the problems Zera solves](../README.md#
 | | Rule / 규칙 | Problem / 문제 |
 |---|---|---|
 | 1 | **One fact is written in one place.** A value that depends on another is a formula. A rule for all modes is written once, in `every mode`<br>**한 가지 사실은 한 곳에만 쓴다.** 다른 값에 의존하는 값은 식으로 쓴다. 모든 모드에 적용되는 규칙은 `every mode`에 한 번만 쓴다 | 0.1 |
-| 2 | **The language handles time and order.** The compiler makes the timers and changes of mode from `after`, `every` and `when`. One line, `order`, says what comes first at the same moment. Events of that moment come later<br>**시간과 순서를 언어가 처리한다.** `after`, `every`, `when`에서 컴파일러가 타이머와 상태 전환을 만든다. 같은 시각에 할 일의 순서는 `order` 한 줄로 정한다. 그 시각의 이벤트는 그 뒤에 처리한다 | 0.2, 1.4 |
+| 2 | **The language handles time and order.** The compiler makes the timers from `when` and `every`. One line, `order`, says what comes first at the same moment. Events of that moment come later<br>**시간과 순서를 언어가 처리한다.** `when`과 `every`에서 컴파일러가 타이머를 만든다. 같은 시각에 할 일의 순서는 `order` 한 줄로 정한다. 그 시각의 이벤트는 그 뒤에 처리한다 | 0.2, 1.4 |
 | 3 | **A unit belongs to its value.** Units of the same kind are converted automatically. Different kinds are refused<br>**단위는 값에 붙인다.** 같은 종류의 단위는 자동으로 환산하고, 종류가 다르면 거부한다 | 0.2, 1.3 |
-| 4 | **Differences in behavior replace most tests.** The compiler makes up situations around each limit, runs the program before and after the edit, and shows only what changed. The agent writes an `example` only when it is needed<br>**테스트 대신 동작 차이를 본다.** 컴파일러가 경계 상황을 만들어 수정 전후를 비교하고 달라진 동작만 보여 준다. 에이전트는 필요할 때만 `example`을 쓴다 | 0.1, 2.4 |
-| 5 | **Read once, edit once.** The first answer holds every part that is needed. The answer to an edit holds the errors, the affected parts and the changed behavior together<br>**한 번 읽고 한 번에 고친다.** 처음에 필요한 부분을 모두 준다. 수정 결과로 오류, 영향받는 곳, 달라진 동작을 한꺼번에 알려 준다 | 0.3, 0.4 |
+| 4 | **Differences in behavior replace most tests.** The compiler makes up situations around each limit, runs the program before and after the edit, and shows only what changed. The agent writes an `example` only when it is needed. **Not built yet (L2)**<br>**테스트 대신 동작 차이를 본다.** 컴파일러가 경계 상황을 만들어 수정 전후를 비교하고 달라진 동작만 보여 준다. 에이전트는 필요할 때만 `example`을 쓴다. **아직 없다(L2)** | 0.1, 2.4 |
+| 5 | **Read once, edit once.** The first answer holds every part that is needed. The answer to an edit holds the errors or the affected parts together. The changed behavior follows in L2<br>**한 번 읽고 한 번에 고친다.** 처음에 필요한 부분을 모두 준다. 수정 결과로 오류나 영향받는 곳을 한꺼번에 알려 준다. 달라진 동작은 L2에서 더한다 | 0.3, 0.4 |
 | 6 | **The compiler finds origins, ranges and missing cases and shows them.** The agent writes only what the compiler cannot know. A value that no requirement gives is marked `# chosen: reason`<br>**출처, 범위, 빠진 처리는 컴파일러가 찾아 보여 준다.** 에이전트는 컴파일러가 알 수 없는 것만 쓴다. 요구 조건에 없는 값은 `# chosen: 이유`로 표시한다 | 0.1, 1.1, 1.2 |
 
-- The syntax stays close to Python, a form the model already knows (4.3). It is chosen because it is quick for the model to write, not because it is easy for people to read. The source becomes text again, which is the problem in 4.1. The compiler therefore keeps the structured JSON form inside, and edits name parts by ID, so the agent does not search for lines (4.2). L3 shows whether this is worth it.<br>
-  모델이 이미 아는 형태에 가깝게, Python과 비슷한 문법을 쓴다(4.3). 사람이 읽기 쉬워서가 아니라 모델이 빨리 쓸 수 있어서 고른 것이다. 소스가 다시 텍스트가 되는데, 이것은 4.1의 문제다. 그래서 컴파일러 안에는 구조화된 JSON 형식을 남기고, 에이전트가 줄을 찾지 않도록 ID로 고친다(4.2). 이 선택이 나은지는 L3에서 확인한다.
-- The whole description of the syntax must fit on one page: English only, A4, 14px. **It does not yet.** It takes about 1.8 pages now and has to be shortened before L1 is finished.<br>
-  문법 설명 전체는 한 쪽을 넘지 않아야 한다. 영어만, A4, 14px이 기준이다. **아직 지키지 못했다.** 지금은 약 1.8쪽이고, L1을 마치기 전에 줄여야 한다.
+- The syntax stays close to Python, a form the model already knows (4.3). It is chosen because it is quick for the model to write, not because it is easy for people to read. The source becomes text again, which is the problem in 4.1. Every part therefore keeps an ID, and edits name parts by ID, so the agent does not search for lines (4.2). L3 shows whether this is worth it.<br>
+  모델이 이미 아는 형태에 가깝게, Python과 비슷한 문법을 쓴다(4.3). 사람이 읽기 쉬워서가 아니라 모델이 빨리 쓸 수 있어서 고른 것이다. 소스가 다시 텍스트가 되는데, 이것은 4.1의 문제다. 그래서 부분마다 ID를 두고, 에이전트가 줄을 찾지 않도록 ID로 고친다(4.2). 이 선택이 나은지는 L3에서 확인한다.
+- The whole description of the syntax must fit on one page: English only, A4, 14px, margins of 10mm. It does: the section below, printed from `zera help syntax`, is one page.<br>
+  문법 설명 전체는 한 쪽을 넘지 않아야 한다. 영어만, A4, 14px, 여백 10mm가 기준이다. 지금은 지킨다. `zera help syntax`가 출력하는 아래 설명이 한 쪽이다.
 - Parts that do not affect each other could be changed by several agents at once (0.5), because the compiler knows what each edit affects. This is designed after L3.<br>
   서로 영향이 없는 부분은 여러 에이전트가 동시에 고칠 수 있다(0.5). 컴파일러가 영향 범위를 알기 때문이다. L3 뒤에 설계한다.
 
 ## Syntax · 문법
 
-Indentation marks a block, as in Python. One statement may follow the colon on the same line. `#` starts a comment, and `# chosen: reason` marks a value or a decision that no requirement gives.
+As in Python: indentation, `if elif else`, `x if c else y`, `for a in Alarm`, `any(... for a in Alarm)`, `and or not`, `== != < <= > >=`, `+ - *`, `abs(x)`, `return`, `#`. Write `# chosen: reason` after a value or decision that no requirement gives.
 
-Python처럼 들여쓰기로 블록을 나타낸다. 문장이 하나면 콜론 뒤에 이어 쓸 수 있다. `#` 뒤는 주석이다. 요구 조건에 없는 값이나 결정에는 `# chosen: 이유`를 적는다.
+- `rest_time = 3 * travel_limit`: At the top level: a formula, always up to date. In a rule or function: sets a variable or signal
+- `var level: cm or unknown = unknown`: A variable and its first value. The type (a unit, `count`, words or a table) is needed only if the value does not show it. `unknown` is no value: test it with `==`; other comparisons with it are false. A number that can grow without a limit is refused: use `clamp` or a condition
+- `90s`, `50dL/min`: `ms s min h`, `mm cm`, `dL L`, one per another, or none for a count. Units of one kind convert, other kinds are refused, `*` works out the unit, a time minus a time is a time. Values are exact; an output rounds down
+- `open|close`, `Alarm.leak`: Words. Write the table (or `mode`) in front if a value has the same name
+- `event leak(wet|dry)`, `event level(0..400cm)`, `event ack`: An input with a word, a number or nothing
+- `output valve(open|close)`, `output report(cm, L)`: An output of words or numbers. `valve(open)` or `report(level, volume)` sends it
+- `signal horn: on|off = off`, `signal alarm[Alarm]: ...`, `signal mode`: Output when it changes: one value, one per row (`alarm[a] = on`), or the mode
+- `table Alarm:  stops  cause` `  leak        true   leaking`: A set of words with columns, two or more spaces apart. `a.cause` is calculated when read
+- `def send(command): ...`, `on start: ...`: A function. What to do first; it must use `go`
+- `go idle`: Changes the mode at once; the rest of the rule still runs. No effect if already there
+- `every mode:`, `mode opening, filling:`: The rules of all or some modes. `mode fault` has none of its own
+- `on level(new): ...`: Runs at an event. Without a rule in the mode, it does nothing; two rules are refused
+- `when closed: ...`: Runs after every event and named rule, as long as it is true. It must make it false or leave the mode. `every mode` comes first, then the order of the file. 1000 runs without an end stop the program
+- `stuck: when not done and now >= sent + 20s: ...`: A named rule runs once each time its condition becomes true. Entering the mode counts as new, except in `every mode`. A condition uses `now` only as `now >= X`
+- `dry: when rate < 50dL/min for 15s: ...`: The same, once it has been true for 15s without a break
+- `flat: every 450s: ...`: Again and again, counted from entering the mode, or from the start in `every mode`
+- `order: silent, stuck, dry`: All named rules. The first one due runs, then the list is checked again. Events of that moment come later
+- `now`, `entered`, `mode`, `clamp(x, low, high)`, `total(rate)`: The time, when the mode was entered, the mode, x within limits, rate times time since the start
+- `example "name":` `  60s level 120 -> valve open, mode opening`: Time from the start, event if any, and all outputs of that moment, in the declared units
 
-| Form / 형식 | Meaning / 뜻 |
-|---|---|
-| `rest_time = 3 * travel_limit` | At the top level: a formula, always up to date<br>맨 위 단계에서는 식이며, 항상 지금 값으로 계산한다 |
-| `var done = false`<br>`var level: cm or unknown = unknown` | A variable and its first value, with a type if the value does not show it. The unit is only the kind and how to show it: 1499mm stays 1499mm<br>변수와 첫 값. 값만으로 알 수 없으면 타입도 쓴다. 단위는 종류와 보여 줄 방법만 정하므로 1499mm를 넣으면 그대로 보관한다 |
-| `level = new`, `alarm[a] = on` | In a rule or function: sets a variable or signal. `alarm[a]` is the signal of row `a`<br>규칙이나 함수 안에서는 변수나 `signal`에 값을 넣는다. `alarm[a]`는 행 `a`의 `signal`이다 |
-| `90s`, `-1cm`, `50dL/min` | Units: `ms s min h`, `mm cm`, `dL L`, one per another, or none for a count. Adding and comparing convert within one kind and refuse others, multiplying works out the unit: `2cm/min * 90s` is a length. Values are exact; an output rounds down to its unit<br>단위는 `ms s min h`, `mm cm`, `dL L`, 이들을 나눈 것이고, 개수에는 없다. 더하거나 비교할 때 같은 종류는 환산하고 다른 종류는 거부한다. 곱하면 단위도 계산하므로 `2cm/min * 90s`는 길이다. 값은 정확히 보관하고, 출력할 때 그 단위로 내림한다 |
-| `open\|close`, `Alarm.low_level` | Words of a fixed set. The place of use decides which. If a value has the same name, write the set: `low_level` is the setting, `Alarm.low_level` the alarm<br>정해진 단어 묶음. 쓰인 자리를 보고 어느 묶음인지 정한다. 같은 이름의 값이 있으면 묶음 이름도 쓴다. `low_level`은 설정, `Alarm.low_level`은 알람이다 |
-| `unknown` | No value. Test it with `==` or `!=`. Other comparisons are false, calculations give `unknown`, and it cannot be output<br>값이 없음. `==`나 `!=`로 확인한다. 다른 비교는 거짓이고, 계산하면 `unknown`이며, 출력할 수 없다 |
-| `event ack`, `event leak(wet\|dry)`, `event level(0..400cm)`<br>`on ack: ...`, `on level(new): ...` | An input with no value, a word or a number, and its rule. A mode without a rule for it does nothing, and one with two is refused<br>값이 없거나 단어나 숫자를 받는 입력과 그 규칙. 지금 모드에 규칙이 없으면 아무 일도 하지 않는다. 한 모드에 규칙이 둘이면 거부한다 |
-| `output report(cm, L)`, `report(level, volume)`<br>`signal horn: on\|off = off`, `signal mode`<br>`signal alarm[Alarm]: on\|off = off` | An output and how to send it. A signal is output when it changes: one value, the mode, or one value for each row<br>출력과 출력하는 방법. `signal`은 바뀌면 출력된다. 값 하나, 모드, 또는 행마다 값 하나다 |
-| `table Alarm:  stops  cause`<br>`  leak        true   leaking` | A set of words with columns, separated by two or more spaces. `a.cause` is calculated when read<br>열이 있는 단어 묶음. 열은 공백 두 칸 이상으로 나눈다. `a.cause`는 읽을 때 계산한다 |
-| `on start: ...`, `def send(command): ...`<br>`return`, `go idle` | What to do first; a function; its end or that of a rule; a change of mode. `on start` must use `go`, and until then there is no mode. After `go` the rest of the rule still runs. Going to the same mode does nothing<br>가장 먼저 할 일, 함수, 함수나 규칙의 끝, 모드 변경. `on start`는 반드시 `go`를 써야 하고 그 전에는 모드가 없다. `go`는 바로 모드를 바꾸고 규칙의 나머지도 실행한다. 같은 모드로 가면 아무 일도 하지 않는다 |
-| `if elif else`, `x if c else y`, `for a in Alarm`, `any(... for a in Alarm)`, `and or not`, `true false`, `== != < <= > >=`, `+ - *`, `abs(x)` | As in Python. `for` and `any` follow the order of the table<br>Python과 같다. `for`와 `any`는 표의 순서를 따른다 |
-| `clamp(x, low, high)`, `total(rate)`, `now`, `mode`, `entered` | x kept within limits; rate times time, added up since the start (a volume for a flow) and never set back to 0; the present time; the mode; when it was entered. A time plus a length of time is a time<br>한계 안으로 제한한 x, 시작부터 비율에 시간을 곱해 더한 값(유량이면 부피)으로 0으로 되돌리지 않음, 지금 시각, 지금 모드, 그 모드에 들어간 시각. 시각에 시간을 더하면 시각이다 |
-| `every mode:`, `mode idle:`<br>`mode opening, filling:`, `mode fault` | The rules of all modes, one or several. Without rules there is no colon<br>모든 모드, 한 모드, 여러 모드의 규칙. 규칙이 없으면 콜론을 쓰지 않는다 |
-| `when closed: ...` | After an event or a timed rule, runs while the condition is true. It must make it false or leave the mode. `every mode` comes first, then the order of the file<br>이벤트나 시간 규칙을 처리한 뒤 조건이 참인 동안 실행한다. 조건을 거짓으로 만들거나 모드를 떠나야 한다. `every mode`가 먼저고, 나머지는 파일 순서다 |
-| `retry: 120s after entered: ...`<br>`stuck: 20s after sent if not done: ...` | Timed rule: once, that long after a moment. If at its turn the mode does not have it or the condition is false, it does not run later either<br>시간 규칙. 어떤 시각에서 그만큼 지나면 한 번 실행한다. 차례가 왔을 때 모드에 이 규칙이 없거나 조건이 거짓이면 나중에도 실행하지 않는다 |
-| `dry: when rate < 50dL/min for 15s: ...`<br>`flat: every 450s: ...`<br>`refill: when ... and now >= t: ...` | Timed rules: when the condition has held for 15 s without a break in this mode; again and again, counted from entering the mode, or from the start in `every mode`; when a condition that uses `now`, also through a formula, is true. The last one is also checked after events, behind the unnamed `when` rules<br>시간 규칙. 차례로, 이 모드에서 조건이 15초 동안 끊기지 않고 참일 때, 모드에 들어간 때부터(`every mode`에서는 시작부터) 세어 되풀이할 때, 식을 거치는 경우를 포함해 `now`를 쓰는 조건이 참일 때 실행한다. 마지막 것은 이벤트 뒤에도 확인하며, 이름 없는 `when`보다 나중이다 |
-| `order: silent, stuck, ...` | All timed rules, each name once. At one moment the first one due runs, then the list is checked again. The events of that moment come after that<br>모든 시간 규칙을 한 번씩 적는다. 같은 시각이면 가장 앞의 것을 실행하고 목록을 다시 확인한다. 그 시각의 이벤트는 그 뒤에 처리한다 |
-| `example "name":`<br>`60s level 120 -> valve open, mode opening` | A run from the start: time, event if any, and all outputs of that moment. Numbers have the declared unit<br>시작부터 실행한 예. 시각, 있으면 이벤트, 그 시각의 모든 출력을 쓴다. 숫자의 단위는 선언한 단위다 |
+**Edits name parts by ID**: the words a part begins with, up to its name, such as `var level`, `on level` or `example "name"`. Formulas, rows, named rules and `order` have only a name, and unnamed `when` rules a number that one edit keeps, `when 1`. The name alone is enough where it is the only one. WHERE is a table, `every mode` or a list of modes as written; leave out `in WHERE` at the top level. Several edits can go in one text; all or none are saved.
 
-**An edit names parts by ID, not lines.** The ID is the beginning of the part, up to its name: `var level`, `on level`, `mode idle`, `example "name"`. Formulas, table rows, timed rules and `order` have only their name. The compiler numbers unnamed `when` rules in each block, such as `when 1`, and keeps the numbers during one edit. WHERE is a table, `every mode`, or the modes of one block exactly as written. `in WHERE` is left out at the top level. An ID occurs once in its WHERE, a list of modes once in the program. A name alone is enough if only one part there has it. Otherwise the edit is refused.
+- `add in WHERE after ID: PART`: Adds one or more parts, at the end without `after`. A new list of modes makes a new block
+- `set in WHERE: PART`, `set when 1 in WHERE: PART`: Replaces the part with that ID
+- `append to ID in WHERE: ...`: Adds statements to a function or an `on` rule
+- `remove ID in WHERE`: Removes a part
 
-**수정할 때는 줄이 아니라 부분의 ID를 쓴다.** ID는 그 부분의 첫머리부터 이름까지다. `var level`, `on level`, `mode idle`, `example "name"`이 그 예다. 식, 표의 행, 시간 규칙, `order`는 이름만 쓴다. 이름 없는 `when`에는 컴파일러가 블록마다 `when 1`처럼 번호를 붙이고, 수정 한 번을 처리하는 동안 바꾸지 않는다. WHERE에는 표, `every mode`, 또는 한 블록의 모드 목록을 적힌 그대로 쓴다. 맨 위 단계에서는 `in WHERE`를 쓰지 않는다. 같은 ID는 WHERE 안에 하나뿐이고, 같은 모드 목록은 프로그램에 하나뿐이다. 그 이름을 가진 부분이 하나뿐이면 이름만 써도 된다. 아니면 수정을 거부한다.
+## Details · 자세한 규칙
 
-| Edit / 수정 | Meaning / 뜻 |
-|---|---|
-| `add in WHERE after ID: PART` | Adds a part after another one, or at the end without `after`. A new list of modes makes a new block<br>다른 부분 뒤에 추가한다. `after`가 없으면 끝에 추가한다. 새 모드 목록을 쓰면 새 블록을 만든다 |
-| `set in WHERE: PART`<br>`set when 1 in WHERE: PART` | Replaces the part with the same ID, or the numbered one<br>ID가 같은 부분이나 그 번호의 부분을 바꾼다 |
-| `append to ID in WHERE: ...` | Adds statements at the end of a function or an `on` rule<br>함수나 `on` 규칙의 끝에 문장을 추가한다 |
-| `remove ID in WHERE` | Removes a part<br>부분을 지운다 |
+`zera help syntax` prints the section above, and a test keeps the two the same. This section says what the page leaves out.
+
+위 설명은 `zera help syntax`가 출력하는 내용이고, 둘이 같은지 테스트로 확인한다. 여기에는 한 쪽에 넣지 못한 규칙을 적는다.
+
+**Order at one moment / 같은 시각의 순서**
+
+1. Time moves to the next moment at which a named rule can be due.<br>
+   이름 있는 규칙이 실행될 수 있는 다음 시각으로 옮긴다.
+2. The first rule in `order` that is due runs. Then unnamed `when` rules run until none is true. Then the list is checked again from the beginning.<br>
+   `order`에서 실행할 때가 된 첫 규칙을 실행한다. 이어서 이름 없는 `when`을 참인 것이 없을 때까지 실행하고, 목록을 처음부터 다시 확인한다.
+3. The events of that moment come next, one after another. After each one, the unnamed `when` rules run, and then the list is checked in the same way.<br>
+   그 시각의 이벤트를 하나씩 처리한다. 이벤트마다 이름 없는 `when`을 실행하고, 같은 방법으로 목록을 확인한다.
+
+**Named rules / 이름 있는 규칙**
+
+- A named `when` runs again only after the program has checked its condition and found it false. The check happens where step 2 looks at the list. The same is true with `for`: the rule runs once, and time is counted again after the condition was false.<br>
+  이름 있는 `when`은 조건을 확인해 거짓이었던 적이 있어야 다시 실행한다. 확인하는 때는 2번에서 목록을 볼 때다. `for`가 있어도 같다. 한 번 실행하고, 조건이 거짓이 된 뒤에 시간을 다시 센다.
+- Leaving a mode and entering it, also within one rule, starts its rules anew. This is also true for a move between two modes of one block: after `go b` from `a`, the rules of `mode a, b:` count from the beginning. The rules of `every mode` go on.<br>
+  모드를 떠났다가 들어가면, 한 규칙 안에서 그렇게 해도 그 모드의 규칙은 새로 시작한다. 한 블록에 함께 적은 모드 사이를 옮겨도 같다. `a`에서 `go b`를 하면 `mode a, b:`의 규칙은 처음부터 다시 센다. `every mode`의 규칙은 이어진다.
+- The time in `for` and `every` is a fixed length, at least 1ms. For a time that changes, use `now >= X`.<br>
+  `for`와 `every`의 시간은 1ms 이상의 고정된 길이다. 바뀌는 시간에는 `now >= X`를 쓴다.
+- The compiler has to know when a condition becomes true, so it accepts `now` in the condition of a rule only as `now >= X`, also inside a formula. `not now >= X` works too. `total` is not accepted there. In the statements of a rule there is no such limit.<br>
+  컴파일러가 조건이 참이 되는 시각을 알아야 하므로, 규칙의 조건에서는 `now`를 `now >= X`로만 쓸 수 있다. 식을 거쳐도 된다. `not now >= X`도 된다. `total`은 쓸 수 없다. 규칙 안의 문장에는 이 제한이 없다.
+- **Rules cannot run forever.** After one event, or at one moment that a rule waited for, 1,000 rules can run. Before the next one the program stops with an error that names that rule. The count starts again with each event and each such moment, also if the clock shows the same time. This holds in examples and in the generated C, where the functions then return `false` and `stopped` is set.<br>
+  **규칙이 끝없이 돌 수 없다.** 이벤트 하나를 처리하는 동안, 또는 규칙이 기다리던 한 시각에 규칙은 1,000번까지 실행된다. 1,001번째를 실행하기 전에 그 규칙을 알려 주고 오류로 멈춘다. 횟수는 이벤트마다, 시각마다 처음부터 센다. `example`과 생성한 C에서 모두 같다. C에서는 함수가 `false`를 돌려주고 `stopped`에 값이 들어간다.
+
+**Values / 값**
+
+- A number is kept as a whole number times an exact scale that the compiler chooses, so nothing is rounded before an output. Outputs round down, also below zero: -1mm is -1cm.<br>
+  숫자는 정수와 컴파일러가 고른 정확한 비율의 곱으로 보관하므로 출력하기 전에는 반올림이나 내림을 하지 않는다. 출력할 때 내림하고, 음수도 내림한다. -1mm는 -1cm로 출력한다.
+- A moment and a length of time are the same kind of value: moment minus moment is a length, and moment plus length is a moment. The compiler does not notice when the two are mixed up.<br>
+  시각과 시간은 같은 종류의 값이다. 시각에서 시각을 빼면 시간이고, 시각에 시간을 더하면 시각이다. 둘을 잘못 섞어 써도 컴파일러는 알아차리지 못한다.
+- `unknown == unknown` is true, and `true` and `false` have no `unknown`. A value that can be `unknown` cannot be output, or stored in a variable without `or unknown`, until a condition shows that it is known: `level != unknown`, or a comparison that is false for `unknown`, such as `level > 3cm` or `level == 3cm`. This works for a variable, a value given to a function and a cell such as `a.cause`, alone or in a calculation with `+`, `-`, `abs` or times a fixed number, also through a formula. A condition on `clamp(...)`, on `X if C else Y` or on a formula made of them tells the compiler nothing. Check the value inside instead: `if level != unknown: report(clamp(level, 0cm, 9cm))`.<br>
+  `unknown == unknown`은 참이고, 참과 거짓에는 `unknown`이 없다. `unknown`일 수 있는 값은 알려진 값이라는 것을 조건으로 확인하기 전에는 출력하거나 `or unknown`이 없는 변수에 넣을 수 없다. 조건은 `level != unknown`이나, `level > 3cm`, `level == 3cm`처럼 `unknown`이면 거짓인 비교다. 변수, 함수가 받은 값, `a.cause` 같은 표의 칸을 확인할 수 있다. 그대로 적어도 되고, `+`, `-`, `abs`나 고정된 수를 곱하는 계산 안에 있어도 되며, 식의 이름을 거쳐도 된다. `clamp(...)`나 `X if C else Y`, 또는 이것으로 만든 식을 확인하면 컴파일러는 아무것도 알아내지 못한다. 그때는 안에 든 값을 확인한다. `if level != unknown: report(clamp(level, 0cm, 9cm))`처럼 쓴다.
+- The compiler finds the lowest and highest value of every variable in every mode. It refuses a value for which it finds no limit, and a calculation that can leave the 53-bit integers. It looks at one variable at a time, so it can refuse a correct program whose limit depends on a relation between two of them, such as `done` in `if left > 0:` with `left = left - 1` and `done = done + 1`, or on steps greater than 1 meeting an exact value. A `clamp` or a condition with `<` or `>=` solves this.<br>
+  컴파일러는 모드마다 변수의 최솟값과 최댓값을 찾는다. 한계를 찾지 못한 값과 53비트 정수를 넘을 수 있는 계산은 거부한다. 변수를 하나씩 따로 보므로, `if left > 0:` 안에서 `left = left - 1`과 `done = done + 1`을 하는 `done`처럼 한계가 두 변수의 관계에 달렸거나, 2 이상씩 늘다가 정확한 값에서 멈추는 프로그램은 맞아도 거부할 수 있다. `clamp`나 `<`, `>=` 조건을 쓰면 된다.
+- `mode` cannot be written as a type: `var m = mode.idle` works, `var m: mode = mode.idle` does not. A cell of a table cannot be read through another cell, as in `h.c.size`; pass `h.c` to a function instead.<br>
+  `mode`는 타입으로 적을 수 없다. `var m = mode.idle`은 되지만 `var m: mode = mode.idle`은 안 된다. `h.c.size`처럼 표의 칸을 거쳐 다른 칸을 읽을 수 없으므로 `h.c`를 함수에 넘긴다.
+- Times are 0 to 2^42 ms, about 139 years. Later times are refused in examples and in the generated C alike. `total` must stay within 53 bits for all of that time.<br>
+  시각은 0부터 2^42 ms까지이고 약 139년이다. 그보다 늦은 시각은 `example`과 생성한 C에서 똑같이 거부한다. `total`은 그동안 53비트를 넘지 않아야 한다.
+
+**Parts / 부분**
+
+- The full ID of a part in a block ends with its WHERE, such as `refill in idle` or `leak in Alarm`. `zera get` lists all IDs. `get` and `context` also accept the name alone.<br>
+  블록 안에 있는 부분의 전체 ID는 `refill in idle`, `leak in Alarm`처럼 WHERE로 끝난다. `zera get`이 모든 ID를 보여 준다. `get`과 `context`에는 이름만 써도 된다.
+- The first value of a variable cannot read another variable. A formula, variable, function, table, output, signal or event that nothing uses is refused, and so is a mode that no rule goes to. A mode that is entered and left within one rule is allowed only without rules of its own, because they could never run.<br>
+  변수의 첫 값은 다른 변수를 읽을 수 없다. 아무 데서도 쓰지 않는 식, 변수, 함수, 표, 출력, `signal`, 이벤트와 아무 규칙도 들어가지 않는 모드는 거부한다. 한 규칙 안에서 들어갔다가 나오기만 하는 모드는 자기 규칙이 없을 때만 쓸 수 있다. 규칙이 있어도 실행될 수 없기 때문이다.
+- Between two words or signs of a line, any number of spaces and tabs means the same, and IDs are shown with one space. Two exceptions: a line is indented with spaces only, and in a table two or more spaces or a tab separate two cells. A line that no part reads is refused.<br>
+  한 줄 안에서 낱말과 기호 사이에는 공백과 탭을 몇 개 써도 뜻이 같고, ID는 공백 한 칸으로 보여 준다. 예외는 두 가지다. 들여쓰기에는 공백만 쓰고, 표에서는 두 칸 이상의 공백이나 탭이 칸을 나눈다. 어느 부분에도 속하지 않는 줄은 거부한다.
+- An example starts at 0. After `->` come the outputs as the program prints them.<br>
+  `example`은 0에서 시작한다. `->` 뒤에는 프로그램이 출력하는 그대로 적는다.
+- An edit changes only the lines of the named parts. Comments, blank lines and everything else stay exactly as they are. `set` replaces the comment at the end of the old line too. If a `# chosen` mark is lost that way, the answer names the part in `chosenRemoved`. `remove` leaves the comment lines above the part. A `# chosen` line there then counts for the part below it, or for the block if none is left below, so correct it by hand.<br>
+  수정은 이름을 댄 부분의 줄만 바꾼다. 주석, 빈 줄, 나머지 줄은 한 글자도 바꾸지 않는다. `set`은 줄 끝의 주석까지 바꾼다. 그래서 `# chosen` 표시가 없어지면 결과의 `chosenRemoved`에 그 부분을 알려 준다. `remove`는 그 부분 위에 있는 주석 줄을 남긴다. 거기에 `# chosen`이 있으면 바로 아래 부분의 표시가 되고, 블록 안에서 아래에 남은 부분이 없으면 블록의 표시가 된다. 그래서 직접 고쳐야 한다.
+- **Where a comment line belongs.** A comment belongs to the part below it. If it is indented deeper than the next written line, it ends the part or block above instead, and `set` and `remove` take it along with that part. An edit saves its comments in the same way. A comment after the last part of `add` or `set` is indented below that part, so that it does not pass to what follows in the file. A comment that has no place is refused: one that is the whole content of an edit, one at `remove`, and one at the left margin between two edits.<br>
+  **주석 줄이 속하는 곳.** 주석은 바로 아래 부분에 속한다. 다음에 쓴 줄보다 더 들여썼으면 위에 있는 부분이나 블록의 끝에 속하고, 그 부분을 `set`이나 `remove`로 고치면 함께 바뀌거나 지워진다. 수정에 적은 주석도 똑같이 저장한다. `add`나 `set`의 마지막 부분 뒤에 적은 주석은 파일의 다음 부분으로 넘어가지 않도록 그 부분 아래로 들여쓴다. 둘 곳이 없는 주석은 거부한다. 주석만 있는 수정, `remove`에 붙인 주석, 두 수정 사이에 들여쓰지 않고 적은 주석이 그렇다.
 
 ## Example · 예제
 
@@ -129,7 +180,7 @@ every mode:
   on leak(new):
     leaking = new == wet
     if leaking: alert(leak)
-  silent: level_timeout after measured:
+  silent: when now >= measured + level_timeout:
     level = unknown
     alert(no_level)
 
@@ -147,15 +198,15 @@ No timer is started or stopped by hand. `dry` ends when the flow comes back or t
 
 타이머를 직접 켜거나 끄는 곳이 없다. `dry`는 물이 다시 흐르거나 모드가 바뀌면 끝나고, `silent`는 `measured`가 바뀔 때마다 다시 센다.
 
-**How it was checked.** There is no compiler yet, so nothing has checked its units, ranges or missing cases. The program and the edits below were compared by hand with the requirements and requests. A throwaway interpreter, which is not in this repository, also ran them on the 152 hidden event sequences of the trial, and every output was as expected. This does not replace L1.
+**How it was checked.** The compiler checks the program and the eight edits below, and tests run them against the [comparison trial](../experiments/compare/README.md). Both the interpreter and the generated C give the expected output for its 152 hidden event sequences. The original and the eight changed programs also behave like the TypeScript solutions on random events: 8,000 sequences for each of the nine programs without a difference, and one in five of them ran in C too. Before L1, a throwaway interpreter outside this repository had shown that the design works.
 
-**확인한 방법.** 아직 컴파일러가 없어 단위, 범위, 빠진 처리는 검사하지 못했다. 프로그램과 아래 수정을 요구 조건, 요청과 하나씩 손으로 대조했다. 저장소에 넣지 않은 일회용 해석기로 비교 시험의 숨긴 이벤트 순서 152개도 실행했고, 출력이 모두 기대한 것과 같았다. 이것으로 L1을 대신하지는 않는다.
+**확인한 방법.** 컴파일러가 이 프로그램과 아래 수정 8개를 검사하고, 테스트가 [비교 시험](../experiments/compare/README.md)의 결과와 비교한다. 숨긴 이벤트 순서 152개에서 실행기와 생성한 C가 모두 기대한 출력을 낸다. 원래 프로그램과 수정한 프로그램 8개는 무작위 이벤트에서도 TypeScript 정답과 똑같이 동작한다. 프로그램 9개마다 8,000개씩 비교해 차이가 없었고, 그중 5분의 1은 C로도 실행했다. L1 전에는 저장소 밖의 일회용 해석기로 설계가 동작하는지 먼저 확인했다.
 
 ## The eight changes · 수정 8개
 
-Each one starts from the original program. The requests are in [`experiments/compare/tasks`](../experiments/compare/tasks).
+Each one starts from the original program and is given to `zera edit` as it is. The requests are in [`experiments/compare/tasks`](../experiments/compare/tasks).
 
-각각 원래 프로그램에서 따로 시작한다. 요청은 [`experiments/compare/tasks`](../experiments/compare/tasks)에 있다.
+각각 원래 프로그램에서 따로 시작하며, 적힌 그대로 `zera edit`에 넣는다. 요청은 [`experiments/compare/tasks`](../experiments/compare/tasks)에 있다.
 
 **1. A new alarm, drive_hot / 새 알람 drive_hot**
 
@@ -234,7 +285,7 @@ add in manual:
     if rested:            # chosen: R6 wins over "at every press", ask the operators
       send(open)
       flushing = true
-  flush_end: flush_time after sent if flushing: shut()
+  flush_end: when flushing and now >= sent + flush_time: shut()
 set: order: silent, stuck, too_long, flush_end, dry, flat, retry, refill, reporting
 add: example "a flush, and a press during the rest time":
   0s switch manual -> valve close, mode starting, mode manual
@@ -323,7 +374,7 @@ Both rules wait for the pause and keep their places in `order`.
 
 | Program / 프로그램 | Bytes / 바이트 |
 |---|---:|
-| `examples/tank.zr` | 5,688 |
+| `examples/tank.zr` | 5,648 |
 | TypeScript, code only / TypeScript, 코드만 | 27,387 |
 | TypeScript, code, tests and requirements / TypeScript, 코드, 테스트, 요구 조건 문서 | 58,085 |
 
@@ -336,22 +387,38 @@ The next table gives the bytes newly written for each change. The TypeScript num
 | 1 | 726.5 | 2,381 | 699.5 | 3,807 | 210 | 491 |
 | 2 | 2,776.5 | 4,692.5 | 444.5 | 7,913.5 | 28 | 217 |
 | 3 | 1,035.5 | 2,774.5 | 888 | 4,698 | 362 | 577 |
-| 4 | 1,658 | 3,707.5 | 1,579.5 | 6,945 | 388 | 632 |
+| 4 | 1,658 | 3,707.5 | 1,579.5 | 6,945 | 397 | 641 |
 | 5 | 239.5 | 2,455.5 | 496.5 | 3,191.5 | 77 | 77 |
 | 6 | 322.5 | 3,016.5 | 404 | 3,743 | 73 | 73 |
 | 7 | 3,575.5 | 3,346 | 1,010 | 7,931.5 | 282 | 570 |
 | 8 | 2,240 | 4,418.5 | 1,470.5 | 8,129 | 317 | 505 |
-| **Sum / 합** | 12,574 | 26,792 | 6,992.5 | 46,358.5 | 1,737 | 3,142 |
+| **Sum / 합** | 12,574 | 26,792 | 6,992.5 | 46,358.5 | 1,746 | 3,151 |
 
-**These numbers favor Zera.** There is no compiler, so the Zera edits were never checked by one or corrected after its errors. They were written by an agent that knew the answers. The TypeScript total includes tests and a document, which the Zera side mostly does without. If only code is compared, the program is 21% of the TypeScript size and the edits are 14%. With everything included, it is 10% and 7%. Fewer bytes do not prove less time.
+**These numbers favor Zera.** The Zera edits were written by an agent that knew the answers, before there was a compiler, so they contain no attempts that a compiler refused. The TypeScript total includes tests and a document, which the Zera side mostly does without. If only code is compared, the program is 21% of the TypeScript size and the edits are 14%. With everything included, it is 10% and 7%. Fewer bytes do not prove less time.
 
-**Zera에 유리한 숫자다.** 컴파일러가 없으므로 Zera 쪽 수정은 컴파일러의 검사를 받거나 오류를 보고 고친 적이 없다. 답을 아는 에이전트가 썼다. TypeScript의 합계에는 테스트와 문서가 들어 있지만 Zera에는 대부분 없다. 코드만 비교하면 프로그램은 TypeScript의 21%, 수정은 14%다. 모두 넣으면 10%와 7%다. 바이트가 적다고 시간이 덜 든다는 증거는 아니다.
+**Zera에 유리한 숫자다.** Zera 쪽 수정은 컴파일러가 없을 때 답을 아는 에이전트가 썼다. 그래서 컴파일러가 거부해 다시 쓴 양이 들어 있지 않다. TypeScript의 합계에는 테스트와 문서가 들어 있지만 Zera에는 대부분 없다. 코드만 비교하면 프로그램은 TypeScript의 21%, 수정은 14%다. 모두 넣으면 10%와 7%다. 바이트가 적다고 시간이 덜 든다는 증거는 아니다.
 
 ## What an edit returns · 수정 결과
 
-**This output is made up** to show the idea. No command prints it yet. It answers change 5.
+Today `zera edit` prints the IDs that changed and the IDs whose behavior can follow. This is the answer to change 5:
 
-**아래 출력은 가상의 예다.** 아직 이런 결과를 보여 주는 명령은 없다. 수정 5의 결과를 가정했다.
+지금 `zera edit`는 바뀐 ID와, 그에 따라 동작이 달라질 수 있는 ID를 출력한다. 수정 5의 결과는 다음과 같다.
+
+```json
+{"changed":["level_timeout"],"affects":["highest_target","rise_check","silent in every mode","on target in every mode","flat in filling"],"chosenRemoved":["level_timeout"]}
+```
+
+An edit can move the numbers of unnamed `when` rules. A rule that only got another number is not in `changed`. `renumbered` gives its old and new ID instead, such as `{"when 2 in idle":"when 1 in idle"}`. `removed` uses the numbers from before the edit, and everything else the new ones.
+
+이름 없는 `when`의 번호는 수정하면서 밀리거나 당겨질 수 있다. 번호만 달라진 규칙은 `changed`에 넣지 않고, `renumbered`에 이전 ID와 새 ID를 알려 준다. `{"when 2 in idle":"when 1 in idle"}`과 같은 형태다. `removed`에는 수정하기 전의 번호를, 나머지에는 새 번호를 쓴다.
+
+A refused edit leaves the file as it was and lists all problems of that step, each with the ID and the line.
+
+거부된 수정은 파일을 그대로 두고, 그 단계에서 찾은 문제를 모두 ID, 해당 줄과 함께 알려 준다.
+
+**The next output is made up.** It shows what L2 is to add for the same change.
+
+**아래 출력은 가상의 예다.** 같은 수정에서 L2가 더 보여 줄 내용이다.
 
 ```text
 saved: level_timeout 90s -> 10min
@@ -371,14 +438,22 @@ The agent asked for one value and sees at once that the highest target has chang
 ## Compiler · 컴파일러 구조
 
 ```text
-new syntax ── parse ── JSON form of today ──┬── range proofs
-                                            ├── scenario runs ── differences in behavior (new)
-                                            └── C ── clang ── native binary
+.zr text ── syntax.mts ── parts ── program.mts ──┬── names, types, units
+              │                                  ├── scales and ranges
+              └── edits by ID                    ├── interpreter ── examples
+                                                 └── C ── clang ── native binary ── examples again
 ```
 
-The JSON form stays as the internal form of the compiler. The new syntax is translated into it, and the range proofs, scenario runs and C generation are used as they are. Parts are still edited by ID: the compiler translates an ID such as `refill in idle` to the ID in the JSON form.
-
-지금의 JSON 형식은 컴파일러 내부 형식으로 남긴다. 새 문법을 이 형식으로 바꾸고, 범위 증명, 시나리오 실행, C 생성은 그대로 쓴다. ID로 고치는 방식도 유지한다. `refill in idle` 같은 ID는 컴파일러가 JSON 형식의 ID로 바꾼다.
+- **It is a compiler of its own.** The plan was to translate the syntax into the [JSON form of machines](design.md#machines--머신). That does not work: such a machine has one wait for each mode, cannot choose an output by a condition within a case, and has no `unknown` and no conversion of units. The one rule `ack` would need at least 512 cases, for eight alarms and the horn.<br>
+  **따로 만든 컴파일러다.** 원래는 새 문법을 [머신의 JSON 형식](design.md#machines--머신)으로 바꾸려고 했지만 되지 않는다. JSON 머신은 모드마다 대기가 하나이고, case 안에서 조건에 따라 출력을 고를 수 없으며, `unknown`과 단위 환산이 없다. `ack` 규칙 하나만 해도 알람 8개와 경적 때문에 case가 최소 512개 필요하다.
+- **It ends in the same place.** `zera run` and `zera build`, the check of the native program and the way to call the generated C are shared with JSON machines. A file that starts with `{` is JSON, any other is in the new syntax.<br>
+  **마지막 단계는 같다.** `zera run`, `zera build`, 네이티브 프로그램 확인, 생성한 C를 부르는 방법은 JSON 머신과 함께 쓴다. `{`로 시작하는 파일은 JSON이고, 나머지는 새 문법이다.
+- **The generated C** uses one struct and no heap. A number takes 64 bits. It needs gcc or clang, because `any` becomes a GNU statement expression, `({ ... })`, which is not standard C. Its names begin with the name of the file: `tank.zr` gives `tank_start`, `tank_event_level`, `tank_advance` and `tank_deadline`. Only this name depends on the file. A link leads to the name of the file it points to. If two generated names would be the same, the program is refused.<br>
+  **생성한 C**는 구조체 하나를 쓰고 heap은 쓰지 않는다. 숫자 하나는 64비트를 차지한다. `any`를 표준 C가 아닌 GNU 확장 `({ ... })`로 만들기 때문에 gcc나 clang이 필요하다. 이름은 파일 이름으로 시작한다. `tank.zr`이면 `tank_start`, `tank_event_level`, `tank_advance`, `tank_deadline`이다. 파일에 따라 달라지는 것은 이 이름뿐이다. 링크로 열면 원래 파일의 이름을 쓴다. 생성한 이름이 겹치면 프로그램을 거부한다.
+- **Every build of a native program runs the examples again** in it and compares the output. With `-o NAME.c` there is no native program yet, so the examples run only in the interpreter.<br>
+  **네이티브 프로그램을 빌드할 때마다** 그 프로그램으로 `example`을 다시 실행해 출력을 비교한다. `-o NAME.c`로 빌드하면 아직 네이티브 프로그램이 없으므로 `example`은 실행기에서만 돌린다.
+- **The compiler always ends.** It gives up with a problem and an ID if a value is still growing after 3,000 rounds of the range search, if nested functions or formulas make more than 20 million steps, or if an example wakes the rules more than 200,000 times.<br>
+  **컴파일러는 반드시 끝난다.** 범위를 3,000번 다시 계산해도 값이 계속 커지거나, 겹친 함수나 식 때문에 계산이 2천만 단계를 넘거나, `example` 하나가 규칙을 200,000번 넘게 깨우면 ID와 문제를 알리고 그만둔다.
 
 ## Stages and limits · 단계와 중단 기준
 
@@ -388,9 +463,13 @@ They are called L1 to L3 to keep them apart from stages 1 to 8 in the [roadmap](
 
 | | Work / 할 일 | Passes when / 통과 기준 |
 |---|---|---|
-| **L1** | Connect the new syntax to the present compiler<br>새 문법을 기존 컴파일러에 연결 | The original controller behaves as before, and the eight changes pass all 152 hidden event sequences of tasks 1 to 8<br>원래 급수 제어기의 동작이 기존과 같고, 수정 8개가 과제 1부터 8까지의 숨긴 이벤트 순서 152개를 모두 통과 |
+| **L1** ✅ | A compiler for the new syntax<br>새 문법의 컴파일러 | The eight changes pass all 152 hidden event sequences of tasks 1 to 8, and the original controller and the eight changed ones behave like TypeScript on 8,000 random sequences each<br>수정 8개가 과제 1부터 8까지의 숨긴 이벤트 순서 152개를 모두 통과하고, 원래 급수 제어기와 수정한 프로그램 8개가 무작위 이벤트 순서 8,000개씩에서 TypeScript와 똑같이 동작 |
 | **L2** | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | When the mistakes of the 38 wrong solutions of tasks 1 to 8 are made in Zera, every one shows up as a difference<br>과제 1부터 8까지의 틀린 코드 38개와 같은 실수를 넣었을 때 모두 차이로 드러남 |
 | **L3** | Test the speed with new programs, against Python, TypeScript, Go, Rust and C written briefly<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time from a request to a verified change is at most 70% of that of the fastest other language, and no fewer results are correct<br>요청을 받아 검증된 수정을 마칠 때까지 시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
+
+L1 is finished. The [roadmap](progress.md#new-goal-speed--새-목표-속도) has its results.
+
+L1은 마쳤다. 결과는 [개발 계획](progress.md#new-goal-speed--새-목표-속도)에 있다.
 
 **If L3 is not passed, the work stops and the cause is reported.** The 70% is our own choice, not a standard. The tank controller was used for this design, so L3 does not use it.
 
@@ -400,6 +479,10 @@ They are called L1 to L3 to keep them apart from stages 1 to 8 in the [roadmap](
 
 - **Nothing shows that the time spent thinking will shrink.** If it stays the same, a change like those above would take about 31 s. That is 21 s of thinking, 3 s of tools, 2 s for the message, and 5 s of writing, which is our assumption. Python would take about 33 s, if the ratio of the outside measurement (41.8 / 63.1) also holds for our 50 s. Both are estimates, and they are close.<br>
   **생각하는 시간이 줄어든다는 근거가 없다.** 그대로라면 위와 같은 수정에 약 31초가 든다. 생각 21초, 도구 3초, 메시지 2초에 작성 5초를 더한 값이며, 작성 5초는 우리가 가정했다. 외부 측정의 비율(41.8 / 63.1)이 우리가 잰 50초에도 맞는다면 Python은 약 33초다. 둘 다 추정이고 차이가 작다.
+- **L1 alone catches fewer mistakes than the JSON form.** A JSON machine is refused until scenarios run every branch and need every assignment. The new syntax has no such rule. The modes that ignore an event are listed by `zera assumptions` and not refused. L2 is meant to fill this gap by showing changed behavior.<br>
+  **L1만으로는 JSON 형식보다 실수를 덜 잡는다.** JSON 머신은 시나리오가 모든 분기를 실행하고 모든 대입이 필요하다는 것을 보여 줄 때까지 거부된다. 새 문법에는 이 규칙이 없다. 이벤트를 무시하는 모드도 거부하지 않고 `zera assumptions`에 보여 주기만 한다. 달라진 동작을 보여 주는 L2가 이 빈틈을 메워야 한다.
+- **It cannot replace `rtu.zr` yet.** There are no arrays, no operations on bytes and bits, and no functions that return a value, so a protocol such as Modbus RTU cannot be written.<br>
+  **아직 `rtu.zr`을 대신할 수 없다.** 배열, 바이트·비트 연산, 값을 돌려주는 함수가 없어서 Modbus RTU 같은 통신 프로그램은 쓸 수 없다.
 - **The model has never seen this syntax.** Learning it takes time.<br>
   **모델이 처음 보는 문법이다.** 배우는 시간이 든다.
 - **The comparison made by the compiler cannot catch a misunderstood request.** With fewer tests written separately, there are also fewer independent checks.<br>

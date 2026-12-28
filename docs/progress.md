@@ -50,7 +50,7 @@ git rev-parse --short HEAD
 git diff --stat v0.1.0-alpha HEAD
 node --version
 clang --version
-node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs language.test.mjs
 node check.mts examples/frame.json examples/crc-rule.json
 ./zera check crc16.zr
 ./zera get crc16.zr step.poly
@@ -532,19 +532,41 @@ One of them also found a mistake in the correct solution of task 6. It changed t
 
 ##### New goal: speed / 새 목표: 속도
 
-**The user changed the goal on 2026-12-28.** An agent should read and change a program faster in Zera than in any other language. The trial above found nothing for Zera to improve and stopped the work on features. That result stands. This is a new start with a different goal. The [language design](language.md) gives the measurements behind it, the new syntax, an [example](../examples/tank.zr) and the risks. Nothing of the new syntax is implemented yet.
+**The user changed the goal on 2026-12-28.** An agent should read and change a program faster in Zera than in any other language. The trial above found nothing for Zera to improve and stopped the work on features. That result stands. This is a new start with a different goal. The [language design](language.md) gives the measurements behind it, the new syntax, an [example](../examples/tank.zr) and the risks.
 
-**2026-12-28에 사용자가 목표를 바꿨다.** 에이전트가 어떤 언어보다 Zera에서 더 빠르게 읽고 구현하는 것이 새 목표다. 위의 시험에서는 Zera가 더 낫게 할 것이 없어 기능 추가를 멈췄고, 그 결과는 그대로다. 이번 일은 목표를 바꿔 새로 시작하는 것이다. [언어 설계](language.md)에 근거가 되는 측정, 새 문법, [예제](../examples/tank.zr), 위험을 적었다. 새 문법은 아직 하나도 구현하지 않았다.
+**2026-12-28에 사용자가 목표를 바꿨다.** 에이전트가 어떤 언어보다 Zera에서 더 빠르게 읽고 구현하는 것이 새 목표다. 위의 시험에서는 Zera가 더 낫게 할 것이 없어 기능 추가를 멈췄고, 그 결과는 그대로다. 이번 일은 목표를 바꿔 새로 시작하는 것이다. [언어 설계](language.md)에 근거가 되는 측정, 새 문법, [예제](../examples/tank.zr), 위험을 적었다.
 
 | | Work / 할 일 | Passes when / 통과 기준 |
 |---|---|---|
-| L1 | Connect the new syntax to the present compiler<br>새 문법을 기존 컴파일러에 연결 | The original controller behaves as before, and its eight changes pass all 152 hidden event sequences<br>원래 급수 제어기의 동작이 기존과 같고, 수정 8개가 숨긴 이벤트 순서 152개를 모두 통과 |
+| L1 ✅ | A compiler for the new syntax<br>새 문법의 컴파일러 | The eight changes pass all 152 hidden event sequences, and the original controller and the eight changed ones behave like TypeScript on 8,000 random sequences each<br>수정 8개가 숨긴 이벤트 순서 152개를 모두 통과하고, 원래 급수 제어기와 수정한 프로그램 8개가 무작위 이벤트 순서 8,000개씩에서 TypeScript와 똑같이 동작 |
 | L2 | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | The mistakes of all 38 wrong solutions show up as differences<br>틀린 코드 38개와 같은 실수가 모두 차이로 드러남 |
 | L3 | Speed test with new programs, against briefly written Python, TypeScript, Go, Rust and C<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time is at most 70% of that of the fastest other language, and no fewer results are correct<br>시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
 
 If L3 is not passed, the work stops and the cause is reported. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
 
 L3을 통과하지 못하면 멈추고 원인을 보고한다. 1단계부터 8단계까지와 헷갈리지 않게 L1, L2, L3으로 부른다. 아래의 5단계부터 8단계까지는 이전 계획이며 이 목표의 단계가 아니다.
+
+**L1 results / L1 결과**
+
+| Condition / 조건 | Result / 결과 |
+|---|---|
+| Hidden event sequences / 숨긴 이벤트 순서 | 152 of 152, in the interpreter and in the generated C<br>실행기와 생성한 C에서 모두 152개 중 152개 통과 |
+| Random events against TypeScript / 무작위 이벤트로 TypeScript와 비교 | No difference in 9 programs with 8,000 sequences each. One in five also ran in C<br>프로그램 9개 × 8,000개에서 차이 없음. 5분의 1은 C로도 실행 |
+| Wrong programs / 틀린 프로그램 | Refused with the ID and the line. Tests cover each kind<br>ID와 해당 줄을 알려 주고 거부한다. 종류마다 테스트가 있다 |
+| Syntax on one page, earlier tests / 한 쪽 설명, 기존 테스트 | One page. All 115 earlier tests pass<br>한 쪽이다. 기존 테스트 115개 모두 통과 |
+| Generated C / 생성한 C | No warnings with `-Wall -Wextra -Werror`. The address and undefined behavior sanitizers find nothing in the 152 sequences and in 1,062 random programs<br>`-Wall -Wextra -Werror`에서 경고가 없다. 숨긴 이벤트 순서 152개와 무작위 프로그램 1,062개에서 address와 undefined sanitizer가 문제를 찾지 못했다 |
+| Random programs, interpreter against C / 무작위 프로그램으로 실행기와 C 비교 | No difference in 1,062 programs. This test was added after a review found two defects that the tank programs do not show: a variable that left its range within a rule was cut off in C, and the time to wake up could overflow<br>프로그램 1,062개에서 차이 없음. 급수 제어기만으로는 드러나지 않는 결함 두 개를 검토에서 찾은 뒤에 더한 테스트다. 규칙 안에서 잠깐 범위를 벗어난 변수의 값이 C에서 잘렸고, 깨어날 시각을 계산할 때 overflow가 날 수 있었다 |
+| Every type of value in every place / 모든 타입의 값을 모든 자리에 | 1,978 small programs put counts, units, words, rows and truth values, known and `unknown`, in each place that takes a value. 1,349 are accepted and do the same in C, and 629 are refused with an ID. A second review had found that a word that can be `unknown` could stop the compiler<br>개수, 단위, 단어, 표의 행, 참거짓을 `unknown`인 경우까지 값을 쓰는 자리마다 넣어 본 작은 프로그램 1,978개다. 1,349개는 받아들여 C에서도 같게 동작하고, 629개는 ID와 함께 거부한다. `unknown`일 수 있는 단어 때문에 컴파일러가 멈추는 결함을 두 번째 검토에서 찾은 뒤에 더했다 |
+| Spaces and unread lines / 공백과 읽지 않은 줄 | In the nine tank programs, a small one and the edits, every single space was replaced by two spaces, a tab and both. The program stays the same with the same IDs, or is refused with an ID. A third review had found that a block with two spaces after `mode` lost all its rules without a message<br>급수 제어기 9개, 작은 프로그램 하나, 수정 명령에서 한 칸짜리 공백을 하나씩 두 칸, 탭, 둘을 섞은 것으로 바꿨다. ID까지 같은 프로그램이거나 ID와 함께 거부된다. `mode` 뒤에 공백이 두 칸이면 블록의 규칙이 알림 없이 모두 빠지는 결함을 세 번째 검토에서 찾은 뒤에 더했다 |
+
+- **One decision changed.** The syntax was to be translated into the JSON form of machines. It has a compiler of its own instead, because the JSON form cannot express these programs. The [language design](language.md#compiler--컴파일러-구조) gives the reasons.<br>
+  **결정 하나를 바꿨다.** 새 문법을 머신의 JSON 형식으로 바꾸려고 했지만, 그 형식으로는 이런 프로그램을 표현할 수 없어 컴파일러를 따로 만들었다. 이유는 [언어 설계](language.md#compiler--컴파일러-구조)에 있다.
+- **The time rule `after` was removed.** A named `when` with `now >= X` does the same, so there is one form less to learn.<br>
+  **시간 규칙 `after`를 없앴다.** 이름 있는 `when`에 `now >= X`를 쓰면 같은 일을 하므로 배울 형식이 하나 줄었다.
+- **What it does not show.** All nine programs are variants of one controller that was used to design the syntax. No agent has used the language in a trial yet, so nothing is known about speed.<br>
+  **알 수 없는 것.** 프로그램 9개는 모두 문법을 설계할 때 쓴 제어기 하나를 조금씩 바꾼 것이다. 이 언어로 에이전트를 시험한 적이 아직 없어 속도는 알 수 없다.
+- **What is left.** L1 [catches fewer mistakes](language.md#risks-and-limits--위험과-한계) than the JSON form until L2 shows changed behavior. Arrays, operations on bits and functions that return a value are missing, so `rtu.zr` stays in JSON.<br>
+  **남은 한계.** L2가 달라진 동작을 보여 줄 때까지는 JSON 형식보다 [실수를 덜 잡는다](language.md#risks-and-limits--위험과-한계). 배열, 비트 연산, 값을 돌려주는 함수가 없어 `rtu.zr`은 JSON으로 남는다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
