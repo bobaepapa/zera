@@ -100,7 +100,7 @@ $ ./zera assumptions rtu.zr        # what no requirement says, for a person to a
 |---|---|
 | Editing by ID | Read, add, replace or remove any part of a program, including rules, tables and reports. Several changes can be applied together. Types, references and cycles are checked before saving. If another command is saving the same file, an edit waits for up to 10 seconds. |
 | Finding parts | `find` prints the parts that match every given word, such as a name, an event or a value they read or change. More than 20 matches print only IDs. |
-| Context by ID | `context` returns one part, the definitions it uses, the rules that run before and after it, the meaning of its built-in names and what a change affects, including across files. |
+| Context by ID | `context` returns one part, the definitions it uses, the rules that run before and after it, the meaning of its built-in names and what a change affects, including across files. For a machine it includes the range and unit of every value the part uses. |
 | Built-in help | `help` explains every built-in name, how to write each part and how to write a list of changes. |
 | Machines | Checked, simulated and compiled through C. The native program must repeat every scenario before the build succeeds. |
 | CRC-16 program | [crc16.zr](crc16.zr) runs in the interpreter or as a native binary built through LLVM IR. |
