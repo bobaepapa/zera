@@ -164,7 +164,7 @@ rtu.zr ─────── check ───── C ────────┘
 
 ## Roadmap
 
-**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. The next step is to [compare agents changing an existing program](docs/design.md#comparison-with-typescript--typescript와-비교) as a machine and in TypeScript.
+**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. On 2026-12-28, agents changed an existing TypeScript program 16 times [without a mistake that would go unnoticed](docs/progress.md#comparison-with-typescript--typescript와-비교). By the [limits set in advance](docs/design.md#comparison-with-typescript--typescript와-비교), no more features are added.
 
 Each stage has an exit condition. The next stage starts only when it is met.
 

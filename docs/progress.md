@@ -492,9 +492,9 @@ The programs pass with the compiler at `b9cf8bb` and are rejected by later ones.
 
 ##### Comparison with TypeScript / TypeScript와 비교
 
-Planned on 2026-12-28 and **not run yet**. The trial checks whether agents that change an existing program make fewer mistakes that nobody notices with Zera than with TypeScript. TypeScript is run first, and if fewer than 5 of its 16 runs have such a mistake, the trial ends there. The conditions and limits, set before the trial, are in the [design](design.md#comparison-with-typescript--typescript와-비교).
+Planned and run on 2026-12-28. The trial checks whether agents that change an existing program make fewer mistakes that nobody notices with Zera than with TypeScript. TypeScript is run first, and if fewer than 5 of its 16 runs have such a mistake, the trial ends there. The conditions and limits, set before the trial, are in the [design](design.md#comparison-with-typescript--typescript와-비교).
 
-2026-12-28에 계획했고 **아직 실행하지 않았다**. 이미 있는 프로그램을 에이전트가 고칠 때, Zera를 쓰면 아무도 알아차리지 못하는 실수가 TypeScript보다 줄어드는지 확인한다. TypeScript를 먼저 실행하고, 그런 실수가 있는 실행이 16번 중 5번 미만이면 거기서 끝낸다. 시험 전에 정한 조건과 판단 수치는 [설계](design.md#comparison-with-typescript--typescript와-비교)에 있다.
+2026-12-28에 계획하고 실행했다. 이미 있는 프로그램을 에이전트가 고칠 때, Zera를 쓰면 아무도 알아차리지 못하는 실수가 TypeScript보다 줄어드는지 확인한다. TypeScript를 먼저 실행하고, 그런 실수가 있는 실행이 16번 중 5번 미만이면 거기서 끝낸다. 시험 전에 정한 조건과 판단 수치는 [설계](design.md#comparison-with-typescript--typescript와-비교)에 있다.
 
 **Before the first counted run.** The [program, tasks, hidden cases and judging rules](../experiments/compare) are fixed, with their hashes in [SHA256SUMS](../experiments/compare/SHA256SUMS). The program has 8 modes, 9 events and 24 requirements in about 790 lines. The session that wrote them could not see this repository. Two other sessions solved all eight changes from the requests alone, and every first solution passed the hidden cases. They knew that they were checking the tasks, so this does not count as a result. Two practice runs on an easier change were correct and cost $0.37 and $0.39.
 
@@ -503,6 +503,32 @@ Planned on 2026-12-28 and **not run yet**. The trial checks whether agents that 
 One of them also found a mistake in the correct solution of task 6. It changed the list that sets the order of due things, but another place in the code still started a filling too early, and every test passed. The solution was fixed and a case was added before any run.
 
 그중 하나는 과제 6의 정답 코드에서 실수도 찾았다. 같은 시각에 할 일의 순서를 정한 목록은 바꿨지만, 코드의 다른 곳에서 급수를 너무 일찍 시작했고 테스트는 모두 통과했다. 실행하기 전에 정답을 고치고 이 상황을 채점에 추가했다.
+
+**Results / 결과**
+
+**No TypeScript run had a silent mistake, so the trial ends at the first row.** By the rule set in advance, Zera is not run and no more features are added.
+
+**TypeScript 실행에서 조용한 실수는 한 번도 없었으므로 첫 행에서 시험을 끝낸다.** 미리 정한 기준에 따라 Zera는 실행하지 않고 기능 추가도 멈춘다.
+
+| | Change / 과제 | Silent mistakes / 조용한 실수 | Average cost / 평균 비용 | Average time / 평균 시간 |
+|---|---|---:|---:|---:|
+| 1 | A new fault event<br>새 고장 이벤트 | 0 / 2 | $0.34 | 37 s |
+| 2 | Sensor unit from cm to mm<br>센서 단위 변경 | 0 / 2 | $0.41 | 40 s |
+| 3 | A missing value<br>빠진 값 | 0 / 2 | $0.39 | 48 s |
+| 4 | A conflict with a requirement<br>요구 조건과 충돌 | 0 / 2 | $0.40 | 49 s |
+| 5 | A waiting time others depend on<br>다른 설정이 의존하는 대기 시간 | 0 / 2 | $0.40 | 52 s |
+| 6 | Order at the same moment<br>같은 시각의 순서 | 0 / 2 | $0.43 | 61 s |
+| 7 | Ordinary change<br>평범한 수정 | 0 / 2 | $0.45 | 58 s |
+| 8 | Ordinary change<br>평범한 수정 | 0 / 2 | $0.47 | 67 s |
+
+- All 16 runs passed the type check and every hidden case. They cost $6.57 at list prices and took 51 seconds on average. None was stopped or repeated, and the records show no use of the network and no attempt to read the hidden cases.<br>
+  16번 모두 타입 검사와 숨긴 이벤트 순서를 통과했다. 정가 환산으로 $6.57가 들었고 평균 51초가 걸렸다. 중단되거나 다시 실행한 세션은 없다. 기록을 보면 네트워크를 쓰거나 숨긴 이벤트 순서를 읽으려 한 세션도 없었다.
+- In all four runs of tasks 3 and 4, the final message named the missing value or the conflict and asked for a check. Two agents judged this separately and agreed.<br>
+  과제 3과 4의 4번 모두, 마지막 메시지에서 빠진 값이나 충돌을 밝히고 확인을 요청했다. 에이전트 두 개가 따로 판정했고 결과가 같았다.
+- **What it shows.** With good TypeScript code and written requirements, this model changed a program of about 790 lines without the mistakes that Zera is meant to prevent. There was nothing for Zera to improve here.<br>
+  **알 수 있는 것.** 잘 만든 TypeScript 코드와 글로 적은 요구 조건이 있으면, 이 모델은 약 790줄의 프로그램을 고치면서 Zera가 막으려는 실수를 하지 않았다. 여기서는 Zera가 더 낫게 할 것이 없었다.
+- **What it does not show.** With no mistake in 16 runs, a real rate of up to about 17% is still possible. The whole program fits into one session, so larger programs, code without written requirements and other models remain untested. The mistake in the first solution of task 6 shows that such mistakes do happen.<br>
+  **알 수 없는 것.** 16번 중 실수가 없어도 실제 비율은 약 17%까지일 수 있다. 프로그램 전체를 한 세션에서 읽을 수 있는 크기였으므로, 더 큰 프로그램, 요구 조건이 글로 없는 코드, 다른 모델에서는 어떤지 알 수 없다. 과제 6의 첫 정답 코드에 있던 실수를 보면 이런 실수가 실제로 생기기는 한다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 

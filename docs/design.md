@@ -202,9 +202,9 @@ C에 남은 실패마다 그것을 막을 수 있는 규칙을 적는다. 그 �
 
 ### Comparison with TypeScript · TypeScript와 비교
 
-**Written before the trial, on 2026-12-28. Nothing has been run yet.**
+**Written before the trial, on 2026-12-28.** It ended at the first row: no TypeScript run had a silent mistake. The [results](progress.md#comparison-with-typescript--typescript와-비교) are in the roadmap.
 
-**시험 전인 2026-12-28에 정한 내용이다. 아직 아무것도 실행하지 않았다.**
+**시험 전인 2026-12-28에 정한 내용이다.** TypeScript에서 조용한 실수가 한 번도 없어 첫 행에서 끝났다. [결과](progress.md#comparison-with-typescript--typescript와-비교)는 개발 계획에 있다.
 
 **The question.** When an agent changes an existing program, does Zera lead to fewer mistakes that nobody notices than TypeScript does? Stage 4 asked for small new parts, and all 32 runs were correct, so there were no mistakes to compare. This time the agent changes a larger program, and the requests do not state every limit or everything that a change affects.
 
