@@ -974,6 +974,62 @@ test('context shows the references of every field of a definition', t => {
   assert.equal(context('events.request').usedBy.filter(id => id.startsWith('scenarios.')).length, Object.keys(program.scenarios).length);
 });
 
+test('the generated functions refuse every time and value out of range and then change nothing', t => {
+  const dir = directory(t);
+  assert.equal(zera('build', 'rtu.zr', '-o', join(dir, 'rtu.c')).status, 0);
+  writeFileSync(join(dir, 'host.c'), `#include "rtu.c"
+#include <stdio.h>
+#include <string.h>
+static int sent;
+void rtu_output_send(void *h, int64_t n, int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g, int64_t i) {
+  (void)h; (void)n; (void)a; (void)b; (void)c; (void)d; (void)e; (void)f; (void)g; (void)i; sent++; }
+void rtu_output_register(void *h, int64_t n, int64_t a, int64_t b, int64_t c) { (void)h; (void)n; (void)a; (void)b; (void)c; sent++; }
+void rtu_output_failed(void *h, int64_t n, int64_t a, int64_t b, int64_t c) { (void)h; (void)n; (void)a; (void)b; (void)c; sent++; }
+void rtu_output_busy(void *h, int64_t n) { (void)h; (void)n; sent++; }
+#define MAX INT64_C(4503599627370496)
+#define CHECK(expected, call) do { \\
+  rtu_Machine before; \\
+  memcpy(&before, &m, sizeof m); \\
+  int outputs = sent; \\
+  bool accepted = call; \\
+  if (accepted != (expected) || (!accepted && (sent != outputs || memcmp(&before, &m, sizeof m)))) { \\
+    printf("line %d, time %lld, value %lld\\n", __LINE__, (long long)time, (long long)value); \\
+    failures++; \\
+  } \\
+} while (0)
+int main(void) {
+  const int64_t edges[] = {INT64_MIN, -MAX, -1, 0, 1, 2, 99, 100, 101, 246, 247, 248, 255, 256, 65535, 65536, MAX - 1, MAX, MAX + 1, INT64_MAX};
+  const int count = sizeof edges / sizeof *edges;
+  int failures = 0;
+  rtu_Machine m;
+  for (int i = 0; i < count; i++) {
+    int64_t time = edges[i], value = 0;
+    memset(&m, 0x55, sizeof m);
+    CHECK(time >= 0 && time <= MAX, rtu_start(&m, time, 0));
+    for (int j = 0; j < count; j++) {
+      value = edges[j];
+      const bool later = time >= 100 && time <= MAX;
+      rtu_start(&m, 100, 0);
+      CHECK(later, rtu_advance(&m, time));
+      rtu_start(&m, 100, 0);
+      CHECK(later && value >= 1 && value <= 247, rtu_event_request(&m, time, value, 0));
+      rtu_start(&m, 100, 0);
+      CHECK(later && value >= 0 && value <= 65535, rtu_event_request(&m, time, 1, value));
+      const int64_t due = rtu_deadline(&m);
+      if (due < -1 || due > MAX) failures++;
+      rtu_start(&m, 100, 0);
+      CHECK(later && value >= 0 && value <= 255, rtu_event_byte(&m, time, value));
+    }
+  }
+  return failures != 0;
+}
+`);
+  const built = spawnSync('clang', ['-Wall', '-Wextra', '-Werror', '-fsanitize=undefined', '-fno-sanitize-recover=all', 'host.c', '-o', 'host'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stderr);
+  const run = spawnSync(join(dir, 'host'), { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+});
+
 test('a graph program can have a block named machine', t => {
   const file = join(directory(t), 'crc.zr');
   writeFileSync(file, readFileSync('crc16.zr', 'utf8').replaceAll('step', 'machine'));

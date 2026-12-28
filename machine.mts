@@ -1226,10 +1226,12 @@ ${[...states].map(([name, { type, size }]) => `  ${storage(type)} s_${name}${siz
     ...[...functions].map(([name, target]) => signature(name, target) + ' {\n  (void)m;\n' + target.params.map(param => `  (void)v_${param.name};\n`).join('') +
       '  return ' + target.code + ';\n}'),
     ...code,
-    `void ${prefix}start(${machineType} *m, int64_t now, void *host) {
+    `bool ${prefix}start(${machineType} *m, int64_t now, void *host) {
+  if (now < 0 || now > INT64_C(${maxTime})) return false;
   *m = (${machineType}){.host = host, .now = now, .entered = now, .fired = -1, .mode = ${prefix}mode_${program.first}};
 ${[...states].map(([name, { size, start }]) => size === undefined ? `  m->s_${name} = ${start};\n`
-    : `  for (int64_t i = 0; i < ${size}; i++) m->s_${name}[i] = ${start};\n`).join('')}}`,
+    : `  for (int64_t i = 0; i < ${size}; i++) m->s_${name}[i] = ${start};\n`).join('')}  return true;
+}`,
     `// Returns the time at which ${prefix}advance has work to do, or -1 if there is none up to the largest time.
 int64_t ${prefix}deadline(const ${machineType} *m) {
   switch (m->mode) {
