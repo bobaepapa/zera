@@ -814,7 +814,7 @@ test('wrong programs are refused with the ID and the line of the problem', () =>
 function meaning(source) {
   const tree = readTree(source);
   const parts = parseProgram(tree);
-  return JSON.stringify([parts, chosenNotes(tree, parts).map(({ id }) => id)], (key, value) => key === 'node' || key === 'line' ? undefined : value);
+  return JSON.stringify([parts, chosenNotes(tree, parts).map(({ id }) => id)], (key, value) => ['node', 'line', 'above'].includes(key) ? undefined : value);
 }
 
 // The places in a text where one space stands between two words or signs, and those where none stands between two signs or a word and a sign.
@@ -1493,6 +1493,21 @@ test('no comment of an edit is lost, and each stays with the part it was written
   ]) {
     const result = marks(changes);
     assert.deepEqual([result.changed, result.marks], [[id], [id + ': mark']], changes);
+  }
+  // A comment above a part, too, counts as a change of that part.
+  for (const [changes, id] of [
+    ['set:\n  # chosen: mark\n' + zera('get', file, 'flow_check').stdout.trim().replace(/^/gm, '  '), 'flow_check'],
+    ['set in every mode:\n  # chosen: mark\n  on flow(new): rate = new', 'on flow in every mode'],
+    ['set in Alarm: # chosen: mark\n' + zera('get', file, 'leak in Alarm').stdout.trim().replace(/^/gm, '  '), 'leak in Alarm'],
+  ]) {
+    const result = marks(changes);
+    assert.deepEqual([result.changed, result.marks], [[id], [id + ': mark']], changes);
+  }
+  // `remove` leaves the comment above, which passes to what follows.
+  const small = lines => `event e\non start: go a\nmode a:\n  on e: go b\n${lines}  when 1 > 2: go b\nmode b\n`;
+  for (const [lines, id] of [['  # chosen: mark\n', 'mode a'], ['# chosen: mark\n', 'mode b']]) {
+    const result = marks('remove when 1 in a', small(lines));
+    assert.deepEqual([result.changed, result.marks], [[id], [id + ': mark']], lines);
   }
 
   const source = `limit = 3cm

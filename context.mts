@@ -354,7 +354,7 @@ export function programContext(program: Program, name: string) {
 
 // What an edit changed, and the parts whose behavior can follow from it. `origins` comes from editSource.
 export function affectedParts(before: SourcePart[], program: Program, origins: Map<string, string | undefined>) {
-  const textOf = (part: SourcePart) => headerOf(part) + '\n' + endingOf(part);
+  const textOf = (part: SourcePart) => [part.above, headerOf(part), endingOf(part)].join('\n');
   const old = new Map(before.map(part => [part.id, textOf(part)]));
   const from = new Map(program.parts.map(({ id }) => [id, origins.has(id) ? origins.get(id) : id]));
   const kept = new Set(from.values());

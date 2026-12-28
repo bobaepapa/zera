@@ -47,7 +47,8 @@ type Place = 'top' | 'rule' | 'row';
 // What the first words of a line make it. `own` is the ID without its WHERE, `name` is `own` without its first word, and `block` is the WHERE of the parts inside.
 type Heading = { kind: Kind; own: string; name: string; block?: string };
 // `where` is empty at the top level.
-export type Part = Heading & { id: string; where: string; node: Node; item: Item };
+// `above` holds the comment lines above the part, which belong to it.
+export type Part = Heading & { id: string; where: string; node: Node; above: string; item: Item };
 
 function fail(problem: string): never {
   throw Error(problem);
@@ -671,7 +672,7 @@ export function parseProgram(root: Node): Part[] {
   const problems: (Problem & { source: string })[] = [];
   const parts: Part[] = [];
   const read = new Set<Node>();
-  function add(node: Node, where: string, parse: (node: Node, report: Report) => Item) {
+  function add(node: Node, list: Node, where: string, parse: (node: Node, report: Report) => Item) {
     const id = where ? node.head!.own + ' in ' + where : node.head!.own;
     const report: Report = (line, work) => {
       read.add(line);
@@ -683,16 +684,18 @@ export function parseProgram(root: Node): Part[] {
     };
     report(node, () => {
       if (parts.some(part => part.id === id)) fail('there are two parts with this ID');
-      parts.push({ ...node.head!, id, where, node, item: parse(node, report) });
+      const before = list.kids.slice(0, list.kids.indexOf(node));
+      const above = before.slice(before.findLastIndex(({ text }) => text) + 1).filter(isComment).map(({ raw }) => raw.trim()).join('\n');
+      parts.push({ ...node.head!, id, where, node, above, item: parse(node, report) });
     });
   }
   for (const node of written(root)) {
-    add(node, '', parseTop);
+    add(node, root, '', parseTop);
     if (!isBlock(node)) continue;
     const block = parts.at(-1);
     if (block?.node !== node) continue;
     const { item } = block;
-    for (const kid of written(node)) add(kid, node.head!.block!, (line, report) => item.k === 'table' ? parseRow(line, item.columns) : parseRule(line, report));
+    for (const kid of written(node)) add(kid, node, node.head!.block!, (line, report) => item.k === 'table' ? parseRow(line, item.columns) : parseRule(line, report));
   }
   // Every written line must have become a part or a statement, so that no line is passed over in silence.
   const unread = (node: Node, id: string) => {
