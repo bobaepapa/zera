@@ -1,4 +1,3 @@
-# DESIGN EXAMPLE: this syntax does not compile yet. See docs/language.md.
 # Keeps a water tank filled, and stops with an alarm when something is wrong.
 
 travel_limit   = 20s                     # chosen: the valve needs about 8s
@@ -139,13 +138,13 @@ every mode:
       if alarm[a] == on and not a.cause: alarm[a] = off
     horn = off
     if mode == fault and not any(alarm[a] == on and a.stops for a in Alarm): resume()
-  silent: level_timeout after measured:
+  silent: when now >= measured + level_timeout:
     level = unknown
     alert(no_level)
-  stuck: travel_limit after sent if not done:
+  stuck: when not done and now >= sent + travel_limit:
     if mode == opening: fail(valve_stuck)
     else: alert(valve_stuck)
-  too_long: open_limit after sent if last == open: alert(open_too_long)
+  too_long: when last == open and now >= sent + open_limit: alert(open_too_long)
   reporting: every report_every:
     report(-1cm if level == unknown else level, total(rate) - reported)
     reported = total(rate)
@@ -171,7 +170,7 @@ mode filling:
     level_then = level
 
 mode waiting:
-  retry: retry_wait after entered: begin(attempt + 1)
+  retry: when now >= entered + retry_wait: begin(attempt + 1)
 
 mode closing:
   when closed: go idle

@@ -1,5 +1,6 @@
 import { builtInNames, programEdges, sameEvent, type Part } from './context.mts';
 import { isMachine } from './machine.mts';
+import { headerOf, type Part as SourcePart } from './syntax.mts';
 import { childNames, findPart, isStream, parse } from './edit.mts';
 
 type Fields = Record<string, unknown>;
@@ -43,13 +44,30 @@ function matcher(program: Fields, id: string, targets: string[]): (word: string)
     (word.includes('.') ? id : name).toLowerCase().includes(word.toLowerCase());
 }
 
-// Requires a program that has passed every check.
-export function find(program: Fields, args: string[], describe: (id: string) => Part) {
+function searched(args: string[]): string[] {
   const words = args.flatMap(arg => arg.split(/\s+/)).filter(word => word);
   if (!words.length) throw Error('find: Expected at least one word');
+  return words;
+}
+
+function listed<T>(ids: string[], describe: (id: string) => T) {
+  if (ids.length > maximum) return { count: ids.length, ids, hint: 'Add another word to narrow the search.' };
+  return { count: ids.length, parts: ids.map(describe) };
+}
+
+// Finds parts of a program in the new syntax by any text in them. A block matches only by its own line.
+export function findSource(parts: SourcePart[], args: string[]) {
+  const words = searched(args).map(word => word.toLowerCase());
+  const sources = new Map(parts.map(part => [part.id, headerOf(part)]));
+  const ids = [...sources].filter(([id, source]) => words.every(word => (id + '\n' + source).toLowerCase().includes(word))).map(([id]) => id);
+  return listed(ids, id => ({ id, source: sources.get(id)! }));
+}
+
+// Requires a program that has passed every check.
+export function find(program: Fields, args: string[], describe: (id: string) => Part) {
+  const words = searched(args);
   const targets = new Map<string, string[]>(partIds(program).map(id => [id, []]));
   for (const [from, to] of programEdges(program)) targets.get(parse(program, from).slice(0, 2).join('.'))!.push(to);
   const ids = [...targets].filter(([id, used]) => words.every(matcher(program, id, used))).map(([id]) => id);
-  if (ids.length > maximum) return { count: ids.length, ids, hint: 'Add another word to narrow the search.' };
-  return { count: ids.length, parts: ids.map(describe) };
+  return listed(ids, describe);
 }

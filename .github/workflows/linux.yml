@@ -25,7 +25,7 @@ jobs:
           node --version
           clang --version
       - name: Test interpreter and native binaries
-        run: node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
+        run: node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs language.test.mjs
       - name: Build and run the examples
         run: |
           ./zera build crc16.zr -o crc16
