@@ -533,7 +533,7 @@ The fields below appear only when they have content.
 | `after` | IDs of the rules that check the same event later<br>같은 이벤트를 나중에 검사하는 규칙의 ID |
 | `indirect` | Definitions reached by following the nodes in `uses` and the conditions in `before`, except those already in `uses`. Following stops at state, totals and tables. In a machine it also includes the types of the state values, event values, outputs and functions in `uses`, which give their ranges and units<br>`uses`의 노드와 `before`의 조건을 따라가면 나오는 정의 중 `uses`에 없는 것. state, totals, 표에서 멈춘다. 머신에서는 `uses`에 있는 상태, 이벤트 값, 출력, 함수의 타입도 넣어 범위와 단위를 보여 준다 |
 | `setBy` | Added to each state value that the part or a followed node reads: IDs of the rule parts that change it, including the `then` of a `reset` rule. The queried rule itself is left out, and a value that is only written gets no `setBy`<br>조회한 부분이나 따라간 노드가 읽는 state 값에 붙인다. 규칙 안에서 그 값을 바꾸는 부분의 ID이며 `reset` 규칙의 `then`도 포함한다. 조회한 규칙 자신은 빼고, 쓰기만 하는 값에는 붙이지 않는다 |
-| `affects` | IDs in rules and report fields reached from `usedBy`, except those already in `usedBy`. Following goes through nodes, and through a total or table value to whatever reads it. The names passed on the way are not listed. Following stops at state, and at a rule's `when` or a table update's `key`, which are listed<br>`usedBy`에서 이어서 따라가면 닿는 규칙과 보고서 필드의 ID 중 `usedBy`에 없는 것. 노드를 지나고, total이나 표의 값을 바꾸는 식에 닿으면 그 값을 읽는 곳까지 따라간다. 지나온 노드, total, 표는 적지 않는다. state에서 멈추며, 규칙의 `when`이나 표를 갱신하는 `key`에 닿으면 그 ID를 적고 멈춘다 |
+| `affects` | IDs in rules and report fields reached from `usedBy`, except those already in `usedBy`. Following goes through nodes, and through a total or table value to whatever reads it. The names passed on the way are not listed. Following stops at state, and at a rule's `when` or a table update's `key`, which are listed. In a machine it goes through functions, settings and types<br>`usedBy`에서 이어서 따라가면 닿는 규칙과 보고서 필드의 ID 중 `usedBy`에 없는 것. 노드를 지나고, total이나 표의 값을 바꾸는 식에 닿으면 그 값을 읽는 곳까지 따라간다. 지나온 노드, total, 표는 적지 않는다. state에서 멈추며, 규칙의 `when`이나 표를 갱신하는 `key`에 닿으면 그 ID를 적고 멈춘다. 머신에서는 함수, 설정, 타입을 지나간다 |
 | `terms` | One line for each built-in name, event kind and action in the output, and for operators whose name does not make the meaning clear. Obvious ones such as `add` are left out<br>출력에 나온 기본 제공 이름, 이벤트 종류, 동작과 이름만으로 뜻을 알기 어려운 연산자를 한 줄씩 설명한다. `add`처럼 분명한 것은 뺀다 |
 | `unread` | For a graph program: `.zr` files that could not be read or did not pass the check, and directories that could not be listed, with `.` for the directory of the queried file. References from them may be missing<br>그래프 프로그램을 조회할 때, 읽지 못했거나 검사를 통과하지 못한 `.zr` 파일과 목록을 읽지 못한 디렉터리. 조회한 파일의 디렉터리는 `.`으로 적는다. 여기에서 참조하는 부분은 결과에서 빠졌을 수 있다 |
 
@@ -696,8 +696,8 @@ These tables cover stream programs only. Names in graph programs, such as `acc`,
   이름 없이 실행하면 명령 사용법과 설명할 수 있는 이름을 모두 출력한다. 이름을 주면 그 뜻을 출력한다. `when`처럼 뜻이 여러 개인 이름은 모두 보여 준다.
 - Several names can be given at once. The name of a kind, such as `"rule field"`, explains everything in it.<br>
   이름을 여러 개 줄 수 있다. `"rule field"`처럼 묶음 이름을 주면 그 안의 설명을 모두 출력한다.
-- It covers how to write each part of a program (rules, tables, reports and nodes), how to write a list of changes, and the whole vocabulary of stream and graph programs.<br>
-  프로그램의 각 부분(규칙, 표, 보고서, 노드)과 변경 목록을 쓰는 형식, 스트림과 그래프 프로그램의 전체 용어를 다룬다.
+- It covers how to write each part of a program (rules, tables, reports and nodes), how to write a list of changes, and the vocabulary of stream, graph and machine programs.<br>
+  프로그램의 각 부분(규칙, 표, 보고서, 노드)과 변경 목록을 쓰는 형식, 스트림, 그래프, 머신 프로그램의 용어를 다룬다.
 - `terms`, `help` and the compiler share the tables in `help.mts`. The compiler rejects a name that has no explanation there.<br>
   `terms`, `help`, 컴파일러는 `help.mts`의 표를 함께 쓴다. 표에 설명이 없는 이름은 컴파일러가 받지 않는다.
 

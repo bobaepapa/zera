@@ -80,7 +80,7 @@ A machine reacts to events, changes its state and emits outputs. [rtu.zr](rtu.zr
 - examples and scenarios run every case and both sides of every `if`,
 - every assignment matters: the compiler removes each one in turn, and some scenario must then fail.
 
-There are no modules, imports or declaration order. All problems are reported at once, each with the ID of its part. The [design](docs/design.md#machines--머신) explains the rules and their limits.
+There are no modules, imports or declaration order. Problems are reported together, each with the ID of its part. Some appear only after others are fixed. The [design](docs/design.md#machines--머신) explains the rules and their limits.
 
 ```console
 $ ./zera build rtu.zr -o rtu

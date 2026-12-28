@@ -304,12 +304,12 @@ A pass would show that better lookup saves enough, not that a new language is ne
 |---|---|---|---:|---:|---:|---:|
 | local-3 | zigbee2mqtt | 3/3, 3/3 | $0.636 | $0.588 | 0.93 | 55 → 37 KB |
 | local-4 | homebridge | 3/3, 3/3 | $0.326 | $0.250 | 0.77 | 56 → 37 KB |
-| cross-3 | zigbee2mqtt | 3/3, 3/3 | $0.985 | $0.771 | 0.78 | 155 → 123 KB |
+| cross-3 | zigbee2mqtt | 3/3, 3/3 | $0.985 | $0.771 | 0.78 | 154 → 123 KB |
 | cross-4 | zigbee2mqtt | 3/3, 3/3 | $0.916 | $0.767 | 0.84 | 155 → 129 KB |
 | cross-5 | homebridge | 3/3, 3/3 | $1.423 | $0.906 | 0.64 | 185 → 111 KB |
 | hidden-3 | zigbee2mqtt | 3/3, 3/3 | $0.850 | $0.646 | 0.76 | 129 → 102 KB |
 | hidden-4 | homebridge | 3/3, 3/3 | $1.475 | $1.145 | 0.78 | 209 → 141 KB |
-| hidden-5 | homebridge | 3/3, 3/3 | $1.016 | $0.728 | 0.72 | 168 → 116 KB |
+| hidden-5 | homebridge | 3/3, 3/3 | $1.016 | $0.728 | 0.72 | 167 → 116 KB |
 
 Every run is in [results.jsonl](../experiments/stage3/repeat/results.jsonl), including nine practice runs, all correct. Runs 1 and 2 of B on `practice-1` used an earlier version of the tool.
 
