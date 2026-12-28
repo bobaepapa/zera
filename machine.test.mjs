@@ -974,6 +974,20 @@ test('context shows the references of every field of a definition', t => {
   assert.equal(context('events.request').usedBy.filter(id => id.startsWith('scenarios.')).length, Object.keys(program.scenarios).length);
 });
 
+test('a graph program can have a block named machine', t => {
+  const file = join(directory(t), 'crc.zr');
+  writeFileSync(file, readFileSync('crc16.zr', 'utf8').replaceAll('step', 'machine'));
+  const outputs = [['check', file], ['run', file, '010300000002'], ['get', file, 'machine.poly'], ['context', file, 'machine.shifted'], ['find', file, 'shifted']].map(args => {
+    const { status, stdout, stderr } = zera(...args);
+    assert.equal(status, 0, stderr);
+    return stdout;
+  });
+  assert.equal(outputs[1], '0x0BC4\n');
+  assert.equal(JSON.parse(outputs[3]).usedBy[0], 'machine.feedback');
+  assert.equal(zera('set', file, 'machine.poly', '["u16",40961]').status, 0);
+  for (const name of [1, null, ['rtu'], '']) rejects('machine', /./, program => { program.machine = name; });
+});
+
 test('a deadline after the largest time is no deadline', t => {
   const dir = directory(t);
   assert.equal(zera('build', 'rtu.zr', '-o', join(dir, 'rtu.c')).status, 0);

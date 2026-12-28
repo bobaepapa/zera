@@ -257,7 +257,8 @@ function shiftable(a: Range, b: Range) {
 }
 
 export function isMachine(program: Fields): boolean {
-  return Object.hasOwn(program, 'machine');
+  // A block of a graph program can be named machine, and its value is an object of nodes.
+  return Object.hasOwn(program, 'machine') && !object(program.machine);
 }
 
 // A draft may leave parts that no example or scenario runs. They are listed in `incomplete`.
