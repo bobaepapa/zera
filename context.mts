@@ -2,7 +2,7 @@ import { isStream, object, parse } from './edit.mts';
 import { actions, events, eventValue, eventValues, graphValues, instructions, machineOperators, operators, reportOperators } from './help.mts';
 import { compileMachine, isMachine } from './machine.mts';
 import type { Program } from './program.mts';
-import { endingOf, findPart, headerOf, sourceOf, type Part as SourcePart } from './syntax.mts';
+import { endingOf, findParts, headerOf, sourceOf, type Part as SourcePart } from './syntax.mts';
 
 type Fields = Record<string, unknown>;
 // `at` is the field of `from` that holds the reference, if it is not `from` itself.
@@ -326,14 +326,29 @@ function reachedFrom(program: Program, starts: string[]): string[] {
   return [...reached].filter(id => !['order', 'example'].includes(kinds.get(id)!.item.k));
 }
 
-// `context` for a program in the new syntax.
-export function programContext(program: Program, name: string) {
+// `context` for a program in the new syntax. What several parts use is described once, below them.
+export function programContext(program: Program, names: string[]) {
+  const asked = [...new Set(names.flatMap(name => findParts(program.parts, name)))];
+  const contexts = asked.map(part => partContext(program, part));
+  if (contexts.length === 1) return contexts[0];
+  const shown = new Set(asked.map(({ id }) => id));
+  const used = new Map(contexts.flatMap(({ uses, indirect = [] }) => [...uses, ...indirect]).filter(({ id }) => !shown.has(id)).map(part => [part.id, part]));
+  const idsOf = (list: { id: string }[]) => list.map(({ id }) => id);
+  return {
+    parts: contexts.map(({ uses, indirect, ...rest }) => ({ ...rest, uses: idsOf(uses), ...(indirect ? { indirect: idsOf(indirect) } : {}) })),
+    ...present({ used: [...used.values()] }),
+  };
+}
+
+type PartContext = Definition & { uses: Definition[]; indirect?: Definition[]; usedBy: string[]; affects?: string[] };
+type Definition = { id: string; source?: string; range?: unknown; value?: unknown; ignoredIn?: string[] };
+
+function partContext(program: Program, part: SourcePart): PartContext {
   const { parts, edges, ranges, results, ignored } = program;
-  const part = findPart(parts, name);
   const inside = members(parts, part);
   const byId = new Map(parts.map(part => [part.id, part]));
   const targets = (from: Set<string>) => [...new Set(edges.filter(([a, b]) => from.has(a) && !inside.has(b)).map(([, to]) => to))];
-  function define(id: string) {
+  function define(id: string): Definition {
     const { item, node, own } = byId.get(id)!;
     const event = item.k === 'event' ? ignored.find(({ event }) => 'event ' + event === own) : undefined;
     return {

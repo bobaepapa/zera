@@ -56,7 +56,7 @@ function fail(problem: string): never {
 
 // An error can come from the depth of the text, not only from its meaning.
 export function reasonOf(error: unknown): string {
-  return error instanceof RangeError ? 'this is nested too deeply' : (error as Error).message;
+  return error instanceof RangeError ? 'this is nested too deeply' : error instanceof Error ? error.message : String(error);
 }
 
 function comment(line: string): number {
@@ -711,18 +711,24 @@ export function parseProgram(root: Node): Part[] {
 
 // `id` is an ID or only its name. WHERE can be left out if the name is the only one.
 export function findPart(parts: Part[], id: string): Part {
+  const near = findParts(parts, id);
+  if (near.length === 1) return near[0];
+  throw Error(id + ' can be ' + near.map(part => part.id).join(', ') + '; write the whole ID');
+}
+
+// Every part that an ID or the name alone can mean.
+export function findParts(parts: Part[], id: string): Part[] {
   const { list, rest } = scan(id);
   const head = headingAt(list, 0);
   const where = head && isName(list[head.next], 'in') ? whereAt(list, head.next + 1) : undefined;
   if (!head || rest || (where ?? head).next !== list.length) throw Error(id + ' does not exist');
   const { own } = head;
   const exact = parts.find(part => part.own === own && part.where === (where?.block ?? ''));
-  if (exact) return exact;
+  if (exact) return [exact];
   let near = parts.filter(part => (part.own === own || part.name === own) && (!where || part.where === where.block));
   if (!where && near.some(part => !part.where)) near = near.filter(part => !part.where);
-  if (near.length === 1) return near[0];
   if (!near.length) throw Error(id + ' does not exist');
-  throw Error(id + ' can be ' + near.map(part => part.id).join(', ') + '; write the whole ID');
+  return near;
 }
 
 // The marks `# chosen: reason`. A comment on a line of its own belongs to the part below it.

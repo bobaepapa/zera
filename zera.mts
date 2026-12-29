@@ -1,5 +1,5 @@
 import {
-  closeSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
+  closeSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -11,9 +11,10 @@ import { applyChanges, findPart, isStream, object, setPart } from './edit.mts';
 import { find, findSource } from './find.mts';
 import { commands, graphValues, help, instructions, syntaxPage } from './help.mts';
 import { compileMachine, isMachine, Problems, type Machine } from './machine.mts';
+import { compareBehavior } from './compare.mts';
 import { compileProgram, type Program } from './program.mts';
 import { streamDriver } from './stream.mts';
-import { chosenNotes, editSource, findPart as findSourcePart, parseProgram, readTree, sourceOf } from './syntax.mts';
+import { chosenNotes, editSource, findPart as findSourcePart, parseProgram, readTree, reasonOf, sourceOf } from './syntax.mts';
 
 type Kind = 'bytes' | 'u16' | 'bool';
 type Block = Record<string, unknown>;
@@ -190,14 +191,15 @@ async function cli(args: string[]) {
     console.log(JSON.stringify(help(...args.slice(1))));
     return;
   }
-  const complete = command === 'find' ? args.length > 2 : arity.get(command)?.includes(args.length);
-  if (!path || !complete || (command === 'build' && arg !== '-o')) {
-    throw Error('Usage: zera ' + [...commands.values()].map(({ form }) => form).join(' | '));
-  }
+  const usage = () => Error('Usage: zera ' + [...commands.values()].map(({ form }) => form).join(' | '));
+  const several = command === 'context' && args.length > 3;
+  const complete = command === 'find' ? args.length > 2 : several || arity.get(command)?.includes(args.length);
+  if (!path || !complete || (command === 'build' && arg !== '-o')) throw usage();
   if (!isJson(readFileSync(path, 'utf8'))) {
     await sourceCli(command, path, args.slice(2));
     return;
   }
+  if (several) throw usage();
   if (command === 'build' || command === 'run') {
     const plan = prepare(path, readProgram(path), command === 'run');
     const machine = 'machine' in plan ? plan.machine : undefined;
@@ -295,13 +297,20 @@ async function sourceCli(command: string, path: string, args: string[]) {
       program = compileProgram(after, target);
       return after;
     });
+    // The answer waits for the comparison, which could be interrupted.
+    try {
+      writeSync(2, JSON.stringify({ saved: path }) + '\n');
+    } catch {
+      // Nobody reads stderr. The answer still tells that the edit is saved.
+    }
     const marks = (source: string) => {
       const root = readTree(source);
       return Map.groupBy(chosenNotes(root, parseProgram(root)), ({ id }) => id);
     };
     const [had, has] = [marks(before), marks(after)];
     const lost = program!.parts.map(({ id }) => id).filter(id => (has.get(id)?.length ?? 0) < (had.get((origins.has(id) ? origins.get(id) : id) ?? '')?.length ?? 0));
-    console.log(JSON.stringify({ ...affectedParts(parseProgram(readTree(before)), program!, origins), ...(lost.length ? { chosenRemoved: lost } : {}) }));
+    const answer = { ...affectedParts(parseProgram(readTree(before)), program!, origins), ...(lost.length ? { chosenRemoved: lost } : {}) };
+    console.log(JSON.stringify({ ...answer, ...compared(before, after, program!, path, origins, longestAnswer - Buffer.byteLength(JSON.stringify(answer))) }));
     return;
   }
   const source = readText(path);
@@ -313,12 +322,24 @@ async function sourceCli(command: string, path: string, args: string[]) {
   const program = compileProgram(source, realpathSync(path));
   if (command === 'build' || command === 'run') await useMachine(command, path, program, command === 'build' ? output : arg);
   else if (command === 'find') console.log(JSON.stringify(findSource(program.parts, args)));
-  else if (command === 'context') console.log(JSON.stringify(programContext(program, arg)));
+  else if (command === 'context') console.log(JSON.stringify(programContext(program, args)));
   else if (command === 'assumptions') {
     if (arg !== undefined) throw Error('assumptions of this program takes no ' + arg);
     const root = readTree(source);
     const chosen = chosenNotes(root, parseProgram(root));
     console.log(JSON.stringify({ count: chosen.length, assumptions: chosen, ignored: program.ignored }));
+  }
+}
+
+const longestAnswer = 6000;
+
+// The edit is saved already, so nothing that goes wrong here may look like a refusal.
+function compared(before: string, after: string, program: Program, path: string, origins: Map<string, string | undefined>, room: number): object {
+  try {
+    const file = realpathSync(path);
+    return compareBehavior(compileProgram(before, file), program, after, file, origins, room);
+  } catch (error) {
+    return { notCompared: 'the edit is saved, but the behavior before and after it was not compared: ' + (error instanceof Problems ? 'before it, ' + error.problems.map(({ id, problem }) => id + ': ' + problem).join('; ') : reasonOf(error)) };
   }
 }
 
