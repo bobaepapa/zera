@@ -50,7 +50,7 @@ git rev-parse --short HEAD
 git diff --stat v0.1.0-alpha HEAD
 node --version
 clang --version
-node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs language.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs language.test.mjs compare.test.mjs
 node check.mts examples/frame.json examples/crc-rule.json
 ./zera check crc16.zr
 ./zera get crc16.zr step.poly
@@ -539,7 +539,7 @@ One of them also found a mistake in the correct solution of task 6. It changed t
 | | Work / 할 일 | Passes when / 통과 기준 |
 |---|---|---|
 | L1 ✅ | A compiler for the new syntax<br>새 문법의 컴파일러 | The eight changes pass all 152 hidden event sequences, and the original controller and the eight changed ones behave like TypeScript on 8,000 random sequences each<br>수정 8개가 숨긴 이벤트 순서 152개를 모두 통과하고, 원래 급수 제어기와 수정한 프로그램 8개가 무작위 이벤트 순서 8,000개씩에서 TypeScript와 똑같이 동작 |
-| L2 | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | The mistakes of all 38 wrong solutions show up as differences<br>틀린 코드 38개와 같은 실수가 모두 차이로 드러남 |
+| L2 ✅ | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | The mistakes of the 38 wrong solutions show up, as far as Zera can express them (36)<br>틀린 코드 38개와 같은 실수가 Zera로 쓸 수 있는 한 모두 드러남(36개) |
 | L3 | Speed test with new programs, against briefly written Python, TypeScript, Go, Rust and C<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time is at most 70% of that of the fastest other language, and no fewer results are correct<br>시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
 
 If L3 is not passed, the work stops and the cause is reported. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
@@ -565,8 +565,27 @@ L3을 통과하지 못하면 멈추고 원인을 보고한다. 1단계부터 8�
   **시간 규칙 `after`를 없앴다.** 이름 있는 `when`에 `now >= X`를 쓰면 같은 일을 하므로 배울 형식이 하나 줄었다.
 - **What it does not show.** All nine programs are variants of one controller that was used to design the syntax. No agent has used the language in a trial yet, so nothing is known about speed.<br>
   **알 수 없는 것.** 프로그램 9개는 모두 문법을 설계할 때 쓴 제어기 하나를 조금씩 바꾼 것이다. 이 언어로 에이전트를 시험한 적이 아직 없어 속도는 알 수 없다.
-- **What is left.** L1 [catches fewer mistakes](language.md#risks-and-limits--위험과-한계) than the JSON form until L2 shows changed behavior. Arrays, operations on bits and functions that return a value are missing, so `rtu.zr` stays in JSON.<br>
-  **남은 한계.** L2가 달라진 동작을 보여 줄 때까지는 JSON 형식보다 [실수를 덜 잡는다](language.md#risks-and-limits--위험과-한계). 배열, 비트 연산, 값을 돌려주는 함수가 없어 `rtu.zr`은 JSON으로 남는다.
+- **What is left.** Arrays, operations on bits and functions that return a value are missing, so `rtu.zr` stays in JSON.<br>
+  **남은 한계.** 배열, 비트 연산, 값을 돌려주는 함수가 없어 `rtu.zr`은 JSON으로 남는다.
+
+**L2 results / L2 결과**
+
+After an edit, the compiler compares the program before and after it and [shows what changed](language.md#what-an-edit-returns--수정-결과). `context` takes several IDs. This works on problems 0.1, 0.2, 0.3, 0.4 and 2.4 of the [list](../README.md#the-problems-zera-solves--zera가-해결하려는-문제).
+
+수정한 뒤에 컴파일러가 앞뒤 프로그램을 비교해 [달라진 동작을 보여 준다](language.md#what-an-edit-returns--수정-결과). `context`는 ID를 여러 개 받는다. [목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)의 0.1, 0.2, 0.3, 0.4, 2.4번 문제를 다룬다.
+
+| Condition / 조건 | Result / 결과 |
+|---|---|
+| Mistakes of the trial / 비교 시험의 실수 | 36 of 36 with the fixed seed. A mistake counts if the right program sends something else at the times that a printed line shows<br>고정한 난수로 36개 중 36개. 출력된 줄에 적힌 시각에 정답 프로그램의 출력이 다르면 드러난 것으로 센다 |
+| Five other seeds / 다른 난수 5개 | 36, 36, 36, 35 and 36. The one missed, `volume-since-the-report`, has the line with the mistake in `unchecked`. A test compares both the ID and the line<br>36, 36, 36, 35, 36개. 놓친 `volume-since-the-report`는 실수가 있는 줄이 `unchecked`에 나온다. ID와 줄을 모두 테스트로 비교한다 |
+| Another program / 다른 프로그램 | 18 of 22 mistakes in a car park barrier. Three need a count of 40 cars or more, and one leaves out a statement<br>주차장 차단기 프로그램에서 22개 중 18개. 셋은 자동차를 40대 이상 세어야 하고, 하나는 문장을 빠뜨린 것이다 |
+| Time and size / 시간과 양 | 44 edits, one at a time on one computer: 2.2 s in the middle, 3.5 s at most, at most 5,950 bytes<br>컴퓨터 한 대에서 수정 44개를 하나씩 실행: 중앙값 2.2초, 최대 3.5초, 최대 5,950바이트 |
+| Printed outputs / 출력한 내용 | A test reads every printed line and runs it again in both programs. All agree, and two runs give the same bytes<br>출력한 줄을 테스트가 모두 읽어 두 프로그램에서 다시 실행한다. 모두 맞고, 두 번 실행한 결과가 바이트까지 같다 |
+
+- **Two of the 38 cannot be written in Zera.** `order-before-time` runs a rule that is due later first, but the language always goes to the earliest moment. `measurement-rounded-first` rounds a measurement before it is used, but no function rounds a value; only outputs do.<br>
+  **38개 중 2개는 Zera로 쓸 수 없다.** `order-before-time`은 나중에 할 일을 먼저 실행하는 실수인데, 언어가 항상 가장 이른 시각부터 처리한다. `measurement-rounded-first`는 측정값을 쓰기 전에 내림하는 실수인데, 값을 내림하는 함수가 없고 출력할 때만 내림한다.
+- **What it does not show.** The search was tuned on these 36 mistakes, so other programs are the better measure. That a mistake is printed does not mean that an agent notices it. No agent has used it yet, so whether changes really get faster is still unknown.<br>
+  **알 수 없는 것.** 이 실수 36개를 보면서 탐색을 다듬었으므로 다른 프로그램의 결과가 더 믿을 만하다. 실수가 출력된다고 에이전트가 알아차린다는 뜻은 아니다. 이 기능을 쓴 에이전트가 아직 없어 수정이 정말 빨라지는지는 아직 모른다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 

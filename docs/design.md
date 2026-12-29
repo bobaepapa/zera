@@ -40,9 +40,9 @@ Until 2026-12-28 the main goal was that an agent states everything explicitly, s
 
 **사람은 요구 조건만 확인한다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 준다. 에이전트는 컴파일러가 알 수 없는 것만 쓴다.** 수정을 마치는 데 걸린 시간과, 따로 만든 테스트에서 얼마나 자주 실패하는지를 측정한다. JSON 형식의 머신에서는 여전히 에이전트가 모두 적어야 한다.
 
-**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. Group 0, speed, is now at the top, so the work follows [stages L1 to L3](language.md#stages-and-limits--단계와-중단-기준). L1, a compiler for the new syntax, is finished. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
+**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. Group 0, speed, is now at the top, so the work follows [stages L1 to L3](language.md#stages-and-limits--단계와-중단-기준). L1, a compiler for the new syntax, and L2, which shows what an edit changes in behavior, are finished. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
 
-**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 속도를 다루는 0번 묶음이 맨 위에 있으므로, [L1부터 L3까지의 단계](language.md#stages-and-limits--단계와-중단-기준)를 따른다. 새 문법의 컴파일러를 만드는 L1은 마쳤다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
+**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 속도를 다루는 0번 묶음이 맨 위에 있으므로, [L1부터 L3까지의 단계](language.md#stages-and-limits--단계와-중단-기준)를 따른다. 새 문법의 컴파일러를 만드는 L1과 수정으로 달라진 동작을 보여 주는 L2는 마쳤다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
 
 The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler has to find each item on the left and show it when what is on the right is missing:
 
@@ -834,9 +834,9 @@ These tables cover stream programs only. Names in graph programs, such as `acc`,
 | `get file` | List the IDs in each section<br>섹션별 ID 목록 출력 |
 | `get file id` | Print one part or a whole section<br>한 부분 또는 섹션 전체 출력 |
 | `find file word...` | Print the parts that match every word<br>모든 단어가 맞는 부분을 출력 |
-| `context file id` | Print one part with what it uses, what uses it, when it runs and what its names mean<br>한 부분과 그것이 참조하는 것, 그것을 참조하는 곳, 실행 순서, 이름의 뜻을 출력 |
+| `context file id...` | Print one part with what it uses, what uses it, when it runs and what its names mean. Several IDs work only in the [new syntax](language.md)<br>한 부분과 그것이 참조하는 것, 그것을 참조하는 곳, 실행 순서, 이름의 뜻을 출력. ID 여러 개는 [새 문법](language.md)에서만 된다 |
 | `set file id value` | Replace one existing part<br>기존 부분 하나를 교체 |
-| `edit file changes` | Apply several changes together. `-` reads them from stdin<br>여러 변경을 함께 적용. `-`이면 stdin에서 읽음 |
+| `edit file changes` | Apply several changes together. `-` reads them from stdin. In the new syntax it [also shows what changed in behavior](language.md#what-an-edit-returns--수정-결과)<br>여러 변경을 함께 적용. `-`이면 stdin에서 읽음. 새 문법에서는 [달라진 동작도 보여 준다](language.md#what-an-edit-returns--수정-결과) |
 | `help [name...]` | List every name, or explain one or more names or kinds<br>이름 목록을 출력하거나 이름·묶음을 하나 이상 설명 |
 
 This `edit` adds the function code statistics from the previous section:
