@@ -692,6 +692,13 @@ mode done:
     assert.ok(far.report.differs || far.report.unchecked.some(line => line.startsWith('tally in every mode: ')), JSON.stringify(far.report));
   });
 
+  test('a place in order next to a rule that the search leaves out is named', () => {
+    const lamp = 'event go_on\noutput led(on|off)\noutput beep(on|off)\noutput horn(on|off)\nvar lit = false\norder: blink, late, slow\non start: go a\nevery mode:\n  blink: every 10min:\n    lit = not lit\n    led(on if lit else off)\nmode a:\n  late: when now >= entered + 10min: beep(on)\n  slow: when now >= entered + 10min:\n    horn(on)\n    go b\n  on go_on: go b\nmode b:\n  on go_on: go a\n';
+    const { report } = compared(lamp, 'set: order: blink, slow, late');
+    const [line] = report.unchecked.filter(line => line.startsWith('order: '));
+    assert.ok(line?.includes('blink in every mode before slow in a (not tried)'), JSON.stringify(report));
+  });
+
   test('every field of the answer is explained', () => {
     const { names } = help('edit result');
     for (const name of ['changed', 'removed', 'renumbered', 'affects', 'chosenRemoved', 'values', 'differs', 'does', 'differsNotShown', 'unchecked', 'notShown', 'notCompared']) assert.ok(names[name]?.meaning, name);

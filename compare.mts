@@ -860,7 +860,8 @@ function slipsOf(before: Program, after: Program, change: Change, gaps: Map<Core
   for (let i = 0; i + 1 < stepper.turns.length; i++) {
     const [one, two] = [stepper.turns[i], stepper.turns[i + 1]];
     if (!moved && [one, two].every(([, { part }]) => place.has(part.id))) continue;
-    if (one[1].modes && two[1].modes && one[1].modes.isDisjointFrom(two[1].modes)) continue;
+    // A silenced rule has no modes here, but the program runs it in every mode.
+    if (one[1].modes?.size && two[1].modes?.size && one[1].modes.isDisjointFrom(two[1].modes)) continue;
     const order = after.parts.find(({ item }) => item.k === 'order')!;
     add({ id: order.id, source: order.node.text }, one[1].part.id + ' before ' + two[1].part.id, [put(stepper.turns, String(i), two), put(stepper.turns, String(i + 1), one)], { pair: [one[1], two[1]] });
   }
