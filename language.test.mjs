@@ -1609,7 +1609,16 @@ test('an edit is saved only if the whole program passes, and tells what it affec
   writeFileSync(file, '\uFEFF' + tank);
   assert.match(JSON.parse(zera('check', file).stderr).problems[0].problem, /byte order mark/);
   writeFileSync(file, before);
-  assert.deepEqual(json('edit', file, edits[4]), JSON.parse(documentation.split('This is the answer to change 5:')[1].split('```json\n')[1].split('\n```')[0]));
+  // The documentation shows only the first situations of change 5, and all of change 6.
+  const shown = text => JSON.parse(documentation.split(text)[1].split('```json\n')[1].split('\n```')[0]);
+  const { differs, notShown, ...rest } = json('edit', file, edits[4]);
+  const { differs: first, ...documented } = shown('This is the start of the answer to change 5');
+  assert.deepEqual(rest, documented);
+  assert.deepEqual(differs.slice(0, first.length), first);
+  assert.ok(documentation.includes(`It goes on with ${differs.length - first.length} more lines in \`differs\` and \`"notShown":${notShown}\`.`));
+  const other = join(directory(t), 'tank.zr');
+  writeFileSync(other, tank);
+  assert.deepEqual(json('edit', other, edits[5]), shown('This is the whole answer to change 6'));
   assert.equal(readFileSync(file, 'utf8'), programs[5].slice(0, -1) + ' 끝');
   const added = spawnSync('./zera', ['edit', file, '-'], { cwd: root, encoding: 'utf8', input: edits[0] });
   assert.deepEqual(JSON.parse(added.stdout).changed, ['drive_hot in Alarm', 'on drive in every mode', 'event drive', 'var overheated', 'example "hot in idle, acknowledged when normal again"']);
@@ -1641,7 +1650,7 @@ mode a:
 `;
   const edit = changes => {
     writeFileSync(file, source);
-    const { affects, ...rest } = json('edit', file, changes);
+    const { affects, values, differs, does, unchecked, notShown, ...rest } = json('edit', file, changes);
     return rest;
   };
   assert.deepEqual(edit('remove when 1 in a'), { changed: [], removed: ['when 1 in a'], renumbered: { 'when 2 in a': 'when 1 in a', 'when 3 in a': 'when 2 in a' } });
@@ -1693,7 +1702,21 @@ test('context shows every reference of a part in both directions', () => {
   // An example uses the modes and rows of its lines.
   const { edges } = compileProgram('event press(Lamp)\nsignal lit[Lamp]: on|off = off\nsignal mode\ntable Lamp:  size\n  red  1\n  green  2\non start: go a\nmode a:\n  on press(x):\n    if x.size > 1: go b\n    lit[green] = on\nmode b\nexample "all":\n  0s -> mode a\n  1s press green -> mode b, lit green on\n', 'small.zr');
   assert.deepEqual(edges.filter(([from]) => from === 'example "all"').map(([, to]) => to).sort(), ['event press', 'green in Lamp', 'mode a', 'mode b', 'signal lit', 'signal mode']);
-  assert.match(JSON.parse(zera('context', 'examples/tank.zr', 'level').stderr).error, /can be event level, var level/);
+  // Several parts, or a name that several parts have: what they use comes once, with everything that it has alone.
+  const together = json('context', 'examples/tank.zr', 'refill', 'retry', 'def begin');
+  assert.deepEqual(together.parts.map(({ id }) => id), ['refill in idle', 'retry in waiting', 'def begin']);
+  const described = together.used.map(({ id }) => id);
+  assert.equal(new Set([...described, 'refill in idle', 'retry in waiting', 'def begin']).size, described.length + 3);
+  for (const part of together.parts) {
+    const alone = context(part.id);
+    assert.deepEqual(part, { ...alone, uses: uses(part.id), ...(alone.indirect ? { indirect: alone.indirect.map(({ id }) => id) } : {}) });
+    for (const one of [...alone.uses, ...alone.indirect ?? []]) if (one.id !== 'def begin') assert.deepEqual(together.used.find(({ id }) => id === one.id), one);
+  }
+  assert.deepEqual(json('context', 'examples/tank.zr', 'level').parts.map(({ id }) => id), ['event level', 'var level']);
+  assert.equal(JSON.stringify(json('context', 'examples/tank.zr', 'refill', 'refill in idle')), JSON.stringify(context('refill in idle')));
+  assert.match(JSON.parse(zera('context', 'examples/tank.zr', 'refill', 'lost').stderr).error, /lost does not exist/);
+  assert.match(JSON.parse(zera('edit', 'examples/tank.zr', 'remove level').stderr).problems[0].problem, /can be event level, var level/);
+  assert.match(JSON.parse(zera('context', 'rtu.zr', 'main', 'main').stderr).error, /^Usage/);
 });
 
 test('the commands work on the new syntax', t => {

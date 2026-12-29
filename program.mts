@@ -14,18 +14,18 @@ type Local = Holder & { name: string; type: Type; slot: number };
 type Scope = Map<string, Local>;
 type Info = { type: Type; value?: Ratio; local?: Local };
 type Kind<K extends Item['k']> = Item & { k: K };
-type Formula = { part: Part; item: Kind<'formula'>; type?: Type; busy?: boolean; core?: Lowered };
-type Variable = Holder & { part: Part; item: Kind<'var'>; type: Type; slot: number };
+export type Formula = { part: Part; item: Kind<'formula'>; type?: Type; busy?: boolean; core?: Lowered };
+export type Variable = Holder & { part: Part; item: Kind<'var'>; type: Type; slot: number };
 type Signal = { part: Part; slot: number; name: string; set: Words; table?: Table; first: number };
 type Column = Holder & { name: string; type: Type; cores: Core[] };
-type Table = { part: Part; name: string; set: Words; columns: Column[]; rows: { part: Part; cells: Expr[] }[]; typed?: boolean; busy?: boolean };
+export type Table = { part: Part; name: string; set: Words; columns: Column[]; rows: { part: Part; cells: Expr[] }[]; typed?: boolean; busy?: boolean };
 type Range = { lo: number; hi: number; dim: string; size: Ratio };
-type Event = { part: Part; name: string; type?: Type; range?: Range };
+export type Event = { part: Part; name: string; type?: Type; range?: Range };
 type Output = { part: Part; name: string; types: Type[]; sizes: (Ratio | undefined)[] };
-type Def = { part: Part; item: Kind<'def'>; params: Local[]; body: Step[] };
-type RuleState = { part: Part; item: Rule; modes?: Set<number>; number: number; param?: Local; test?: Core; time: number; body: Step[] };
+export type Def = { part: Part; item: Kind<'def'>; params: Local[]; body: Step[] };
+export type RuleState = { part: Part; item: Rule; modes?: Set<number>; number: number; param?: Local; test?: Core; time: number; body: Step[] };
 
-type Core = { unknown?: boolean } & (
+export type Core = { unknown?: boolean } & (
   | { k: 'number' | 'word' | 'bool'; n: number; name?: string }
   | { k: 'unknown' }
   | { k: 'now' | 'entered' | 'mode' }
@@ -43,7 +43,7 @@ type Core = { unknown?: boolean } & (
   | { k: 'compare'; op: '==' | '<' | '<='; a: Core; b: Core; due?: Core });
 type Lowered = { core: Core; scale?: Ratio; value?: Ratio };
 type Site = { id: string; source: string };
-type Step = Site & (
+export type Step = Site & (
   | { k: 'if'; test: Core; then: Step[]; else: Step[] }
   | { k: 'for'; local: Local; table: Table; body: Step[] }
   | { k: 'return' }
@@ -58,11 +58,34 @@ type Span = { lo: number; hi: number };
 type Known = { unknown: boolean; some?: Span | Set<number> };
 type Env = (Known | undefined)[];
 type States = Map<number, Env>;
-type Value = number | boolean | null;
-type State = { now: number; entered: number; mode: number; slots: (Value | Value[])[]; totals: number[]; timers: number[]; runs: number; outputs: unknown[][] };
+export type Value = number | boolean | null;
+export type State = { now: number; entered: number; mode: number; slots: (Value | Value[])[]; totals: number[]; timers: number[]; runs: number; outputs: unknown[][] };
 
 type Ignored = { event: string; modes: string[] };
-export type Program = Machine & { parts: Part[]; ranges: Map<string, string | Record<string, string>>; ignored: Ignored[] };
+export type Program = Machine & { parts: Part[]; ranges: Map<string, string | Record<string, string>>; ignored: Ignored[]; stepper: Stepper };
+// Called while a program runs.
+export type Watch = { rule(rule: RuleState): void; step(step: Step, yes?: boolean): void; compare(core: Core, a: number, b: number): void };
+// What compare.mts needs to run a program step by step, and to change it for a moment. Such a change replaces fields of these objects, never a core.
+export type Stepper = {
+  modes: string[]; rules: RuleState[]; defs: Def[]; start: { body: Step[] }; first: { variable: Variable; value: Core }[]; totals: { core: Core }[]; formulas: Formula[]; tables: Table[]; variables: Variable[]; events: Event[];
+  // The named rules in the order in which they run, each with its place in `timers`.
+  turns: [number, RuleState][];
+  slots: { variables: number[]; signals: number[] };
+  begin(now: number): State;
+  copy(state: State): State;
+  // False if the rules would wake more than `most` times on the way.
+  step(state: State, now: number, most: number, event?: string, value?: string): boolean;
+  // How often the rules woke or ran so far, in all steps.
+  spent(): number;
+  // How many numbers and statements the compiler went through to find the ranges.
+  effort: number;
+  active(rule: RuleState, mode: number): boolean;
+  value(core: Core, state: State): Value;
+  dues(state: State, add: (due: number, rule: RuleState) => void): void;
+  watch(watch: Watch | undefined): void;
+  // A changed program can leave the ranges that were found for it.
+  unchecked<T>(work: () => T): T;
+};
 
 // 2^42 ms are 139 years. 2^53 leaves room for sums over that time.
 const maxTime = 2 ** 42;
@@ -1700,6 +1723,10 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
   finish();
 
   // Interpreter
+  let watch: Watch | undefined;
+  let checked = true;
+  let spent = 0;
+  const turns = [...timed.entries()];
   const closures = new Map<Core, (state: State) => Value>();
   function compiled(core: Core): (state: State) => Value {
     let run = closures.get(core);
@@ -1760,10 +1787,17 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
       }
       case 'compare': {
         const [a, b] = [compiled(core.a), compiled(core.b)];
-        if (core.op === '==') return state => a(state) === b(state);
+        if (core.op === '==') {
+          return state => {
+            const [x, y] = [a(state), b(state)];
+            if (watch && typeof x === 'number' && typeof y === 'number') watch.compare(core, x, y);
+            return x === y;
+          };
+        }
         const less = core.op === '<' ? (x: number, y: number) => x < y : (x: number, y: number) => x <= y;
         return state => {
           const [x, y] = [a(state), b(state)];
+          if (watch && x !== null && y !== null) watch.compare(core, x as number, y as number);
           return x !== null && y !== null && less(x as number, y as number);
         };
       }
@@ -1802,9 +1836,15 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
   const stopped = Symbol('return');
   function act(steps: Step[], state: State): typeof stopped | undefined {
     for (const step of steps) {
+      if (watch && step.k !== 'if') watch.step(step);
       switch (step.k) {
         case 'return': return stopped;
-        case 'if': if (act(compiled(step.test)(state) ? step.then : step.else, state)) return stopped; break;
+        case 'if': {
+          const yes = compiled(step.test)(state) as boolean;
+          watch?.step(step, yes);
+          if (act(yes ? step.then : step.else, state)) return stopped;
+          break;
+        }
         case 'for': {
           for (const i of step.table.rows.keys()) {
             state.slots[step.local.slot] = i;
@@ -1854,8 +1894,11 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
     return rule.item.k === 'every' ? now : rule.time ? -1 : 0;
   }
   function run(rule: RuleState, state: State) {
+    spent++;
     if (++state.runs > maxRuns) fail('at ' + state.now + 'ms the rules ran ' + maxRuns + ' times without an end; the next one is ' + rule.part.id);
+    watch?.rule(rule);
     act(rule.body, state);
+    if (!checked) return;
     for (const variable of variables.values()) {
       const value = state.slots[variable.slot] as Value;
       const found = value === null ? nothing : known(variable.type).k === 'number' ? between(value as number, value as number) : only(Number(value));
@@ -1878,7 +1921,7 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
     }
   }
   function turn(state: State): boolean {
-    for (const [i, rule] of timed.entries()) {
+    for (const [i, rule] of turns) {
       const { timers, now } = state;
       const on = active(rule, state.mode);
       if (rule.item.k === 'every') {
@@ -1901,14 +1944,17 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
     settle(state);
     while (turn(state)) settle(state);
   }
-  function deadline(state: State): number {
-    let next = Infinity;
-    const add = (due: number) => { if (due > state.now && due < next) next = due; };
+  function dues(state: State, add: (due: number, rule: RuleState) => void) {
     for (const [i, rule] of timed.entries()) {
       if (!active(rule, state.mode)) continue;
-      if (rule.time && state.timers[i] >= 0) add(state.timers[i] + rule.time);
-      if (rule.test) alarms(rule.test, state, add);
+      const later = (due: number) => { if (due > state.now) add(due, rule); };
+      if (rule.time && state.timers[i] >= 0) later(state.timers[i] + rule.time);
+      if (rule.test) alarms(rule.test, state, later);
     }
+  }
+  function deadline(state: State): number {
+    let next = Infinity;
+    dues(state, due => { if (due < next) next = due; });
     return next;
   }
   function move(state: State, now: number) {
@@ -1916,35 +1962,47 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
     state.now = now;
     state.runs = 0;
   }
+  function begin(now: number): State {
+    const state: State = { now, entered: now, mode: none, slots: [], totals: totals.map(() => 0), timers: timed.map(rule => resting(rule, now)), runs: 0, outputs: [] };
+    for (const { variable, value } of first) state.slots[variable.slot] = compiled(value)(state);
+    for (const { slot, table, first } of signals.values()) state.slots[slot] = table ? table.rows.map(() => first) : first;
+    act(start!.body, state);
+    follow(state);
+    return state;
+  }
+  // Returns how many times the rules woke. It gives up after more than `most`.
+  function pass(state: State, now: number, most: number): number {
+    let wakes = 0;
+    for (let due = deadline(state); due <= now; due = deadline(state)) {
+      if (++wakes > most) return wakes;
+      spent++;
+      move(state, due);
+      track(state);
+      while (turn(state)) settle(state);
+    }
+    move(state, now);
+    return wakes;
+  }
+  function receive(state: State, event: Event, value: number | undefined) {
+    const rule = handlers.find(rule => handles(rule, event.name) && active(rule, state.mode));
+    if (!rule) return;
+    if (rule.param) state.slots[rule.param.slot] = value!;
+    run(rule, state);
+    follow(state);
+  }
   function simulate(steps: unknown, most = Infinity): { outputs: unknown[][]; input: string } {
     if (!Array.isArray(steps) || !steps.every(item => Array.isArray(item) && item.length)) fail('expected [[TIME, EVENT, value], ...]');
     let state: State | undefined;
     let wakes = 0;
     for (const [now, name, ...args] of steps as [unknown, ...unknown[]][]) {
       if (typeof now !== 'number' || !Number.isInteger(now) || now < (state?.now ?? 0) || now > maxTime) fail('the time must be a whole number of ms up to ' + maxTime + ' and cannot go back: ' + now);
-      if (!state) {
-        state = { now, entered: now, mode: none, slots: [], totals: totals.map(() => 0), timers: timed.map(rule => resting(rule, now)), runs: 0, outputs: [] };
-        for (const { variable, value } of first) state.slots[variable.slot] = compiled(value)(state);
-        for (const { slot, table, first } of signals.values()) state.slots[slot] = table ? table.rows.map(() => first) : first;
-        act(start!.body, state);
-        follow(state);
-      }
+      state ??= begin(now);
       const event = name === undefined ? undefined : events.get(String(name));
       if (name !== undefined && !event) fail('there is no event ' + name);
       const value = event && input(event, args);
-      for (let due = deadline(state); due <= now; due = deadline(state)) {
-        if (++wakes > most) fail('an example can wake the rules ' + most + ' times; use shorter times');
-        move(state, due);
-        track(state);
-        while (turn(state)) settle(state);
-      }
-      move(state, now);
-      if (!event) continue;
-      const rule = handlers.find(rule => handles(rule, event.name) && active(rule, state!.mode));
-      if (!rule) continue;
-      if (rule.param) state.slots[rule.param.slot] = value!;
-      run(rule, state);
-      follow(state);
+      wakes += pass(state, now, most - wakes);
+      if (wakes > most) fail('an example can wake the rules ' + most + ' times; use shorter times');
+      if (event) receive(state, event, value);
     }
     return { outputs: state?.outputs ?? [], input: lines(steps) };
   }
@@ -1972,6 +2030,32 @@ function compile(source: string, file: string, failure: { site?: Site }): Progra
   function spanOf(ms: number): string {
     return ms % 1000 ? ms + 'ms' : ms / 1000 + 's';
   }
+
+  const stepper: Stepper = {
+    modes: modeSet.words, rules, defs: [...defs.values()], start: start!, first, totals, formulas: [...formulas.values()], tables: [...tables.values()], variables: [...variables.values()], events: [...events.values()], turns,
+    slots: { variables: [...variables.values()].map(({ slot }) => slot), signals: [...signals.values()].map(({ slot }) => slot) },
+    begin, active, dues,
+    copy: state => ({ ...state, slots: state.slots.map(value => Array.isArray(value) ? value.slice() : value), totals: state.totals.slice(), timers: state.timers.slice(), outputs: [] }),
+    step(state, now, most, name, value) {
+      const event = name === undefined ? undefined : events.get(name)!;
+      const number = event && input(event, value === undefined ? [] : [value]);
+      if (pass(state, now, most) > most) return false;
+      if (event) receive(state, event, number);
+      return true;
+    },
+    spent: () => spent,
+    effort: work,
+    value: (core, state) => compiled(core)(state),
+    watch(next) { watch = next; },
+    unchecked(work) {
+      checked = false;
+      try {
+        return work();
+      } finally {
+        checked = true;
+      }
+    },
+  };
 
   const ranges: Program['ranges'] = new Map();
   for (const variable of variables.values()) {
@@ -2383,6 +2467,6 @@ int main(int argc, char **argv) {
   return run_lines(argc, argv, start, handle, line, sizeof line, words, sizeof words / sizeof *words);
 }`,
     ].join('\n\n') + '\n';
-    return { simulate, edges, code: source.join('\n\n') + '\n', driver, scenarios, incomplete: [], origins: [], results, parts, ranges, ignored };
+    return { simulate, edges, code: source.join('\n\n') + '\n', driver, scenarios, incomplete: [], origins: [], results, parts, ranges, ignored, stepper };
   }
 }

@@ -357,14 +357,16 @@ export const commands = table<Entry & { form: string }>({
   get: { form: 'get file [id]', meaning: 'list the names in each section in order, or print one part or a whole section. In the new syntax: list the IDs, or print the text of one part' },
   find: { form: 'find file word...', example: 'zera find program.zr rx malformed', meaning: 'print the parts that match every word, as get prints them. If you do not know an ID, start here, then look at the ID with context. A word matches the name of a section or block, text inside the name of a part in any case, the exact name of a part it reads or changes, a column of a table, a field of rows, or a built-in name it uses, such as rx, b1, reset or add. A word with a dot, such as rules.crc, is looked up in the whole ID. If more than 20 parts match, only their IDs are printed; add a word to narrow them' },
   assumptions: { form: 'assumptions file [all]', meaning: 'list everything in a machine that no requirement says and the agent decided, with the reasons, for a person to approve. all also lists what comes from requirements and what is derived. In the new syntax: the marks # chosen: reason, and the modes that ignore each event' },
-  context: { form: 'context file id', meaning: 'print one part with what it uses, what uses it, which rules run before and after it and what its built-in names mean. In the new syntax also the range of every variable, the value of every fixed formula and the modes that ignore an event' },
+  context: { form: 'context file id...', meaning: 'print one part with what it uses, what uses it, which rules run before and after it and what its built-in names mean. In the new syntax also the range of every variable, the value of every fixed formula and the modes that ignore an event. There it also takes several IDs, and a name that several parts have stands for all of them: parts then holds the parts, whose uses and indirect are only IDs, and used describes each part they use once' },
   set: { form: 'set file id value', example: `zera set program.zr nodes.exception '["ge","b1",128]'`, meaning: 'replace one part; the value is JSON, so quote it for the shell, and a name is \'"NAME"\'. Prints nothing if it succeeds. In the new syntax use edit' },
-  edit: { form: 'edit file changes|-', example: `zera edit program.zr '[["add","state.lastSlot"],["add","rules.request.set.state.lastSlot","slot"]]'`, meaning: 'apply a JSON list of changes, or read it from stdin with -. Prints nothing if it succeeds. In the new syntax the changes are text, as in zera help syntax, and it prints the IDs that changed, the IDs that they affect and, as chosenRemoved, the parts that lost a # chosen mark. An unnamed rule that only got another number is not in changed but in renumbered, with its old and new ID; only removed and the old IDs there use the numbers from before the edit' },
+  edit: { form: 'edit file changes|-', example: `zera edit program.zr '[["add","state.lastSlot"],["add","rules.request.set.state.lastSlot","slot"]]'`, meaning: 'apply a JSON list of changes, or read it from stdin with -. Prints nothing if it succeeds. In the new syntax the changes are text, as in zera help syntax, and it prints what changed, also in the behavior of the program: see zera help "edit result". That takes some seconds, so {"saved": FILE} comes on stderr as soon as the file is saved' },
   help: { form: 'help [name...]', meaning: 'list every name, or explain one or more; the name of a kind, such as "rule field", explains everything in it. help syntax prints the whole new syntax on one page' },
 });
 
 const contextFields = table({
-  uses: { meaning: 'definitions of the parts it refers to directly' },
+  parts: { meaning: 'in the new syntax: the parts, if there are several' },
+  used: { meaning: 'in the new syntax: definitions of what these parts use, each once' },
+  uses: { meaning: 'definitions of the parts it refers to directly; only their IDs if there are several parts' },
   indirect: { meaning: 'definitions reached through the nodes, settings and types in uses and the conditions in before. In a machine also the types of the state values, event values, outputs and functions in uses, which give their ranges and units' },
   setBy: { meaning: 'on a state value that is read: the other rule parts that change it' },
   before: { meaning: 'rules that check the same event earlier, in order; one without continue ends the event if it matches' },
@@ -379,13 +381,33 @@ const contextFields = table({
   unread: { meaning: 'files that could not be read or checked and directories that could not be listed (. is the directory of the queried file), so parts that use this one may be missing' },
 });
 
+const editResult = table({
+  changed: { meaning: 'IDs of the parts that are new or have another text' },
+  removed: { meaning: 'IDs of the parts that are gone, with the numbers from before the edit' },
+  renumbered: { meaning: 'the old and the new ID of every unnamed rule that only got another number' },
+  affects: { meaning: 'IDs of the other parts whose behavior can follow from the change' },
+  chosenRemoved: { meaning: 'the parts that lost a # chosen mark' },
+  values: { meaning: 'the old and the new value of every formula that never changes while the program runs' },
+  differs: { meaning: 'situations in which the program before the edit sends something else than the new one, one for each kind of difference' },
+  does: { meaning: 'other situations that show what the changed code does. Both programs send the same there' },
+  situation: {
+    form: 'MODE TIME (INPUTS): OUTPUTS or MODE TIME (INPUTS): OLD -> NEW',
+    example: 'idle 60s (1s level 95, 2s valve_closed [idle], 3s pause 1, 63s [opening]): valve open, mode opening -> nothing, 63s valve open, mode opening',
+    meaning: 'one line of differs or does. MODE is the mode just before TIME. INPUTS are all events since the start at 0s, with the time of each. [idle] tells that the mode changed to idle then. If it changes at TIME and the program sends its mode, only the outputs have it. "level 200 every 60s from 120s until 600s" is the event again and again. Then come all outputs of that moment, or the word nothing, or "stops with an error" if the rules run without an end, and with -> those of the old and of the new program. Each time after NEW is a later moment and what the new program sends then. "5 times (a, b)" is a and b five times in turn, and "5 more outputs" stands for outputs that are left out there. An event that the edit removed still comes in the inputs, where the new program only waits. Outputs at other moments are left out, so an example made of the line needs them too',
+  },
+  differsNotShown: { meaning: 'comes instead of differs: in so many situations the program before the edit sends something else, but running up to them takes too much work to show even one, as with a long time next to a rule with a short time. The behavior did change' },
+  unchecked: { meaning: 'changed lines for which no situation was found that shows what they do. After | is what was made wrong in the line without a visible difference, another type or declaration if only that changed and no situation shows it, removed for a rule that is gone and never ran in a line of differs, another value for some changed constants if the whole edit shows no difference, never sent if no situation has a new event, and (not tried) if the work ran out before: the edit is big, a rule runs again after a short time, or the program is slow to compile. Some things are never tried: the values that an event no longer takes, another value of a constant that is not a number, and a place in order next to an independent rule, such as a lamp that always blinks. If the list gets too long, its last item tells how many lines are missing. Check these yourself' },
+  notShown: { meaning: 'the number of situations that were left out, because the answer would get too long or the work for them ran out, as with a long time next to a rule with a short time' },
+  notCompared: { meaning: 'why the behavior was not compared. The edit is saved all the same' },
+});
+
 const groups: Record<string, Entries<Entry>> = {
   command: commands, writing, change: changes,
   'stream program': streamParts, 'rule field': ruleFields, 'table field': tableFields,
   event: events, 'event value': eventValues, action: actions, operator: operators, 'report operator': reportOperators,
   'graph program': graphParts, instruction: instructions, 'graph value': graphValues,
   'machine program': machineParts, 'mode field': modeFields, 'machine operator': machineOperators,
-  'context field': contextFields,
+  'context field': contextFields, 'edit result': editResult,
   'syntax form': syntaxForms, 'syntax word': syntaxNames, 'syntax sign': syntaxSigns, 'syntax edit': syntaxEdits, 'syntax value': syntaxValues, 'syntax function': syntaxFunctions, 'syntax unit': syntaxUnits,
 };
 
