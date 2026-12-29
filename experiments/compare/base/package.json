@@ -1,0 +1,1 @@
+{ "name": "controller", "private": true, "type": "module", "scripts": { "types": "node node_modules/typescript/bin/tsc", "test": "node --test" } }

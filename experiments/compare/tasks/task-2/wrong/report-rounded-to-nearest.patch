@@ -1,0 +1,245 @@
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..c7d859a 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -1,8 +1,8 @@
+ /** Start of the program and handling of events. */
+ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+-import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
++import { enterAutomatic, followState, knownLevelMm, watchFlow } from './filling.ts';
+ import { changeMode, emit } from './output.ts';
+-import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
++import { HIGHEST_TARGET_CM, JUMP_LIMIT_MM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_MM, START_TARGET_CM } from './settings.ts';
+ import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+ import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
+ 
+@@ -39,7 +39,7 @@ function applyEvent(controller: Controller, event: Event): void {
+   const { state } = controller;
+   switch (event.kind) {
+     case 'level':
+-      measureLevel(controller, event.levelCm);
++      measureLevel(controller, event.levelMm);
+       return;
+     case 'flow':
+       state.flowDlPerMin = event.flowDlPerMin;
+@@ -73,16 +73,16 @@ function applyEvent(controller: Controller, event: Event): void {
+ }
+ 
+ /** Accepts or rejects a measurement (R8), and checks it for overflow (R10). */
+-function measureLevel(controller: Controller, measuredCm: number): void {
++function measureLevel(controller: Controller, measuredMm: number): void {
+   const { state } = controller;
+-  const lastCm = knownLevelCm(state);
+-  if (lastCm !== undefined && Math.abs(measuredCm - lastCm) > JUMP_LIMIT_CM) {
++  const lastMm = knownLevelMm(state);
++  if (lastMm !== undefined && Math.abs(measuredMm - lastMm) > JUMP_LIMIT_MM) {
+     raiseAlarm(controller, 'level_jump');
+     return;
+   }
+-  state.level = { status: 'known', levelCm: measuredCm, acceptedAtMs: state.nowMs };
++  state.level = { status: 'known', levelMm: measuredMm, acceptedAtMs: state.nowMs };
+   clearCause(state, 'no_level');
+-  if (measuredCm >= OVERFLOW_LEVEL_CM) raiseLastingAlarm(controller, 'overflow');
++  if (measuredMm >= OVERFLOW_LEVEL_MM) raiseLastingAlarm(controller, 'overflow');
+   else clearCause(state, 'overflow');
+ }
+ 
+diff --git a/src/filling.ts b/src/filling.ts
+index e334e6e..bedbb35 100644
+--- a/src/filling.ts
++++ b/src/filling.ts
+@@ -1,29 +1,29 @@
+ /** The automatic modes: when a filling starts, goes on, fails and ends (R15 to R19). */
+ import { raiseAlarm } from './alarms.ts';
+ import { changeMode } from './output.ts';
+-import { ATTEMPT_LIMIT, LEAST_RISE_CM, LOW_LEVEL_CM, LOWEST_FLOW_DL_PER_MIN } from './settings.ts';
++import { ATTEMPT_LIMIT, LEAST_RISE_MM, LOW_LEVEL_MM, LOWEST_FLOW_DL_PER_MIN, MM_PER_CM } from './settings.ts';
+ import type { AlarmName, Controller, Mode, State } from './types.ts';
+ import { closeValve, commandValve, isConfirmedClosed, isConfirmedOpen, mayOpen } from './valve.ts';
+ 
+-/** The level in cm, or undefined while it is unknown. */
+-export function knownLevelCm({ level }: State): number | undefined {
+-  return level.status === 'known' ? level.levelCm : undefined;
++/** The level in mm, or undefined while it is unknown. */
++export function knownLevelMm({ level }: State): number | undefined {
++  return level.status === 'known' ? level.levelMm : undefined;
+ }
+ 
+ export function isLevelLow(state: State): boolean {
+-  const levelCm = knownLevelCm(state);
+-  return levelCm !== undefined && levelCm <= LOW_LEVEL_CM;
++  const levelMm = knownLevelMm(state);
++  return levelMm !== undefined && levelMm <= LOW_LEVEL_MM;
+ }
+ 
+ function isTargetReached(state: State): boolean {
+-  const levelCm = knownLevelCm(state);
+-  return levelCm !== undefined && levelCm >= state.targetCm;
++  const levelMm = knownLevelMm(state);
++  return levelMm !== undefined && levelMm >= state.targetCm * MM_PER_CM;
+ }
+ 
+ /** The mode in which the automatic control goes on after `fault` or `manual` (R14). */
+ export function enterAutomatic(controller: Controller): void {
+   const { state } = controller;
+-  const isReady = isConfirmedClosed(state) && knownLevelCm(state) !== undefined;
++  const isReady = isConfirmedClosed(state) && knownLevelMm(state) !== undefined;
+   changeMode(controller, { name: isReady ? 'idle' : 'starting' });
+ }
+ 
+@@ -41,7 +41,7 @@ function followStateOnce(controller: Controller): void {
+   const { mode } = state;
+   switch (mode.name) {
+     case 'starting':
+-      if (isConfirmedClosed(state) && knownLevelCm(state) !== undefined) changeMode(controller, { name: 'idle' });
++      if (isConfirmedClosed(state) && knownLevelMm(state) !== undefined) changeMode(controller, { name: 'idle' });
+       return;
+     case 'idle':
+       if (isLevelLow(state) && mayOpen(state)) startAttempt(controller, 1);
+@@ -72,14 +72,14 @@ export function startAttempt(controller: Controller, attempt: number): void {
+ 
+ function enterFilling(controller: Controller, attempt: number): void {
+   const { state } = controller;
+-  const levelCm = knownLevelCm(state);
+-  if (levelCm === undefined) throw new Error('a filling needs a known level');
++  const levelMm = knownLevelMm(state);
++  if (levelMm === undefined) throw new Error('a filling needs a known level');
+   changeMode(controller, {
+     name: 'filling',
+     attempt,
+     lowFlowSinceMs: isFlowLow(state) ? state.nowMs : undefined,
+     riseCheckFromMs: state.nowMs,
+-    riseCheckLevelCm: levelCm,
++    riseCheckLevelMm: levelMm,
+   });
+ }
+ 
+@@ -113,12 +113,12 @@ export function failAttempt(controller: Controller, attempt: number, alarm: Alar
+ export function checkRise(controller: Controller): void {
+   const { state } = controller;
+   const { mode } = state;
+-  const levelCm = knownLevelCm(state);
+-  if (mode.name !== 'filling' || levelCm === undefined) return;
+-  if (levelCm < mode.riseCheckLevelCm + LEAST_RISE_CM) {
++  const levelMm = knownLevelMm(state);
++  if (mode.name !== 'filling' || levelMm === undefined) return;
++  if (levelMm < mode.riseCheckLevelMm + LEAST_RISE_MM) {
+     raiseAlarm(controller, 'no_rise');
+     return;
+   }
+   mode.riseCheckFromMs = state.nowMs;
+-  mode.riseCheckLevelCm = levelCm;
++  mode.riseCheckLevelMm = levelMm;
+ }
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..2da29ab 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -16,7 +16,7 @@ export function parseLine(line: string): InputLine {
+ function parseEvent(name: string, [value]: string[]): Event {
+   switch (name) {
+     case 'level':
+-      return { kind: 'level', levelCm: parseInteger(value) };
++      return { kind: 'level', levelMm: parseInteger(value) };
+     case 'flow':
+       return { kind: 'flow', flowDlPerMin: parseInteger(value) };
+     case 'valve_opened':
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..a99ff93 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -9,6 +9,9 @@ const SECOND_MS = 1_000;
+ const MINUTE_MS = 60 * SECOND_MS;
+ const HOUR_MS = 60 * MINUTE_MS;
+ 
++/** The level sensor measures in mm; target levels and reports are in cm. */
++export const MM_PER_CM = 10;
++
+ /** The valve needs about 8 s for its way; more than twice that means it is stuck. */
+ export const TRAVEL_LIMIT_MS = 20 * SECOND_MS;
+ 
+@@ -22,13 +25,13 @@ export const OPEN_LIMIT_MS = 4 * HOUR_MS;
+ export const LEVEL_TIMEOUT_MS = 90 * SECOND_MS;
+ 
+ /** The level cannot change that much within the level timeout. */
+-export const JUMP_LIMIT_CM = 50;
++export const JUMP_LIMIT_MM = 50 * MM_PER_CM;
+ 
+ /** 20 cm below the rim of the tank. */
+-export const OVERFLOW_LEVEL_CM = 380;
++export const OVERFLOW_LEVEL_MM = 380 * MM_PER_CM;
+ 
+ /** Below this a filling is worth a movement of the valve. */
+-export const LOW_LEVEL_CM = 120;
++export const LOW_LEVEL_MM = 120 * MM_PER_CM;
+ 
+ /** Three quarters of the tank. */
+ export const START_TARGET_CM = 300;
+@@ -55,7 +58,7 @@ export const ATTEMPT_LIMIT = 3;
+ export const RISE_CHECK_TIME_MS = 450 * SECOND_MS;
+ 
+ /** More than the waves on the water, and less than a slow filling adds within the rise check time. */
+-export const LEAST_RISE_CM = 2;
++export const LEAST_RISE_MM = 2 * MM_PER_CM;
+ 
+ /** Once an hour is enough to follow the use of water. */
+ export const REPORT_INTERVAL_MS = HOUR_MS;
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..620716d 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -1,10 +1,11 @@
+ /** Everything that happens because of time: when it is due, in which order, and what it does. */
+ import { raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+-import { checkRise, failAttempt, followState, isLevelLow, knownLevelCm, startAttempt } from './filling.ts';
++import { checkRise, failAttempt, followState, isLevelLow, knownLevelMm, startAttempt } from './filling.ts';
+ import { emit } from './output.ts';
+ import {
+   FLOW_CHECK_TIME_MS,
+   LEVEL_TIMEOUT_MS,
++  MM_PER_CM,
+   OPEN_LIMIT_MS,
+   REPORT_INTERVAL_MS,
+   RETRY_WAIT_MS,
+@@ -135,7 +136,9 @@ function runTimer(controller: Controller, timer: Timer): void {
+ function report(controller: Controller): void {
+   const { state } = controller;
+   const volumeL = Math.floor(state.inflowDlPerMinMs / DL_PER_MIN_MS_PER_LITRE);
+-  emit(controller, { kind: 'report', levelCm: knownLevelCm(state), volumeL });
++  const levelMm = knownLevelMm(state);
++  const levelCm = levelMm === undefined ? undefined : Math.round(levelMm / MM_PER_CM);
++  emit(controller, { kind: 'report', levelCm, volumeL });
+   state.inflowDlPerMinMs = 0;
+   state.lastReportAtMs = state.nowMs;
+ }
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..15c787a 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -6,7 +6,7 @@ export type LeakState = 'wet' | 'dry';
+ export type OnOff = 'on' | 'off';
+ 
+ export type Event =
+-  | { kind: 'level'; levelCm: number }
++  | { kind: 'level'; levelMm: number }
+   | { kind: 'flow'; flowDlPerMin: number }
+   | { kind: 'valve_opened' }
+   | { kind: 'valve_closed' }
+@@ -57,7 +57,7 @@ export type Mode =
+       lowFlowSinceMs: number | undefined;
+       /** Beginning of the present rise check time, and the level at that moment. */
+       riseCheckFromMs: number;
+-      riseCheckLevelCm: number;
++      riseCheckLevelMm: number;
+     }
+   | { name: 'waiting'; attempt: number; sinceMs: number }
+   | { name: 'closing' }
+@@ -74,7 +74,7 @@ export interface Valve {
+ export type Level =
+   /** No measurement since the start. */
+   | { status: 'awaited'; sinceMs: number }
+-  | { status: 'known'; levelCm: number; acceptedAtMs: number }
++  | { status: 'known'; levelMm: number; acceptedAtMs: number }
+   /** The level timeout has passed. */
+   | { status: 'lost' };
+ 

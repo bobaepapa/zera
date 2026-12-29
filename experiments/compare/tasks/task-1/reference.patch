@@ -1,0 +1,173 @@
+diff --git a/requirements.md b/requirements.md
+index 5544496..3c3728d 100644
+--- a/requirements.md
++++ b/requirements.md
+@@ -24,6 +24,7 @@ The program reads lines from standard input and writes lines to standard output.
+ | `valve_opened` | none | The valve has reached its open position. |
+ | `valve_closed` | none | The valve has reached its closed position. |
+ | `leak STATE` | `wet` or `dry` | State of the leak detector under the tank. |
++| `drive STATE` | `hot` or `normal` | State of the thermal contact of the valve drive. |
+ | `switch POSITION` | `auto` or `manual` | New position of the operator's mode switch. |
+ | `button ACTION` | `open` or `close` | The operator has pressed a valve button. |
+ | `target CM` | 0 to 400, centimetres | The operator asks for this target level. |
+@@ -89,7 +90,7 @@ of the second. `mode` is output only when the mode changes.
+ ### Start and valve
+ 
+ **R4. Start.** At the start the program outputs `valve close` and `mode starting`. At that moment the switch is at `auto`, the leak
+-detector is `dry`, the flow is 0, the level is unknown, the target level is the *start target*, all alarms are off and the horn is off.
++detector is `dry`, the valve drive is `normal`, the flow is 0, the level is unknown, the target level is the *start target*, all alarms are off and the horn is off.
+ 
+ **R5. Confirmation.** `valve_opened` confirms the last command if that is `valve open`; `valve_closed` confirms it if that is
+ `valve close`. A confirmation that does not belong to the last command has no effect. In every mode, if a command has not been confirmed when the
+@@ -121,6 +122,7 @@ This comes before the other effects of the measurement: a filling does not end w
+ |---|---|---|
+ | `overflow` | stopping | when a measurement below the overflow level has been accepted |
+ | `leak` | stopping | when `leak dry` has come |
++| `drive_hot` | stopping | when `drive normal` has come |
+ | `no_level` | stopping | when a measurement has been accepted |
+ | `valve_stuck` | stopping | at once |
+ | `open_too_long` | stopping | at once |
+@@ -178,6 +180,8 @@ report before, or since the start. The volume is the sum of flow times time, wha
+ 
+ **R24. No effect.** An event to which no requirement gives an effect in the present mode changes nothing and causes no output.
+ 
++**R25. Hot valve drive.** In every mode, `drive hot` raises the alarm `drive_hot`.
++
+ ## 4. Settings
+ 
+ The settings are fixed in the program. "Chosen" means that no requirement of the plant gave the value; it was chosen as reasonable for this design and may be changed.
+diff --git a/src/alarms.ts b/src/alarms.ts
+index c8b0534..645fa51 100644
+--- a/src/alarms.ts
++++ b/src/alarms.ts
+@@ -8,6 +8,7 @@ type AlarmKind = 'stopping' | 'warning';
+ const ALARM_KINDS: Record<AlarmName, AlarmKind> = {
+   overflow: 'stopping',
+   leak: 'stopping',
++  drive_hot: 'stopping',
+   no_level: 'stopping',
+   valve_stuck: 'stopping',
+   open_too_long: 'stopping',
+@@ -20,6 +21,7 @@ const ALARM_KINDS: Record<AlarmName, AlarmKind> = {
+ const ALARM_ORDER: readonly AlarmName[] = [
+   'overflow',
+   'leak',
++  'drive_hot',
+   'no_level',
+   'valve_stuck',
+   'open_too_long',
+@@ -33,6 +35,7 @@ export function noAlarms(): Record<AlarmName, AlarmState> {
+   return {
+     overflow: off(),
+     leak: off(),
++    drive_hot: off(),
+     no_level: off(),
+     valve_stuck: off(),
+     open_too_long: off(),
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..082f7d3 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -3,7 +3,7 @@ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm,
+ import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
+ import { changeMode, emit } from './output.ts';
+ import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
+-import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
++import type { Controller, DriveState, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+ import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
+ 
+ /** Starts the program (R4). Everything it outputs, now and later, goes to `emitOutput`. */
+@@ -54,6 +54,9 @@ function applyEvent(controller: Controller, event: Event): void {
+     case 'leak':
+       changeLeak(controller, event.state);
+       return;
++    case 'drive':
++      changeDrive(controller, event.state);
++      return;
+     case 'switch':
+       turnSwitch(controller, event.position);
+       return;
+@@ -91,6 +94,11 @@ function changeLeak(controller: Controller, leak: LeakState): void {
+   else clearCause(controller.state, 'leak');
+ }
+ 
++function changeDrive(controller: Controller, drive: DriveState): void {
++  if (drive === 'hot') raiseLastingAlarm(controller, 'drive_hot');
++  else clearCause(controller.state, 'drive_hot');
++}
++
+ function turnSwitch(controller: Controller, position: SwitchPosition): void {
+   const { state } = controller;
+   state.switchPosition = position;
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..a4aa2e1 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -25,6 +25,8 @@ function parseEvent(name: string, [value]: string[]): Event {
+       return { kind: 'valve_closed' };
+     case 'leak':
+       return { kind: 'leak', state: parseName(value, ['wet', 'dry']) };
++    case 'drive':
++      return { kind: 'drive', state: parseName(value, ['hot', 'normal']) };
+     case 'switch':
+       return { kind: 'switch', position: parseName(value, ['auto', 'manual']) };
+     case 'button':
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..39017bc 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -3,6 +3,7 @@
+ export type ValveCommand = 'open' | 'close';
+ export type SwitchPosition = 'auto' | 'manual';
+ export type LeakState = 'wet' | 'dry';
++export type DriveState = 'hot' | 'normal';
+ export type OnOff = 'on' | 'off';
+ 
+ export type Event =
+@@ -11,6 +12,7 @@ export type Event =
+   | { kind: 'valve_opened' }
+   | { kind: 'valve_closed' }
+   | { kind: 'leak'; state: LeakState }
++  | { kind: 'drive'; state: DriveState }
+   | { kind: 'switch'; position: SwitchPosition }
+   | { kind: 'button'; action: ValveCommand }
+   | { kind: 'target'; targetCm: number }
+@@ -25,6 +27,7 @@ export interface InputLine {
+ export type AlarmName =
+   | 'overflow'
+   | 'leak'
++  | 'drive_hot'
+   | 'no_level'
+   | 'valve_stuck'
+   | 'open_too_long'
+diff --git b/test/drive.test.ts b/test/drive.test.ts
+new file mode 100644
+index 0000000..eca2e45
+--- /dev/null
++++ b/test/drive.test.ts
+@@ -0,0 +1,25 @@
++import { test } from 'node:test';
++import { check, FILLING, IDLE, MANUAL, OPENING } from './helpers.ts';
++
++const RAISED_AT_65000 = '65000 alarm drive_hot on\n 65000 horn on';
++
++test('R25: a hot drive stops a filling', () => {
++  for (const setup of [OPENING, FILLING]) {
++    check(setup, '65000 drive hot', `${RAISED_AT_65000}\n 65000 valve close\n 65000 mode fault`);
++  }
++});
++
++test('R25: a hot drive stops in every other mode too', () => {
++  check('0', '10 drive hot', '10 alarm drive_hot on\n 10 horn on\n 10 mode fault');
++  check(IDLE, '65000 drive hot', `${RAISED_AT_65000}\n 65000 mode fault`);
++  check(MANUAL, '65000 drive hot', `${RAISED_AT_65000}\n 65000 mode fault`);
++  check(`${IDLE}\n 3000 leak wet`, '65000 drive hot', '65000 alarm drive_hot on');
++});
++
++test('R25: the alarm stays until the drive is normal and the alarm is acknowledged', () => {
++  check(
++    `${IDLE}\n 3000 drive hot`,
++    '4000 ack\n 5000 drive normal\n 6000 ack',
++    '4000 horn off\n 6000 alarm drive_hot off\n 6000 mode idle',
++  );
++});

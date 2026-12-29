@@ -1,0 +1,184 @@
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..e164c2f 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -21,6 +21,7 @@ export function startController(nowMs: number, emitOutput: (output: TimedOutput)
+       flowDlPerMin: 0,
+       inflowDlPerMinMs: 0,
+       lastReportAtMs: nowMs,
++      filling: { startedAtMs: nowMs, inflowDlPerMinMs: 0 },
+     },
+     emit: emitOutput,
+   };
+diff --git a/src/filling.ts b/src/filling.ts
+index e334e6e..3afdd3c 100644
+--- a/src/filling.ts
++++ b/src/filling.ts
+@@ -1,9 +1,10 @@
+ /** The automatic modes: when a filling starts, goes on, fails and ends (R15 to R19). */
+ import { raiseAlarm } from './alarms.ts';
+-import { changeMode } from './output.ts';
++import { changeMode, emit } from './output.ts';
+ import { ATTEMPT_LIMIT, LEAST_RISE_CM, LOW_LEVEL_CM, LOWEST_FLOW_DL_PER_MIN } from './settings.ts';
+ import type { AlarmName, Controller, Mode, State } from './types.ts';
+ import { closeValve, commandValve, isConfirmedClosed, isConfirmedOpen, mayOpen } from './valve.ts';
++import { toLitres } from './volume.ts';
+ 
+ /** The level in cm, or undefined while it is unknown. */
+ export function knownLevelCm({ level }: State): number | undefined {
+@@ -44,7 +45,7 @@ function followStateOnce(controller: Controller): void {
+       if (isConfirmedClosed(state) && knownLevelCm(state) !== undefined) changeMode(controller, { name: 'idle' });
+       return;
+     case 'idle':
+-      if (isLevelLow(state) && mayOpen(state)) startAttempt(controller, 1);
++      if (isLevelLow(state) && mayOpen(state)) startFilling(controller);
+       return;
+     case 'opening':
+       if (isTargetReached(state)) endFilling(controller);
+@@ -65,6 +66,12 @@ function followStateOnce(controller: Controller): void {
+   }
+ }
+ 
++function startFilling(controller: Controller): void {
++  const { state } = controller;
++  state.filling = { startedAtMs: state.nowMs, inflowDlPerMinMs: 0 };
++  startAttempt(controller, 1);
++}
++
+ export function startAttempt(controller: Controller, attempt: number): void {
+   commandValve(controller, 'open');
+   changeMode(controller, { name: 'opening', attempt });
+@@ -72,6 +79,7 @@ export function startAttempt(controller: Controller, attempt: number): void {
+ 
+ function enterFilling(controller: Controller, attempt: number): void {
+   const { state } = controller;
++  if (attempt === 1) state.filling.startedAtMs = state.nowMs;
+   const levelCm = knownLevelCm(state);
+   if (levelCm === undefined) throw new Error('a filling needs a known level');
+   changeMode(controller, {
+@@ -83,9 +91,16 @@ function enterFilling(controller: Controller, attempt: number): void {
+   });
+ }
+ 
++/** Ends a filling that has reached the target level (R19), and outputs its volume and duration (R25). */
+ function endFilling(controller: Controller): void {
++  const { state } = controller;
+   closeValve(controller);
+-  changeMode(controller, { name: isConfirmedClosed(controller.state) ? 'idle' : 'closing' });
++  changeMode(controller, { name: isConfirmedClosed(state) ? 'idle' : 'closing' });
++  emit(controller, {
++    kind: 'filled',
++    volumeL: toLitres(state.filling.inflowDlPerMinMs),
++    durationS: Math.floor((state.nowMs - state.filling.startedAtMs) / 1_000),
++  });
+ }
+ 
+ function isFlowLow(state: State): boolean {
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..e8becce 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -65,6 +65,8 @@ function formatFields(output: Output): string {
+       return `mode ${output.name}`;
+     case 'target':
+       return `target ${output.targetCm}`;
++    case 'filled':
++      return `filled ${output.volumeL} ${output.durationS}`;
+     case 'report':
+       return `report ${output.levelCm ?? UNKNOWN_LEVEL} ${output.volumeL}`;
+     default:
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..6018c47 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -13,6 +13,7 @@ import {
+ } from './settings.ts';
+ import type { Controller, State } from './types.ts';
+ import { restEndsAtMs } from './valve.ts';
++import { addInflow, toLitres } from './volume.ts';
+ 
+ /** The order of things that are due at the same moment (R2). */
+ const TIMER_ORDER = [
+@@ -28,9 +29,6 @@ const TIMER_ORDER = [
+ 
+ type Timer = (typeof TIMER_ORDER)[number];
+ 
+-/** 1 L is 10 dL, and 1 min is 60,000 ms. */
+-const DL_PER_MIN_MS_PER_LITRE = 10 * 60_000;
+-
+ /** Lets time pass until `timeMs`, and does everything that is due until then and at that moment (R1). */
+ export function passTime(controller: Controller, timeMs: number): void {
+   const { state } = controller;
+@@ -43,7 +41,7 @@ export function passTime(controller: Controller, timeMs: number): void {
+ }
+ 
+ function moveClock(state: State, timeMs: number): void {
+-  state.inflowDlPerMinMs += state.flowDlPerMin * (timeMs - state.nowMs);
++  addInflow(state, timeMs - state.nowMs);
+   state.nowMs = timeMs;
+ }
+ 
+@@ -134,7 +132,7 @@ function runTimer(controller: Controller, timer: Timer): void {
+ 
+ function report(controller: Controller): void {
+   const { state } = controller;
+-  const volumeL = Math.floor(state.inflowDlPerMinMs / DL_PER_MIN_MS_PER_LITRE);
++  const volumeL = toLitres(state.inflowDlPerMinMs);
+   emit(controller, { kind: 'report', levelCm: knownLevelCm(state), volumeL });
+   state.inflowDlPerMinMs = 0;
+   state.lastReportAtMs = state.nowMs;
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..bd934c4 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -38,6 +38,7 @@ export type Output =
+   | { kind: 'valve'; command: ValveCommand }
+   | { kind: 'mode'; name: Mode['name'] }
+   | { kind: 'target'; targetCm: number }
++  | { kind: 'filled'; volumeL: number; durationS: number }
+   | { kind: 'report'; levelCm: number | undefined; volumeL: number };
+ 
+ export interface TimedOutput {
+@@ -84,6 +85,12 @@ export interface AlarmState {
+   causePresent: boolean;
+ }
+ 
++/** The filling that is running, or the last one. */
++export interface FillingRecord {
++  startedAtMs: number;
++  inflowDlPerMinMs: number;
++}
++
+ export interface State {
+   nowMs: number;
+   mode: Mode;
+@@ -97,6 +104,7 @@ export interface State {
+   /** Inflow since the last report, in dL/min times ms, so that it stays a whole number. */
+   inflowDlPerMinMs: number;
+   lastReportAtMs: number;
++  filling: FillingRecord;
+ }
+ 
+ /** The state together with the place where outputs go. */
+diff --git b/src/volume.ts b/src/volume.ts
+new file mode 100644
+index 0000000..4699d13
+--- /dev/null
++++ b/src/volume.ts
+@@ -0,0 +1,16 @@
++/** The inflow, as a whole number in dL/min times ms, for the report (R22) and for each filling (R25). */
++import type { State } from './types.ts';
++
++/** 1 L is 10 dL, and 1 min is 60,000 ms. */
++const DL_PER_MIN_MS_PER_LITRE = 10 * 60_000;
++
++export function addInflow(state: State, durationMs: number): void {
++  const inflowDlPerMinMs = state.flowDlPerMin * durationMs;
++  state.inflowDlPerMinMs += inflowDlPerMinMs;
++  state.filling.inflowDlPerMinMs += inflowDlPerMinMs;
++}
++
++/** Rounded down, as every output (R23). */
++export function toLitres(inflowDlPerMinMs: number): number {
++  return Math.floor(inflowDlPerMinMs / DL_PER_MIN_MS_PER_LITRE);
++}

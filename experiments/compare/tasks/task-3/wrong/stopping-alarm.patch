@@ -1,0 +1,101 @@
+diff --git a/src/alarms.ts b/src/alarms.ts
+index c8b0534..e531430 100644
+--- a/src/alarms.ts
++++ b/src/alarms.ts
+@@ -14,6 +14,7 @@ const ALARM_KINDS: Record<AlarmName, AlarmKind> = {
+   no_flow: 'stopping',
+   no_rise: 'stopping',
+   level_jump: 'warning',
++  low_level: 'stopping',
+ };
+ 
+ /** The order of the alarm table, in which `ack` switches alarms off (R14). */
+@@ -26,6 +27,7 @@ const ALARM_ORDER: readonly AlarmName[] = [
+   'no_flow',
+   'no_rise',
+   'level_jump',
++  'low_level',
+ ];
+ 
+ export function noAlarms(): Record<AlarmName, AlarmState> {
+@@ -39,6 +41,7 @@ export function noAlarms(): Record<AlarmName, AlarmState> {
+     no_flow: off(),
+     no_rise: off(),
+     level_jump: off(),
++    low_level: off(),
+   };
+ }
+ 
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..3723a04 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -2,7 +2,15 @@
+ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+ import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
+ import { changeMode, emit } from './output.ts';
+-import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
++import {
++  HIGHEST_TARGET_CM,
++  JUMP_LIMIT_CM,
++  LOWEST_TARGET_CM,
++  OVERFLOW_LEVEL_CM,
++  PUMP_LEVEL_CM,
++  PUMP_LEVEL_MARGIN_CM,
++  START_TARGET_CM,
++} from './settings.ts';
+ import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+ import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
+ 
+@@ -72,7 +80,7 @@ function applyEvent(controller: Controller, event: Event): void {
+   }
+ }
+ 
+-/** Accepts or rejects a measurement (R8), and checks it for overflow (R10). */
++/** Accepts or rejects a measurement (R8), and checks it for overflow (R10) and for the pumps (R25). */
+ function measureLevel(controller: Controller, measuredCm: number): void {
+   const { state } = controller;
+   const lastCm = knownLevelCm(state);
+@@ -84,6 +92,8 @@ function measureLevel(controller: Controller, measuredCm: number): void {
+   clearCause(state, 'no_level');
+   if (measuredCm >= OVERFLOW_LEVEL_CM) raiseLastingAlarm(controller, 'overflow');
+   else clearCause(state, 'overflow');
++  if (measuredCm <= PUMP_LEVEL_CM) raiseLastingAlarm(controller, 'low_level');
++  else if (measuredCm >= PUMP_LEVEL_CM + PUMP_LEVEL_MARGIN_CM) clearCause(state, 'low_level');
+ }
+ 
+ function changeLeak(controller: Controller, leak: LeakState): void {
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..c3964bd 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -30,6 +30,15 @@ export const OVERFLOW_LEVEL_CM = 380;
+ /** Below this a filling is worth a movement of the valve. */
+ export const LOW_LEVEL_CM = 120;
+ 
++/**
++ * At or below this level the booster pumps may draw air.
++ * ASSUMPTION: the plant has not given this level. It has to be checked against the data of the pumps.
++ */
++export const PUMP_LEVEL_CM = 40;
++
++/** The water moves a little; the level has to be this much higher before the pumps are safe again. */
++export const PUMP_LEVEL_MARGIN_CM = 5;
++
+ /** Three quarters of the tank. */
+ export const START_TARGET_CM = 300;
+ 
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..3e8a804 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -30,7 +30,8 @@ export type AlarmName =
+   | 'open_too_long'
+   | 'no_flow'
+   | 'no_rise'
+-  | 'level_jump';
++  | 'level_jump'
++  | 'low_level';
+ 
+ export type Output =
+   | { kind: 'alarm'; name: AlarmName; state: OnOff }

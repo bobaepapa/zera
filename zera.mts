@@ -6,12 +6,14 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { setTimeout } from 'node:timers/promises';
 import { text } from 'node:stream/consumers';
-import { context, type Linked, type Part } from './context.mts';
+import { affectedParts, context, programContext, type Linked, type Part } from './context.mts';
 import { applyChanges, findPart, isStream, object, setPart } from './edit.mts';
-import { find } from './find.mts';
-import { commands, graphValues, help, instructions } from './help.mts';
-import { compileMachine, isMachine, Problems } from './machine.mts';
+import { find, findSource } from './find.mts';
+import { commands, graphValues, help, instructions, syntaxPage } from './help.mts';
+import { compileMachine, isMachine, Problems, type Machine } from './machine.mts';
+import { compileProgram, type Program } from './program.mts';
 import { streamDriver } from './stream.mts';
+import { chosenNotes, editSource, findPart as findSourcePart, parseProgram, readTree, sourceOf } from './syntax.mts';
 
 type Kind = 'bytes' | 'u16' | 'bool';
 type Block = Record<string, unknown>;
@@ -180,6 +182,10 @@ async function cli(args: string[]) {
     ['check', [2]], ['run', [3]], ['get', [2, 3]], ['context', [3]], ['set', [4]], ['edit', [3]], ['analyze', [3]], ['build', [4]], ['assumptions', [2, 3]],
   ]);
   const [command, path, arg, replacement] = args;
+  if (command === 'help' && args.length === 2 && path === 'syntax') {
+    console.log(syntaxPage);
+    return;
+  }
   if (command === 'help') {
     console.log(JSON.stringify(help(...args.slice(1))));
     return;
@@ -187,6 +193,10 @@ async function cli(args: string[]) {
   const complete = command === 'find' ? args.length > 2 : arity.get(command)?.includes(args.length);
   if (!path || !complete || (command === 'build' && arg !== '-o')) {
     throw Error('Usage: zera ' + [...commands.values()].map(({ form }) => form).join(' | '));
+  }
+  if (!isJson(readFileSync(path, 'utf8'))) {
+    await sourceCli(command, path, args.slice(2));
+    return;
   }
   if (command === 'build' || command === 'run') {
     const plan = prepare(path, readProgram(path), command === 'run');
@@ -198,32 +208,18 @@ async function cli(args: string[]) {
       console.log('0x' + Number(result).toString(16).toUpperCase().padStart(4, '0'));
       return;
     }
-    const { build, buildMachine, outputPath } = await import('./native.mts');
+    if (machine) {
+      await useMachine(command, path, machine, command === 'build' ? replacement : arg);
+      return;
+    }
+    const { build } = await import('./native.mts');
     const driver = 'driver' in plan ? plan.driver : undefined;
     if (command === 'build') {
-      if (machine && replacement.endsWith('.c')) {
-        writeFileSync(outputPath([path], replacement), machine.code);
-        return;
-      }
-      if (machine) {
-        buildMachine(path, replacement, machine);
-        return;
-      }
       const sources = 'source' in plan ? [path, plan.source] : [path];
       build(sources, replacement, plan.program, plan.types, driver);
       return;
     }
-    const dir = mkdtempSync(join(tmpdir(), 'zera-run-'));
-    try {
-      const binary = join(dir, 'program');
-      if (machine) buildMachine(path, binary, machine);
-      else build([path], binary, plan.program, plan.types, driver);
-      const result = spawnSync(binary, [arg], { stdio: 'inherit' });
-      if (result.error) throw result.error;
-      process.exitCode = result.status ?? 2;
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    runBinary(arg, binary => build([path], binary, plan.program, plan.types, driver));
     return;
   }
   if (command === 'analyze') {
@@ -261,6 +257,71 @@ async function cli(args: string[]) {
   else prepare(path, program);
 }
 
+function runBinary(input: string, make: (binary: string) => void) {
+  const dir = mkdtempSync(join(tmpdir(), 'zera-run-'));
+  try {
+    const binary = join(dir, 'program');
+    make(binary);
+    const result = spawnSync(binary, [input], { stdio: 'inherit' });
+    if (result.error) throw result.error;
+    process.exitCode = result.status ?? 2;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// `file` is the output of build or the events of run.
+async function useMachine(command: string, path: string, machine: Machine, file: string) {
+  const { buildMachine, outputPath } = await import('./native.mts');
+  if (command === 'run') runBinary(file, binary => buildMachine(path, binary, machine));
+  else if (file.endsWith('.c')) writeFileSync(outputPath([path], file), machine.code);
+  else buildMachine(path, file, machine);
+}
+
+// The commands for a program in the new syntax.
+async function sourceCli(command: string, path: string, args: string[]) {
+  const [arg, output] = args;
+  if (command === 'set') throw Error('set takes a program in JSON. For this one, use: zera edit file ' + "'set: PART'");
+  if (command === 'analyze') throw Error('analyze takes a checksum graph. For this program, use: zera run file events');
+  if (command === 'edit') {
+    const changes = arg === '-' ? await text(process.stdin) : arg;
+    let before = '';
+    let after = '';
+    let program: Program | undefined;
+    const origins = new Map<string, string | undefined>();
+    await saveText(path, target => {
+      before = readText(target);
+      after = editSource(before, changes, origins);
+      program = compileProgram(after, target);
+      return after;
+    });
+    const marks = (source: string) => {
+      const root = readTree(source);
+      return Map.groupBy(chosenNotes(root, parseProgram(root)), ({ id }) => id);
+    };
+    const [had, has] = [marks(before), marks(after)];
+    const lost = program!.parts.map(({ id }) => id).filter(id => (has.get(id)?.length ?? 0) < (had.get((origins.has(id) ? origins.get(id) : id) ?? '')?.length ?? 0));
+    console.log(JSON.stringify({ ...affectedParts(parseProgram(readTree(before)), program!, origins), ...(lost.length ? { chosenRemoved: lost } : {}) }));
+    return;
+  }
+  const source = readText(path);
+  if (command === 'get') {
+    const parts = parseProgram(readTree(source));
+    console.log(arg === undefined ? JSON.stringify(parts.map(({ id }) => id)) : sourceOf(findSourcePart(parts, arg).node));
+    return;
+  }
+  const program = compileProgram(source, realpathSync(path));
+  if (command === 'build' || command === 'run') await useMachine(command, path, program, command === 'build' ? output : arg);
+  else if (command === 'find') console.log(JSON.stringify(findSource(program.parts, args)));
+  else if (command === 'context') console.log(JSON.stringify(programContext(program, arg)));
+  else if (command === 'assumptions') {
+    if (arg !== undefined) throw Error('assumptions of this program takes no ' + arg);
+    const root = readTree(source);
+    const chosen = chosenNotes(root, parseProgram(root));
+    console.log(JSON.stringify({ count: chosen.length, assumptions: chosen, ignored: program.ignored }));
+  }
+}
+
 function parseJson(source: string, name: string): unknown {
   try {
     return JSON.parse(source);
@@ -285,19 +346,39 @@ async function acquire(lock: string, mode: number): Promise<number> {
 }
 
 async function save(path: string, change: (program: Block) => Block) {
+  await saveText(path, target => {
+    const program = change(readProgram(target));
+    prepare(target, program);
+    return format(program);
+  });
+}
+
+async function saveText(path: string, change: (target: string) => string) {
   const target = realpathSync(path);
   const lock = target + '.lock';
   const fd = await acquire(lock, statSync(target).mode);
   try {
-    const program = change(readProgram(target));
-    prepare(target, program);
-    writeFileSync(fd, format(program));
+    writeFileSync(fd, change(target));
     renameSync(lock, target);
   } catch (error) {
     unlinkSync(lock);
     throw error;
   } finally {
     closeSync(fd);
+  }
+}
+
+// An empty file is a broken program in JSON, not a program without parts.
+function isJson(source: string): boolean {
+  return /^\s*(?:\{|$)/.test(source);
+}
+
+function readText(path: string): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+  } catch (error) {
+    if (error instanceof TypeError) throw Error(path + ' is not UTF-8 text');
+    throw error;
   }
 }
 
@@ -368,6 +449,8 @@ function streamsUsing(path: string) {
         const real = realpathSync.native(source);
         if (seen.has(real)) continue;
         seen.add(real);
+        // A program in the new syntax cannot use a checksum graph.
+        if (!isJson(readFileSync(source, 'utf8'))) continue;
         const program = readProgram(source);
         const plan = prepare(source, program);
         if ('source' in plan && realpathSync.native(plan.source) === target) files.push({ file, program });

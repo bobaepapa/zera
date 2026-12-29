@@ -199,6 +199,131 @@ const modeFields = table({
   go: { form: '"MODE" or "stay"', meaning: 'next mode. A mode name restarts its wait, even for the current mode; stay does not' },
 });
 
+// The new syntax. The compiler takes its units, functions and values from these tables, and `zera help syntax` prints the page.
+export const syntaxUnits = table<Entry & { kind: 'time' | 'length' | 'volume'; size: number }>({
+  ms: { kind: 'time', size: 1, meaning: 'millisecond' },
+  s: { kind: 'time', size: 1000, meaning: 'second' },
+  min: { kind: 'time', size: 60_000, meaning: 'minute' },
+  h: { kind: 'time', size: 3_600_000, meaning: 'hour' },
+  mm: { kind: 'length', size: 1, meaning: 'millimetre' },
+  cm: { kind: 'length', size: 10, meaning: 'centimetre' },
+  dL: { kind: 'volume', size: 1, meaning: 'decilitre' },
+  L: { kind: 'volume', size: 10, meaning: 'litre' },
+});
+
+// The signs that the compiler reads.
+export const syntaxSigns = table({
+  '==': { form: 'A == B', meaning: 'true if both are the same. unknown == unknown is true' },
+  '!=': { form: 'A != B', meaning: 'true if they differ. level != unknown is the check before a value that can be unknown is used' },
+  '<': { form: 'A < B', meaning: 'less than. false if one of them is unknown, like <=, > and >=. Units of one kind are converted first' },
+  '<=': { form: 'A <= B', meaning: 'less than or equal' },
+  '>': { form: 'A > B', meaning: 'greater than' },
+  '>=': { form: 'A >= B', meaning: 'greater than or equal. now >= X in the condition of a rule wakes the program at X' },
+  '+': { form: 'A + B', meaning: 'adds two values of one kind. A moment plus a length of time is a moment' },
+  '-': { form: 'A - B or -A', meaning: 'subtracts two values of one kind, or changes the sign. A moment minus a moment is a length of time' },
+  '*': { form: 'A * B', meaning: 'multiplies and works out the unit: 50dL/min * 2min is 100dL. There is no division' },
+  '=': { form: 'NAME = VALUE', meaning: 'a formula, a first value, or a statement that sets a variable or signal. It compares nothing; that is ==' },
+  '->': { form: 'TIME EVENT VALUE -> OUTPUT, OUTPUT', meaning: 'in a line of an example: before it the input, after it all outputs of that moment' },
+  '..': { form: 'event level(0..400cm)', meaning: 'the lowest and highest value of an event, both included. The unit is written once, after the second' },
+  '|': { form: 'open|close', meaning: 'separates the words that a value can have' },
+  '/': { form: '50dL/min', meaning: 'one unit per another. There is no division of values' },
+  '.': { form: 'a.cause, Alarm.leak or mode.idle', meaning: 'the cell of a row in a column, or a word of a table or of mode' },
+  ':': { form: 'HEAD: STATEMENT, NAME: when ..., var NAME: TYPE = VALUE or table NAME: COLUMNS', meaning: 'what follows belongs to the words before it, on the same line or indented below it' },
+  ',': { form: 'mode opening, filling: or report(level, volume)', meaning: 'separates names, values or outputs' },
+  '(': { form: 'NAME(VALUE, ...) or (A + B) * C', meaning: 'begins the values of an event, output or function, or the part that is calculated first' },
+  ')': { form: 'NAME(VALUE, ...) or (A + B) * C', meaning: 'ends what ( began' },
+  '[': { form: 'alarm[ROW] or signal alarm[Alarm]: ...', meaning: 'begins the row of a signal that has one value for each row of a table' },
+  ']': { form: 'alarm[ROW]', meaning: 'ends what [ began' },
+  '#': { form: '# TEXT or # chosen: REASON', meaning: 'a comment up to the end of the line. chosen marks a value or decision that no requirement gives' },
+});
+
+const syntaxValues = table({
+  now: { meaning: 'the present time. In the condition of a rule only as now >= X' },
+  entered: { meaning: 'the time at which the present mode was entered' },
+  mode: { meaning: 'the present mode' },
+  unknown: { meaning: 'no value. Test it with == or !=; other comparisons with it are false, and a calculation with it is unknown' },
+  true: { meaning: 'true' },
+  false: { meaning: 'false' },
+});
+
+const syntaxFunctions = table({
+  clamp: { form: 'clamp(x, low, high)', meaning: 'x, but at least low and at most high' },
+  total: { form: 'total(rate)', meaning: 'the value of a variable or formula times the time it had that value, added up since the start and never set back' },
+  abs: { form: 'abs(x)', meaning: 'x without its sign' },
+  any: { form: 'any(CONDITION for a in Alarm)', meaning: 'whether the condition is true for at least one row, in the order of the table' },
+});
+
+const syntaxForms = table<Entry & { form: string }>({
+  formula: { form: 'rest_time = 3 * travel_limit', meaning: 'At the top level: a formula, always up to date. In a rule or function: sets a variable or signal' },
+  var: { form: 'var level: cm or unknown = unknown', meaning: 'A variable and its first value. The type (a unit, `count`, words or a table) is needed only if the value does not show it. `unknown` is no value: test it with `==`; other comparisons with it are false. A number that can grow without a limit is refused: use `clamp` or a condition' },
+  number: { form: '90s`, `50dL/min', meaning: '`ms s min h`, `mm cm`, `dL L`, one per another, or none for a count. Units of one kind convert, other kinds are refused, `*` works out the unit, a time minus a time is a time. Values are exact; an output rounds down' },
+  word: { form: 'open|close`, `Alarm.leak', meaning: 'Words. Write the table (or `mode`) in front if a value has the same name' },
+  'event part': { form: 'event leak(wet|dry)`, `event level(0..400cm)`, `event ack', meaning: 'An input with a word, a number or nothing' },
+  output: { form: 'output valve(open|close)`, `output report(cm, L)', meaning: 'An output of words or numbers. `valve(open)` or `report(level, volume)` sends it' },
+  signal: { form: 'signal horn: on|off = off`, `signal alarm[Alarm]: ...`, `signal mode', meaning: 'Output when it changes: one value, one per row (`alarm[a] = on`), or the mode' },
+  table: { form: 'table Alarm:  stops  cause` `  leak        true   leaking', meaning: 'A set of words with columns, two or more spaces apart. `a.cause` is calculated when read' },
+  def: { form: 'def send(command): ...`, `on start: ...', meaning: 'A function. What to do first; it must use `go`' },
+  go: { form: 'go idle', meaning: 'Changes the mode at once; the rest of the rule still runs. No effect if already there' },
+  block: { form: 'every mode:`, `mode opening, filling:', meaning: 'The rules of all or some modes. `mode fault` has none of its own' },
+  'on rule': { form: 'on level(new): ...', meaning: 'Runs at an event. Without a rule in the mode, it does nothing; two rules are refused' },
+  'unnamed when': { form: 'when closed: ...', meaning: 'Runs after every event and named rule, as long as it is true. It must make it false or leave the mode. `every mode` comes first, then the order of the file. 1000 runs without an end stop the program' },
+  'named when': { form: 'stuck: when not done and now >= sent + 20s: ...', meaning: 'A named rule runs once each time its condition becomes true. Entering the mode counts as new, except in `every mode`. A condition uses `now` only as `now >= X`' },
+  'when for': { form: 'dry: when rate < 50dL/min for 15s: ...', meaning: 'The same, once it has been true for 15s without a break' },
+  'every rule': { form: 'flat: every 450s: ...', meaning: 'Again and again, counted from entering the mode, or from the start in `every mode`' },
+  order: { form: 'order: silent, stuck, dry', meaning: 'All named rules. The first one due runs, then the list is checked again. Events of that moment come later' },
+  values: { form: 'now`, `entered`, `mode`, `clamp(x, low, high)`, `total(rate)', meaning: 'The time, when the mode was entered, the mode, x within limits, rate times time since the start' },
+  example: { form: 'example "name":` `  60s level 120 -> valve open, mode opening', meaning: 'Time from the start, event if any, and all outputs of that moment, in the declared units' },
+});
+
+// The words of the new syntax that the page explains only within a form.
+const syntaxNames = table({
+  if: { form: 'if CONDITION: ... or X if CONDITION else Y', meaning: 'the statements below it run, or X is the value, when the condition is true' },
+  elif: { form: 'elif CONDITION: ...', meaning: 'tested when the conditions of the if and elif above it are false' },
+  else: { form: 'else: ... or X if CONDITION else Y', meaning: 'what runs, or the value, when no condition above or before it is true' },
+  for: { form: 'for a in Alarm: ..., any(CONDITION for a in Alarm) or NAME: when CONDITION for 15s: ...', meaning: 'goes through the rows of a table from top to bottom; in a named rule, how long the condition must have been true' },
+  in: { form: 'for a in Alarm or, in an edit, add in WHERE: PART', meaning: 'names the table to go through, or the block of a part' },
+  and: { form: 'A and B', meaning: 'true if both are true. B is only calculated if A is true, so level != unknown and level > goal is safe' },
+  or: { form: 'A or B or var NAME: TYPE or unknown = VALUE', meaning: 'true if one is true. B is only calculated if A is false. In the type of a variable, it allows unknown' },
+  not: { form: 'not A', meaning: 'true if A is false' },
+  return: { form: 'return', meaning: 'ends the function or rule; it gives no value' },
+  start: { form: 'on start: ...', meaning: 'what the program does first; it must use go' },
+  every: { form: 'every mode: ... or NAME: every TIME: ...', meaning: 'the block of rules for all modes, or a named rule that runs again and again' },
+  when: { form: 'when CONDITION: ..., NAME: when CONDITION: ... or NAME: when CONDITION for TIME: ...', meaning: 'a rule with a condition. Without a name it runs as long as the condition is true, with a name once each time the condition becomes true' },
+  on: { form: 'on EVENT: ..., on EVENT(NAME): ... or on start: ...', meaning: 'the rule of an event, whose value gets the name in brackets' },
+  count: { form: 'output pressed(count) or var n: count or unknown = unknown', meaning: 'the type of a number without a unit' },
+  chosen: { form: '# chosen: REASON', meaning: 'a comment that marks a value or decision that no requirement gives. zera assumptions lists it, and an edit that removes it names the part in chosenRemoved' },
+  add: { form: 'add in WHERE after ID: PART', meaning: 'an edit that adds one or more parts' },
+  set: { form: 'set in WHERE: PART', meaning: 'an edit that replaces the part with that ID' },
+  after: { form: 'add in WHERE after ID: PART', meaning: 'in an edit, the part that comes before the new one. Without it, the new part comes last' },
+  to: { form: 'append to ID in WHERE: ...', meaning: 'in an edit, names the function or on rule that gets the statements' },
+  append: { form: 'append to ID in WHERE: ...', meaning: 'an edit that adds statements to a function or an on rule' },
+  remove: { form: 'remove ID in WHERE', meaning: 'an edit that removes a part. Comment lines above the part stay' },
+});
+
+const syntaxEdits = table<Entry & { form: string }>({
+  'add part': { form: 'add in WHERE after ID: PART', meaning: 'Adds one or more parts, at the end without `after`. A new list of modes makes a new block' },
+  'set part': { form: 'set in WHERE: PART`, `set when 1 in WHERE: PART', meaning: 'Replaces the part with that ID' },
+  'append to': { form: 'append to ID in WHERE: ...', meaning: 'Adds statements to a function or an `on` rule' },
+  'remove part': { form: 'remove ID in WHERE', meaning: 'Removes a part' },
+});
+
+function bullets(entries: Entries<Entry & { form: string }>): string {
+  return [...entries.values()].map(({ form, meaning }) => '- `' + form + '`: ' + meaning).join('\n');
+}
+
+export const syntaxPage = `As in Python: indentation, \`if elif else\`, \`x if c else y\`, \`for a in Alarm\`, \`any(... for a in Alarm)\`, \`and or not\`, \`== != < <= > >=\`, \`+ - *\`, \`abs(x)\`, \`return\`, \`#\`. Write \`# chosen: reason\` after a value or decision that no requirement gives.
+
+${bullets(syntaxForms)}
+
+**Edits name parts by ID**: the words a part begins with, up to its name, such as \`var level\`, \`on level\` or \`example "name"\`. Formulas, rows, named rules and \`order\` have only a name, and unnamed \`when\` rules a number that one edit keeps, \`when 1\`. The name alone is enough where it is the only one. WHERE is a table, \`every mode\` or a list of modes as written; leave out \`in WHERE\` at the top level. Several edits can go in one text; all or none are saved.
+
+${bullets(syntaxEdits)}`;
+
+// Names with a meaning of their own, which a program cannot use for its parts.
+export const syntaxWords = new Set([...syntaxValues.keys(), ...syntaxFunctions.keys(),
+  'var', 'event', 'output', 'signal', 'table', 'def', 'example', 'order', 'every', 'when', 'start',
+  'if', 'elif', 'else', 'for', 'in', 'and', 'or', 'not', 'return', 'go']);
+
 const writing = table({
   expression: {
     form: 'INTEGER, true, false, "NAME" or ["OPERATOR", expression, ...]', example: ['and', ['ge', 'slot', 2], ['not', ['eq', 'state.pending', 0]]],
@@ -225,17 +350,17 @@ const changes = table({
 });
 
 export const commands = table<Entry & { form: string }>({
-  build: { form: 'build file -o output', meaning: 'compile to a native binary; it takes the hex, log or events argument of run. For a machine, an output that ends with .c is C source to include in another program' },
-  run: { form: 'run file hex', meaning: 'run a graph program on bytes written in hex and print its u16 result; for a stream program, give a log path instead of hex to print the report; for a machine, give a file with one TIME EVENT value... per line to print its outputs. A machine can run before scenarios cover all of it' },
+  build: { form: 'build file -o output', meaning: 'compile to a native binary; it takes the hex, log or events argument of run. For a machine or a program in the new syntax, an output that ends with .c is C source to include in another program' },
+  run: { form: 'run file hex', meaning: 'run a graph program on bytes written in hex and print its u16 result; for a stream program, give a log path instead of hex to print the report; for a machine or a program in the new syntax, give a file with one TIME EVENT value... per line to print its outputs. A machine can run before scenarios cover all of it' },
   analyze: { form: 'analyze file log', meaning: 'print the report of the built-in TypeScript analyzer, with a graph program as the checksum; to test a stream program, use run' },
   check: { form: 'check file', meaning: 'check the whole program; prints nothing if it is valid. set and edit do this before saving' },
-  get: { form: 'get file [id]', meaning: 'list the names in each section in order, or print one part or a whole section' },
+  get: { form: 'get file [id]', meaning: 'list the names in each section in order, or print one part or a whole section. In the new syntax: list the IDs, or print the text of one part' },
   find: { form: 'find file word...', example: 'zera find program.zr rx malformed', meaning: 'print the parts that match every word, as get prints them. If you do not know an ID, start here, then look at the ID with context. A word matches the name of a section or block, text inside the name of a part in any case, the exact name of a part it reads or changes, a column of a table, a field of rows, or a built-in name it uses, such as rx, b1, reset or add. A word with a dot, such as rules.crc, is looked up in the whole ID. If more than 20 parts match, only their IDs are printed; add a word to narrow them' },
-  assumptions: { form: 'assumptions file [all]', meaning: 'list everything in a machine that no requirement says and the agent decided, with the reasons, for a person to approve. all also lists what comes from requirements and what is derived' },
-  context: { form: 'context file id', meaning: 'print one part with what it uses, what uses it, which rules run before and after it and what its built-in names mean' },
-  set: { form: 'set file id value', example: `zera set program.zr nodes.exception '["ge","b1",128]'`, meaning: 'replace one part; the value is JSON, so quote it for the shell, and a name is \'"NAME"\'. Prints nothing if it succeeds' },
-  edit: { form: 'edit file changes|-', example: `zera edit program.zr '[["add","state.lastSlot"],["add","rules.request.set.state.lastSlot","slot"]]'`, meaning: 'apply a JSON list of changes, or read it from stdin with -. Prints nothing if it succeeds' },
-  help: { form: 'help [name...]', meaning: 'list every name, or explain one or more; the name of a kind, such as "rule field", explains everything in it' },
+  assumptions: { form: 'assumptions file [all]', meaning: 'list everything in a machine that no requirement says and the agent decided, with the reasons, for a person to approve. all also lists what comes from requirements and what is derived. In the new syntax: the marks # chosen: reason, and the modes that ignore each event' },
+  context: { form: 'context file id', meaning: 'print one part with what it uses, what uses it, which rules run before and after it and what its built-in names mean. In the new syntax also the range of every variable, the value of every fixed formula and the modes that ignore an event' },
+  set: { form: 'set file id value', example: `zera set program.zr nodes.exception '["ge","b1",128]'`, meaning: 'replace one part; the value is JSON, so quote it for the shell, and a name is \'"NAME"\'. Prints nothing if it succeeds. In the new syntax use edit' },
+  edit: { form: 'edit file changes|-', example: `zera edit program.zr '[["add","state.lastSlot"],["add","rules.request.set.state.lastSlot","slot"]]'`, meaning: 'apply a JSON list of changes, or read it from stdin with -. Prints nothing if it succeeds. In the new syntax the changes are text, as in zera help syntax, and it prints the IDs that changed, the IDs that they affect and, as chosenRemoved, the parts that lost a # chosen mark. An unnamed rule that only got another number is not in changed but in renumbered, with its old and new ID; only removed and the old IDs there use the numbers from before the edit' },
+  help: { form: 'help [name...]', meaning: 'list every name, or explain one or more; the name of a kind, such as "rule field", explains everything in it. help syntax prints the whole new syntax on one page' },
 });
 
 const contextFields = table({
@@ -247,6 +372,10 @@ const contextFields = table({
   usedBy: { meaning: 'IDs of the parts that read or change it directly' },
   affects: { meaning: 'IDs of rule parts, report fields and main.result reached from usedBy through nodes, totals, table values, and the functions, settings and types of a machine, across files; it stops at state and at the when of a rule or the key of a table update' },
   terms: { meaning: 'meaning of the built-in names in the output' },
+  source: { meaning: 'in the new syntax: the text of the part. Rules, blocks and examples that the part uses are listed without it' },
+  range: { meaning: 'in the new syntax: what a variable can hold between two rules, for each mode if that differs' },
+  value: { meaning: 'in the new syntax: the value of a formula that never changes' },
+  ignoredIn: { meaning: 'in the new syntax: the modes in which an event does nothing' },
   unread: { meaning: 'files that could not be read or checked and directories that could not be listed (. is the directory of the queried file), so parts that use this one may be missing' },
 });
 
@@ -257,6 +386,7 @@ const groups: Record<string, Entries<Entry>> = {
   'graph program': graphParts, instruction: instructions, 'graph value': graphValues,
   'machine program': machineParts, 'mode field': modeFields, 'machine operator': machineOperators,
   'context field': contextFields,
+  'syntax form': syntaxForms, 'syntax word': syntaxNames, 'syntax sign': syntaxSigns, 'syntax edit': syntaxEdits, 'syntax value': syntaxValues, 'syntax function': syntaxFunctions, 'syntax unit': syntaxUnits,
 };
 
 export function help(...names: string[]) {
@@ -270,7 +400,12 @@ export function help(...names: string[]) {
   const unknown: string[] = [];
   const explained = names.map(name => {
     if (Object.hasOwn(groups, name)) {
-      return { kind: name, names: Object.fromEntries([...groups[name]].map(([key, entry]) => [key, describe(entry)])) };
+      // A kind can also be a word of the new syntax, as event is.
+      const part = syntaxForms.get(name + ' part');
+      return {
+        kind: name, names: Object.fromEntries([...groups[name]].map(([key, entry]) => [key, describe(entry)])),
+        ...(part ? { meanings: [{ kind: 'syntax form', ...describe(part) }] } : {}),
+      };
     }
     const key = eventValue(name) ?? name;
     const meanings = Object.entries(groups).flatMap(([kind, entries]) => {
@@ -285,5 +420,6 @@ export function help(...names: string[]) {
 }
 
 function describe({ meaning, type, form, example }: Entry) {
-  return { type, form, meaning, example };
+  // The page puts some forms side by side, each in its own marks.
+  return { type, form: form?.replaceAll('`', ''), meaning, example };
 }

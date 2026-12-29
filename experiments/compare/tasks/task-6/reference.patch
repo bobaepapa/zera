@@ -1,0 +1,129 @@
+diff --git a/requirements.md b/requirements.md
+index 5544496..ed3d1e1 100644
+--- a/requirements.md
++++ b/requirements.md
+@@ -71,14 +71,16 @@ the TIME of the last input line does not happen.
+ 
+ **R2. Order of things due at the same moment.** Things that are due because of time at the same moment happen in this order:
+ 
+-1. level timeout (R9)
+-2. travel limit (R5)
++1. report (R22)
++2. rise check (R18)
+ 3. open limit (R7)
+ 4. flow check (R17)
+-5. rise check (R18)
+-6. end of the retry wait (R17)
+-7. start of a filling that had to wait for the end of the rest time (R6, R15)
+-8. report (R22)
++5. level timeout (R9)
++6. travel limit (R5)
++7. end of the retry wait (R17)
++8. start of a filling that had to wait for the end of the rest time (R6, R15)
++
++The report shows the state before anything new happens. What is wrong with a filling comes before a failure of the level sensor.
+ 
+ Each of them acts on the state that the ones before it have left. If its condition no longer holds then, it does not happen.
+ 
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..72fa780 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -16,14 +16,14 @@ import { restEndsAtMs } from './valve.ts';
+ 
+ /** The order of things that are due at the same moment (R2). */
+ const TIMER_ORDER = [
+-  'level_timeout',
+-  'travel_limit',
++  'report',
++  'rise_check',
+   'open_limit',
+   'flow_check',
+-  'rise_check',
++  'level_timeout',
++  'travel_limit',
+   'retry_wait',
+   'rest_time',
+-  'report',
+ ] as const;
+ 
+ type Timer = (typeof TIMER_ORDER)[number];
+@@ -37,7 +37,6 @@ export function passTime(controller: Controller, timeMs: number): void {
+   for (let next = nextTimer(state); next.dueAtMs <= timeMs; next = nextTimer(state)) {
+     moveClock(state, next.dueAtMs);
+     runTimer(controller, next.timer);
+-    followState(controller);
+   }
+   moveClock(state, timeMs);
+ }
+@@ -122,7 +121,8 @@ function runTimer(controller: Controller, timer: Timer): void {
+       if (state.mode.name === 'waiting') startAttempt(controller, state.mode.attempt + 1);
+       return;
+     case 'rest_time':
+-      // Nothing to do here: followState starts the filling now that the valve may open.
++      // Only here, and not after every timer: the start of a filling has its own place in TIMER_ORDER.
++      followState(controller);
+       return;
+     case 'report':
+       report(controller);
+diff --git a/test/time.test.ts b/test/time.test.ts
+index 0906c7d..4bb10a3 100644
+--- a/test/time.test.ts
++++ b/test/time.test.ts
+@@ -18,12 +18,16 @@ test('R1: events of one moment are handled in input order', () => {
+   check(IDLE, '3000 ack\n 3000 leak wet', '3000 alarm leak on\n 3000 horn on\n 3000 mode fault');
+ });
+ 
+-test('R2: the level timeout comes before the flow check, which then does not happen', () => {
++test('R2: the flow check comes before the level timeout, which then ends the retry wait', () => {
+   // Last level at 60000: timeout at 150000. Flow too low from 135000: flow check at 150000.
+   check(
+     FILLING,
+     '135000 flow 0\n 150000',
+-    '150000 alarm no_level on\n 150000 horn on\n 150000 valve close\n 150000 mode fault',
++    `150000 valve close
++     150000 mode waiting
++     150000 alarm no_level on
++     150000 horn on
++     150000 mode fault`,
+   );
+ });
+ 
+@@ -40,15 +44,15 @@ test('R2: the level timeout comes before the travel limit', () => {
+   );
+ });
+ 
+-test('R2: the report comes last', () => {
++test('R2: the report comes first and shows the state before the others', () => {
+   check(
+     `${IDLE}
+      ${steadyLevel(200, 30_000, 3_510_000)}`,
+     '3600000',
+-    `3600000 alarm no_level on
++    `3600000 report 200 0
++     3600000 alarm no_level on
+      3600000 horn on
+-     3600000 mode fault
+-     3600000 report -1 0`,
++     3600000 mode fault`,
+   );
+ });
+ 
+@@ -60,3 +64,17 @@ test('R3: a mode that is left at once is output first', () => {
+     '70000 mode idle\n 70000 valve open\n 70000 mode opening',
+   );
+ });
++
++test('R2: the rise check comes before the level timeout', () => {
++  // Rise check at 512000; last level at 422000.
++  check(
++    `${FILLING}
++     ${steadyLevel(121, 62_000, 422_000)}`,
++    '512000',
++    `512000 alarm no_rise on
++     512000 horn on
++     512000 valve close
++     512000 mode fault
++     512000 alarm no_level on`,
++  );
++});

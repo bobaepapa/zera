@@ -1,0 +1,197 @@
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..3b7955b 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -1,10 +1,11 @@
+ /** Start of the program and handling of events. */
+ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+ import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
++import { MANUAL, pressButton, pressFlush } from './manual.ts';
+ import { changeMode, emit } from './output.ts';
+ import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
+-import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+-import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
++import type { Controller, Event, LeakState, SwitchPosition, TimedOutput } from './types.ts';
++import { closeValveUnlessConfirmed, confirmValve } from './valve.ts';
+ 
+ /** Starts the program (R4). Everything it outputs, now and later, goes to `emitOutput`. */
+ export function startController(nowMs: number, emitOutput: (output: TimedOutput) => void): Controller {
+@@ -47,6 +48,9 @@ function applyEvent(controller: Controller, event: Event): void {
+       return;
+     case 'valve_opened':
+       confirmValve(state, 'open');
++      if (state.mode.name === 'manual' && state.mode.flushFromMs !== undefined) {
++        state.mode = { name: 'manual', flushFromMs: state.nowMs };
++      }
+       return;
+     case 'valve_closed':
+       confirmValve(state, 'close');
+@@ -64,6 +68,9 @@ function applyEvent(controller: Controller, event: Event): void {
+       state.targetCm = Math.min(Math.max(event.targetCm, LOWEST_TARGET_CM), HIGHEST_TARGET_CM);
+       emit(controller, { kind: 'target', targetCm: state.targetCm });
+       return;
++    case 'flush':
++      pressFlush(controller);
++      return;
+     case 'ack':
+       acknowledge(controller);
+       return;
+@@ -96,26 +103,19 @@ function turnSwitch(controller: Controller, position: SwitchPosition): void {
+   state.switchPosition = position;
+   if (state.mode.name === 'fault') return;
+   if (position === 'manual') {
+-    changeMode(controller, { name: 'manual' });
++    if (state.mode.name !== 'manual') changeMode(controller, MANUAL);
+   } else if (state.mode.name === 'manual') {
+     closeValveUnlessConfirmed(controller);
+     enterAutomatic(controller);
+   }
+ }
+ 
+-function pressButton(controller: Controller, action: ValveCommand): void {
+-  const { state } = controller;
+-  if (state.mode.name !== 'manual') return;
+-  if (action === 'close') closeValve(controller);
+-  else if (mayOpen(state)) commandValve(controller, 'open');
+-}
+-
+ /** Acknowledges the alarms, and leaves `fault` if no stopping alarm is left (R14). */
+ function acknowledge(controller: Controller): void {
+   const { state } = controller;
+   acknowledgeAlarms(controller);
+   if (state.mode.name !== 'fault' || isStoppingAlarmOn(state)) return;
+   closeValveUnlessConfirmed(controller);
+-  if (state.switchPosition === 'manual') changeMode(controller, { name: 'manual' });
++  if (state.switchPosition === 'manual') changeMode(controller, MANUAL);
+   else enterAutomatic(controller);
+ }
+diff --git b/src/manual.ts b/src/manual.ts
+new file mode 100644
+index 0000000..667afde
+--- /dev/null
++++ b/src/manual.ts
+@@ -0,0 +1,32 @@
++/** What the operator can do in `manual`: the valve buttons (R20) and the flush (R25). */
++import type { Controller, Mode, ValveCommand } from './types.ts';
++import { closeValve, commandValve, mayOpen } from './valve.ts';
++
++type ManualMode = Extract<Mode, { name: 'manual' }>;
++
++/** `manual` as it is entered: without a flush. */
++export const MANUAL: Readonly<ManualMode> = { name: 'manual', flushFromMs: undefined };
++
++export function pressButton(controller: Controller, action: ValveCommand): void {
++  const { mode } = controller.state;
++  if (mode.name !== 'manual') return;
++  if (action === 'close') closeByHand(controller, mode);
++  else if (mayOpen(controller.state)) commandValve(controller, 'open');
++}
++
++/**
++ * Starts a flush. The rest time (R6) holds here too: it protects the valve drive, so a press during it has no
++ * effect, although the request for the flush wants the valve to open at every press.
++ */
++export function pressFlush(controller: Controller): void {
++  const { state } = controller;
++  if (state.mode.name !== 'manual' || !mayOpen(state)) return;
++  commandValve(controller, 'open');
++  state.mode = { name: 'manual', flushFromMs: state.nowMs };
++}
++
++/** Closes the valve and ends the flush, if there is one. */
++export function closeByHand(controller: Controller, mode: ManualMode): void {
++  closeValve(controller);
++  controller.state.mode = { ...mode, flushFromMs: undefined };
++}
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..a01c244 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -31,6 +31,8 @@ function parseEvent(name: string, [value]: string[]): Event {
+       return { kind: 'button', action: parseName(value, ['open', 'close']) };
+     case 'target':
+       return { kind: 'target', targetCm: parseInteger(value) };
++    case 'flush':
++      return { kind: 'flush' };
+     case 'ack':
+       return { kind: 'ack' };
+     default:
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..ec0f362 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -18,6 +18,9 @@ export const REST_TIME_MS = 60 * SECOND_MS;
+ /** The longest filling takes less than 3 h 40 min at the usual inflow of 1.2 cm/min. */
+ export const OPEN_LIMIT_MS = 4 * HOUR_MS;
+ 
++/** Long enough to rinse the supply pipe. */
++export const FLUSH_TIME_MS = 30 * SECOND_MS;
++
+ /** The sensor sends every 25 s, so that two measurements may be lost. */
+ export const LEVEL_TIMEOUT_MS = 90 * SECOND_MS;
+ 
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..fef2f7b 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -1,9 +1,11 @@
+ /** Everything that happens because of time: when it is due, in which order, and what it does. */
+ import { raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+ import { checkRise, failAttempt, followState, isLevelLow, knownLevelCm, startAttempt } from './filling.ts';
++import { closeByHand } from './manual.ts';
+ import { emit } from './output.ts';
+ import {
+   FLOW_CHECK_TIME_MS,
++  FLUSH_TIME_MS,
+   LEVEL_TIMEOUT_MS,
+   OPEN_LIMIT_MS,
+   REPORT_INTERVAL_MS,
+@@ -19,6 +21,7 @@ const TIMER_ORDER = [
+   'level_timeout',
+   'travel_limit',
+   'open_limit',
++  'flush_end',
+   'flow_check',
+   'rise_check',
+   'retry_wait',
+@@ -67,6 +70,8 @@ function timerDueAtMs(state: State, timer: Timer): number | undefined {
+       return valve.travel === 'moving' ? valve.commandedAtMs + TRAVEL_LIMIT_MS : undefined;
+     case 'open_limit':
+       return valve.lastCommand === 'open' ? valve.commandedAtMs + OPEN_LIMIT_MS : undefined;
++    case 'flush_end':
++      return mode.name === 'manual' && mode.flushFromMs !== undefined ? mode.flushFromMs + FLUSH_TIME_MS : undefined;
+     case 'flow_check':
+       return mode.name === 'filling' && mode.lowFlowSinceMs !== undefined
+         ? mode.lowFlowSinceMs + FLOW_CHECK_TIME_MS
+@@ -112,6 +117,9 @@ function runTimer(controller: Controller, timer: Timer): void {
+     case 'open_limit':
+       raiseAlarm(controller, 'open_too_long');
+       return;
++    case 'flush_end':
++      if (state.mode.name === 'manual') closeByHand(controller, state.mode);
++      return;
+     case 'flow_check':
+       if (state.mode.name === 'filling') failAttempt(controller, state.mode.attempt, 'no_flow');
+       return;
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..3f94c54 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -14,6 +14,7 @@ export type Event =
+   | { kind: 'switch'; position: SwitchPosition }
+   | { kind: 'button'; action: ValveCommand }
+   | { kind: 'target'; targetCm: number }
++  | { kind: 'flush' }
+   | { kind: 'ack' };
+ 
+ /** One line of input. A line without an event only lets time pass. */
+@@ -61,7 +62,8 @@ export type Mode =
+     }
+   | { name: 'waiting'; attempt: number; sinceMs: number }
+   | { name: 'closing' }
+-  | { name: 'manual' }
++  /** `flushFromMs`: when the running flush opened the valve, or undefined if there is none. */
++  | { name: 'manual'; flushFromMs: number | undefined }
+   | { name: 'fault' };
+ 
+ export interface Valve {

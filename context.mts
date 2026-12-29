@@ -1,6 +1,8 @@
 import { isStream, object, parse } from './edit.mts';
 import { actions, events, eventValue, eventValues, graphValues, instructions, machineOperators, operators, reportOperators } from './help.mts';
 import { compileMachine, isMachine } from './machine.mts';
+import type { Program } from './program.mts';
+import { endingOf, findPart, headerOf, sourceOf, type Part as SourcePart } from './syntax.mts';
 
 type Fields = Record<string, unknown>;
 // `at` is the field of `from` that holds the reference, if it is not `from` itself.
@@ -298,5 +300,71 @@ export function context(program: Fields, id: string, describe: (id: string, link
   return {
     ...part, uses: used, ...present({ indirect: followed, before, after }), usedBy: users, ...present({ affects }),
     ...(terms.size ? { terms: Object.fromEntries(terms) } : {}),
+  };
+}
+
+// The parts that belong to a table or block, and the part itself.
+function members(parts: SourcePart[], { id, block }: SourcePart): Set<string> {
+  return new Set([id, ...parts.filter(part => part.where && part.where === block).map(part => part.id)]);
+}
+
+// Reading a column of a table reads all its rows.
+function readersOf({ parts, edges }: Program, part: SourcePart): string[] {
+  const inside = members(parts, part);
+  const wanted = new Set(part.item.k === 'row' ? [...inside, 'table ' + part.where] : inside);
+  return [...new Set(edges.filter(([from, to]) => wanted.has(to) && !inside.has(from)).map(([from]) => from))];
+}
+
+function reachedFrom(program: Program, starts: string[]): string[] {
+  const { parts } = program;
+  const kinds = new Map(parts.map(part => [part.id, part]));
+  const reached = new Set(starts);
+  for (const id of reached) {
+    const part = kinds.get(id)!;
+    if (['formula', 'def', 'row'].includes(part.item.k)) for (const user of readersOf(program, part)) reached.add(user);
+  }
+  return [...reached].filter(id => !['order', 'example'].includes(kinds.get(id)!.item.k));
+}
+
+// `context` for a program in the new syntax.
+export function programContext(program: Program, name: string) {
+  const { parts, edges, ranges, results, ignored } = program;
+  const part = findPart(parts, name);
+  const inside = members(parts, part);
+  const byId = new Map(parts.map(part => [part.id, part]));
+  const targets = (from: Set<string>) => [...new Set(edges.filter(([a, b]) => from.has(a) && !inside.has(b)).map(([, to]) => to))];
+  function define(id: string) {
+    const { item, node, own } = byId.get(id)!;
+    const event = item.k === 'event' ? ignored.find(({ event }) => 'event ' + event === own) : undefined;
+    return {
+      id, ...(['modes', 'on', 'when', 'every', 'start', 'order', 'example'].includes(item.k) && id !== part.id ? {} : { source: sourceOf(node) }),
+      ...(ranges.has(id) ? { range: ranges.get(id) } : {}), ...(results.has(id) ? { value: results.get(id) } : {}), ...(event ? { ignoredIn: event.modes } : {}),
+    };
+  }
+  const direct = targets(inside);
+  const uses = direct.filter(id => !direct.includes('table ' + byId.get(id)!.where));
+  const seen = new Set(uses);
+  for (const id of seen) if (byId.get(id)!.item.k === 'formula') for (const next of targets(new Set([id]))) seen.add(next);
+  const usedBy = readersOf(program, part);
+  return {
+    ...define(part.id), uses: uses.map(define), ...present({ indirect: [...seen].slice(uses.length).map(define) }), usedBy,
+    ...present({ affects: reachedFrom(program, usedBy).filter(id => !usedBy.includes(id) && !inside.has(id)) }),
+  };
+}
+
+// What an edit changed, and the parts whose behavior can follow from it. `origins` comes from editSource.
+export function affectedParts(before: SourcePart[], program: Program, origins: Map<string, string | undefined>) {
+  const textOf = (part: SourcePart) => [part.above, headerOf(part), endingOf(part)].join('\n');
+  const old = new Map(before.map(part => [part.id, textOf(part)]));
+  const from = new Map(program.parts.map(({ id }) => [id, origins.has(id) ? origins.get(id) : id]));
+  const kept = new Set(from.values());
+  const changedParts = program.parts.filter(part => old.get(from.get(part.id) ?? '') !== textOf(part));
+  const changed = changedParts.map(({ id }) => id);
+  const removed = [...old.keys()].filter(id => !kept.has(id));
+  const renumbered = [...from].filter(([id, was]) => was !== undefined && was !== id).map(([id, was]) => [was, id]);
+  const starts = changedParts.flatMap(part => readersOf(program, part));
+  return {
+    changed, ...present({ removed }), ...(renumbered.length ? { renumbered: Object.fromEntries(renumbered) } : {}),
+    affects: reachedFrom(program, starts).filter(id => !changed.includes(id)),
   };
 }

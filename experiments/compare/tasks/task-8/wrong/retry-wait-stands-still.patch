@@ -1,0 +1,213 @@
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..e84424d 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -2,7 +2,14 @@
+ import { acknowledgeAlarms, clearCause, isStoppingAlarmOn, noAlarms, raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+ import { enterAutomatic, followState, knownLevelCm, watchFlow } from './filling.ts';
+ import { changeMode, emit } from './output.ts';
+-import { HIGHEST_TARGET_CM, JUMP_LIMIT_CM, LOWEST_TARGET_CM, OVERFLOW_LEVEL_CM, START_TARGET_CM } from './settings.ts';
++import {
++  HIGHEST_TARGET_CM,
++  JUMP_LIMIT_CM,
++  LOWEST_TARGET_CM,
++  MINUTE_MS,
++  OVERFLOW_LEVEL_CM,
++  START_TARGET_CM,
++} from './settings.ts';
+ import type { Controller, Event, LeakState, SwitchPosition, TimedOutput, ValveCommand } from './types.ts';
+ import { closeValve, closeValveUnlessConfirmed, commandValve, confirmValve, mayOpen } from './valve.ts';
+ 
+@@ -14,6 +21,7 @@ export function startController(nowMs: number, emitOutput: (output: TimedOutput)
+       mode: { name: 'starting' },
+       switchPosition: 'auto',
+       valve: { lastCommand: 'close', commandedAtMs: nowMs, travel: 'moving' },
++      pauseEndsAtMs: nowMs,
+       level: { status: 'awaited', sinceMs: nowMs },
+       targetCm: START_TARGET_CM,
+       alarms: noAlarms(),
+@@ -64,6 +72,9 @@ function applyEvent(controller: Controller, event: Event): void {
+       state.targetCm = Math.min(Math.max(event.targetCm, LOWEST_TARGET_CM), HIGHEST_TARGET_CM);
+       emit(controller, { kind: 'target', targetCm: state.targetCm });
+       return;
++    case 'pause':
++      state.pauseEndsAtMs = state.nowMs + event.durationMin * MINUTE_MS;
++      return;
+     case 'ack':
+       acknowledge(controller);
+       return;
+diff --git a/src/filling.ts b/src/filling.ts
+index e334e6e..3a84c3b 100644
+--- a/src/filling.ts
++++ b/src/filling.ts
+@@ -1,9 +1,9 @@
+ /** The automatic modes: when a filling starts, goes on, fails and ends (R15 to R19). */
+ import { raiseAlarm } from './alarms.ts';
+ import { changeMode } from './output.ts';
+-import { ATTEMPT_LIMIT, LEAST_RISE_CM, LOW_LEVEL_CM, LOWEST_FLOW_DL_PER_MIN } from './settings.ts';
++import { ATTEMPT_LIMIT, LEAST_RISE_CM, LOW_LEVEL_CM, LOWEST_FLOW_DL_PER_MIN, RETRY_WAIT_MS } from './settings.ts';
+ import type { AlarmName, Controller, Mode, State } from './types.ts';
+-import { closeValve, commandValve, isConfirmedClosed, isConfirmedOpen, mayOpen } from './valve.ts';
++import { closeValve, commandValve, isConfirmedClosed, isConfirmedOpen, restEndsAtMs } from './valve.ts';
+ 
+ /** The level in cm, or undefined while it is unknown. */
+ export function knownLevelCm({ level }: State): number | undefined {
+@@ -44,15 +44,18 @@ function followStateOnce(controller: Controller): void {
+       if (isConfirmedClosed(state) && knownLevelCm(state) !== undefined) changeMode(controller, { name: 'idle' });
+       return;
+     case 'idle':
+-      if (isLevelLow(state) && mayOpen(state)) startAttempt(controller, 1);
++      if (isLevelLow(state) && state.nowMs >= firstAttemptAtMs(state)) startAttempt(controller, 1);
+       return;
+     case 'opening':
+       if (isTargetReached(state)) endFilling(controller);
+       else if (isConfirmedOpen(state)) enterFilling(controller, mode.attempt);
+       return;
+     case 'filling':
++      if (isTargetReached(state)) endFilling(controller);
++      return;
+     case 'waiting':
+       if (isTargetReached(state)) endFilling(controller);
++      else if (state.nowMs >= nextAttemptAtMs(state, mode)) startAttempt(controller, mode.attempt + 1);
+       return;
+     case 'closing':
+       if (isConfirmedClosed(state)) changeMode(controller, { name: 'idle' });
+@@ -65,7 +68,17 @@ function followStateOnce(controller: Controller): void {
+   }
+ }
+ 
+-export function startAttempt(controller: Controller, attempt: number): void {
++/** When a filling may start in `idle`: after the rest time (R6) and the pause (R25). */
++export function firstAttemptAtMs(state: State): number {
++  return Math.max(restEndsAtMs(state), state.pauseEndsAtMs);
++}
++
++/** When the next attempt starts in `waiting`: after the retry wait (R17) and the pause (R25). */
++export function nextAttemptAtMs(state: State, waiting: { sinceMs: number }): number {
++  return Math.max(waiting.sinceMs, state.pauseEndsAtMs) + RETRY_WAIT_MS;
++}
++
++function startAttempt(controller: Controller, attempt: number): void {
+   commandValve(controller, 'open');
+   changeMode(controller, { name: 'opening', attempt });
+ }
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..b69e654 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -31,6 +31,8 @@ function parseEvent(name: string, [value]: string[]): Event {
+       return { kind: 'button', action: parseName(value, ['open', 'close']) };
+     case 'target':
+       return { kind: 'target', targetCm: parseInteger(value) };
++    case 'pause':
++      return { kind: 'pause', durationMin: parseInteger(value) };
+     case 'ack':
+       return { kind: 'ack' };
+     default:
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..1c8b9cf 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -6,7 +6,7 @@
+  */
+ 
+ const SECOND_MS = 1_000;
+-const MINUTE_MS = 60 * SECOND_MS;
++export const MINUTE_MS = 60 * SECOND_MS;
+ const HOUR_MS = 60 * MINUTE_MS;
+ 
+ /** The valve needs about 8 s for its way; more than twice that means it is stuck. */
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..7b5b33e 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -1,18 +1,24 @@
+ /** Everything that happens because of time: when it is due, in which order, and what it does. */
+ import { raiseAlarm, raiseLastingAlarm } from './alarms.ts';
+-import { checkRise, failAttempt, followState, isLevelLow, knownLevelCm, startAttempt } from './filling.ts';
++import {
++  checkRise,
++  failAttempt,
++  firstAttemptAtMs,
++  followState,
++  isLevelLow,
++  knownLevelCm,
++  nextAttemptAtMs,
++} from './filling.ts';
+ import { emit } from './output.ts';
+ import {
+   FLOW_CHECK_TIME_MS,
+   LEVEL_TIMEOUT_MS,
+   OPEN_LIMIT_MS,
+   REPORT_INTERVAL_MS,
+-  RETRY_WAIT_MS,
+   RISE_CHECK_TIME_MS,
+   TRAVEL_LIMIT_MS,
+ } from './settings.ts';
+ import type { Controller, State } from './types.ts';
+-import { restEndsAtMs } from './valve.ts';
+ 
+ /** The order of things that are due at the same moment (R2). */
+ const TIMER_ORDER = [
+@@ -21,8 +27,8 @@ const TIMER_ORDER = [
+   'open_limit',
+   'flow_check',
+   'rise_check',
+-  'retry_wait',
+-  'rest_time',
++  'next_attempt',
++  'first_attempt',
+   'report',
+ ] as const;
+ 
+@@ -73,10 +79,10 @@ function timerDueAtMs(state: State, timer: Timer): number | undefined {
+         : undefined;
+     case 'rise_check':
+       return mode.name === 'filling' ? mode.riseCheckFromMs + RISE_CHECK_TIME_MS : undefined;
+-    case 'retry_wait':
+-      return mode.name === 'waiting' ? mode.sinceMs + RETRY_WAIT_MS : undefined;
+-    case 'rest_time':
+-      return mode.name === 'idle' && isLevelLow(state) ? restEndsAtMs(state) : undefined;
++    case 'next_attempt':
++      return mode.name === 'waiting' ? nextAttemptAtMs(state, mode) : undefined;
++    case 'first_attempt':
++      return mode.name === 'idle' && isLevelLow(state) ? firstAttemptAtMs(state) : undefined;
+     case 'report':
+       return state.lastReportAtMs + REPORT_INTERVAL_MS;
+     default:
+@@ -118,11 +124,9 @@ function runTimer(controller: Controller, timer: Timer): void {
+     case 'rise_check':
+       checkRise(controller);
+       return;
+-    case 'retry_wait':
+-      if (state.mode.name === 'waiting') startAttempt(controller, state.mode.attempt + 1);
+-      return;
+-    case 'rest_time':
+-      // Nothing to do here: followState starts the filling now that the valve may open.
++    case 'next_attempt':
++    case 'first_attempt':
++      // Nothing to do here: followState starts the attempt now that the valve may open.
+       return;
+     case 'report':
+       report(controller);
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..6a3432c 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -14,6 +14,7 @@ export type Event =
+   | { kind: 'switch'; position: SwitchPosition }
+   | { kind: 'button'; action: ValveCommand }
+   | { kind: 'target'; targetCm: number }
++  | { kind: 'pause'; durationMin: number }
+   | { kind: 'ack' };
+ 
+ /** One line of input. A line without an event only lets time pass. */
+@@ -89,6 +90,8 @@ export interface State {
+   mode: Mode;
+   switchPosition: SwitchPosition;
+   valve: Valve;
++  /** Until then the program does not open the valve by itself. In the past if there is no pause. */
++  pauseEndsAtMs: number;
+   level: Level;
+   targetCm: number;
+   alarms: Record<AlarmName, AlarmState>;

@@ -1,0 +1,164 @@
+diff --git a/requirements.md b/requirements.md
+index 5544496..8daa62c 100644
+--- a/requirements.md
++++ b/requirements.md
+@@ -38,7 +38,7 @@ The program reads lines from standard input and writes lines to standard output.
+ | `valve COMMAND` | `open` or `close` | Command to the valve. |
+ | `mode MODE` | MODE from the mode table in section 2 | The program has changed to this mode. |
+ | `target CM` | 150 to 377, centimetres | The target level now in use. |
+-| `report LEVEL VOLUME` | LEVEL -1 to 400, centimetres, -1 means that the level is unknown; VOLUME 0 to 12000, litres | Hourly report. |
++| `report LEVEL VOLUME OPENINGS` | LEVEL -1 to 400, centimetres, -1 means that the level is unknown; VOLUME 0 to 12000, litres; OPENINGS 0 to 61 | Hourly report. |
+ 
+ ## 2. Modes and terms
+ 
+@@ -173,6 +173,7 @@ target level now in use, also when it has not changed.
+ 
+ **R22. Report.** In every mode, each time the *report interval* has passed since the start, the program outputs `report` with the level and the volume that has flowed into the tank since the
+ report before, or since the start. The volume is the sum of flow times time, whatever the mode. After a report it is counted from zero again; a part of a litre that was not shown is dropped.
++The third value is the number of `valve open` outputs in the same time, whatever caused them. It is counted from zero again too.
+ 
+ **R23. Rounding.** Where the program knows a value more finely than the unit of an output, the output is rounded down.
+ 
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..2452393 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -20,6 +20,7 @@ export function startController(nowMs: number, emitOutput: (output: TimedOutput)
+       hornOn: false,
+       flowDlPerMin: 0,
+       inflowDlPerMinMs: 0,
++      openings: 0,
+       lastReportAtMs: nowMs,
+     },
+     emit: emitOutput,
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..030a8c9 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -66,7 +66,7 @@ function formatFields(output: Output): string {
+     case 'target':
+       return `target ${output.targetCm}`;
+     case 'report':
+-      return `report ${output.levelCm ?? UNKNOWN_LEVEL} ${output.volumeL}`;
++      return `report ${output.levelCm ?? UNKNOWN_LEVEL} ${output.volumeL} ${output.openings}`;
+     default:
+       return output satisfies never;
+   }
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..a034bcb 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -135,7 +135,8 @@ function runTimer(controller: Controller, timer: Timer): void {
+ function report(controller: Controller): void {
+   const { state } = controller;
+   const volumeL = Math.floor(state.inflowDlPerMinMs / DL_PER_MIN_MS_PER_LITRE);
+-  emit(controller, { kind: 'report', levelCm: knownLevelCm(state), volumeL });
++  emit(controller, { kind: 'report', levelCm: knownLevelCm(state), volumeL, openings: state.openings });
+   state.inflowDlPerMinMs = 0;
++  state.openings = 0;
+   state.lastReportAtMs = state.nowMs;
+ }
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..624fb14 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -38,7 +38,7 @@ export type Output =
+   | { kind: 'valve'; command: ValveCommand }
+   | { kind: 'mode'; name: Mode['name'] }
+   | { kind: 'target'; targetCm: number }
+-  | { kind: 'report'; levelCm: number | undefined; volumeL: number };
++  | { kind: 'report'; levelCm: number | undefined; volumeL: number; openings: number };
+ 
+ export interface TimedOutput {
+   timeMs: number;
+@@ -96,6 +96,8 @@ export interface State {
+   flowDlPerMin: number;
+   /** Inflow since the last report, in dL/min times ms, so that it stays a whole number. */
+   inflowDlPerMinMs: number;
++  /** `valve open` outputs since the last report. */
++  openings: number;
+   lastReportAtMs: number;
+ }
+ 
+diff --git a/src/valve.ts b/src/valve.ts
+index 9d35b0c..2aad02c 100644
+--- a/src/valve.ts
++++ b/src/valve.ts
+@@ -7,6 +7,7 @@ import type { Controller, State, ValveCommand } from './types.ts';
+ export function commandValve(controller: Controller, command: ValveCommand): void {
+   const { state } = controller;
+   state.valve = { lastCommand: command, commandedAtMs: state.nowMs, travel: 'moving' };
++  if (command === 'open') state.openings += 1;
+   emit(controller, { kind: 'valve', command });
+ }
+ 
+diff --git a/test/report.test.ts b/test/report.test.ts
+index 0738911..ecb684e 100644
+--- a/test/report.test.ts
++++ b/test/report.test.ts
+@@ -1,5 +1,5 @@
+ import { test } from 'node:test';
+-import { check, IDLE, steadyLevel } from './helpers.ts';
++import { check, IDLE, MANUAL, steadyLevel } from './helpers.ts';
+ 
+ test('R22: the report has the level and the volume since the report before', () => {
+   // 600 dL/min for 10 minutes are 600 L; 600 dL/min for 1 minute after the report are 60 L.
+@@ -14,7 +14,7 @@ test('R22: the report has the level and the volume since the report before', ()
+      3600000 flow 600
+      3660000 flow 0
+      ${steadyLevel(210, 3_660_000, 7_200_000)}`,
+-    '3600000 report 210 600\n 7200000 report 210 60',
++    '3600000 report 210 600 0\n 7200000 report 210 60 0',
+   );
+ });
+ 
+@@ -24,7 +24,7 @@ test('R22: the volume counts in every mode, and an unknown level is reported as
+     20000 horn on
+     20000 mode fault
+     90000 alarm no_level on
+-    3600000 report -1 600`);
++    3600000 report -1 600 0`);
+ });
+ 
+ test('R23: the volume is rounded down', () => {
+@@ -35,6 +35,26 @@ test('R23: the volume is rounded down', () => {
+      68999 flow 0
+      ${steadyLevel(200, 69_000, 3_599_999)}`,
+     '3600000',
+-    '3600000 report 200 10',
++    '3600000 report 200 10 0',
++  );
++});
++
++test('R22: the report has the number of openings since the report before', () => {
++  check(
++    `${MANUAL}
++     60000 level 200
++     60000 button open
++     61000 valve_opened
++     62000 button close
++     63000 valve_closed
++     ${steadyLevel(200, 120_000, 180_000)}
++     200000 button open
++     201000 valve_opened
++     202000 button close
++     203000 valve_closed
++     ${steadyLevel(200, 240_000, 3_599_999)}`,
++    `3600000 level 200
++     ${steadyLevel(200, 3_660_000, 7_200_000)}`,
++    '3600000 report 200 0 2\n 7200000 report 200 0 0',
+   );
+ });
+diff --git a/test/time.test.ts b/test/time.test.ts
+index 0906c7d..c7293a3 100644
+--- a/test/time.test.ts
++++ b/test/time.test.ts
+@@ -48,7 +48,7 @@ test('R2: the report comes last', () => {
+     `3600000 alarm no_level on
+      3600000 horn on
+      3600000 mode fault
+-     3600000 report -1 0`,
++     3600000 report -1 0 0`,
+   );
+ });
+ 

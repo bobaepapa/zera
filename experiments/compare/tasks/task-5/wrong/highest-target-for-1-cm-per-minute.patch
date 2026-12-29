@@ -1,0 +1,33 @@
+diff --git a/src/settings.ts b/src/settings.ts
+index 7c4558f..d5bf190 100644
+--- a/src/settings.ts
++++ b/src/settings.ts
+@@ -18,8 +18,8 @@ export const REST_TIME_MS = 60 * SECOND_MS;
+ /** The longest filling takes less than 3 h 40 min at the usual inflow of 1.2 cm/min. */
+ export const OPEN_LIMIT_MS = 4 * HOUR_MS;
+ 
+-/** The sensor sends every 25 s, so that two measurements may be lost. */
+-export const LEVEL_TIMEOUT_MS = 90 * SECOND_MS;
++/** The radio sensor sends every 3 min, so that two measurements may be lost. */
++export const LEVEL_TIMEOUT_MS = 10 * MINUTE_MS;
+ 
+ /** The level cannot change that much within the level timeout. */
+ export const JUMP_LIMIT_CM = 50;
+@@ -37,7 +37,7 @@ export const START_TARGET_CM = 300;
+ export const LOWEST_TARGET_CM = 150;
+ 
+ /** The overflow level less what the fastest inflow (2 cm/min) adds within the level timeout. */
+-export const HIGHEST_TARGET_CM = 377;
++export const HIGHEST_TARGET_CM = 370;
+ 
+ /** Less than this is a dripping supply. */
+ export const LOWEST_FLOW_DL_PER_MIN = 50;
+@@ -52,7 +52,7 @@ export const RETRY_WAIT_MS = 120 * SECOND_MS;
+ export const ATTEMPT_LIMIT = 3;
+ 
+ /** Five times the level timeout, so that several measurements lie within it. */
+-export const RISE_CHECK_TIME_MS = 450 * SECOND_MS;
++export const RISE_CHECK_TIME_MS = 50 * MINUTE_MS;
+ 
+ /** More than the waves on the water, and less than a slow filling adds within the rise check time. */
+ export const LEAST_RISE_CM = 2;

@@ -50,7 +50,7 @@ git rev-parse --short HEAD
 git diff --stat v0.1.0-alpha HEAD
 node --version
 clang --version
-node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs language.test.mjs
 node check.mts examples/frame.json examples/crc-rule.json
 ./zera check crc16.zr
 ./zera get crc16.zr step.poly
@@ -489,6 +489,84 @@ Both problems were then fixed: `ignore` and `forever` need an origin, and [deriv
 The programs pass with the compiler at `b9cf8bb` and are rejected by later ones. They are [missing1.zr](../experiments/machine-poller/missing1.zr) and [missing2.zr](../experiments/machine-poller/missing2.zr). To grade them, set `LIMIT=100 FAILURES=3 PLAIN=1` for `make.mjs`.
 
 프로그램은 `b9cf8bb`의 컴파일러로 통과하며 이후 컴파일러는 거부한다. 파일은 [missing1.zr](../experiments/machine-poller/missing1.zr)과 [missing2.zr](../experiments/machine-poller/missing2.zr)이다. 채점하려면 `make.mjs`에 `LIMIT=100 FAILURES=3 PLAIN=1`을 준다.
+
+##### Comparison with TypeScript / TypeScript와 비교
+
+Planned and run on 2026-12-28. The trial checks whether agents that change an existing program make fewer mistakes that nobody notices with Zera than with TypeScript. TypeScript is run first, and if fewer than 5 of its 16 runs have such a mistake, the trial ends there. The conditions and limits, set before the trial, are in the [design](design.md#comparison-with-typescript--typescript와-비교).
+
+2026-12-28에 계획하고 실행했다. 이미 있는 프로그램을 에이전트가 고칠 때, Zera를 쓰면 아무도 알아차리지 못하는 실수가 TypeScript보다 줄어드는지 확인한다. TypeScript를 먼저 실행하고, 그런 실수가 있는 실행이 16번 중 5번 미만이면 거기서 끝낸다. 시험 전에 정한 조건과 판단 수치는 [설계](design.md#comparison-with-typescript--typescript와-비교)에 있다.
+
+**Before the first counted run.** The [program, tasks, hidden cases and judging rules](../experiments/compare) are fixed, with their hashes in [SHA256SUMS](../experiments/compare/SHA256SUMS). The program has 8 modes, 9 events and 24 requirements in about 790 lines. The session that wrote them could not see this repository. Two other sessions solved all eight changes from the requests alone, and every first solution passed the hidden cases. They knew that they were checking the tasks, so this does not count as a result. Two practice runs on an easier change were correct and cost $0.37 and $0.39.
+
+**첫 본 실행 전에 한 일.** [프로그램, 과제, 숨긴 이벤트 순서, 판정 기준](../experiments/compare)을 정하고 해시를 [SHA256SUMS](../experiments/compare/SHA256SUMS)에 적었다. 프로그램은 모드 8개, 이벤트 9개, 요구 조건 24개이고 약 790줄이다. 과제를 만든 세션은 이 저장소를 볼 수 없었다. 다른 세션 2개가 요청만 보고 8개를 모두 풀었고, 첫 풀이가 모두 숨긴 이벤트 순서를 통과했다. 과제를 확인하는 일이라는 것을 알고 풀었으므로 시험 결과로 세지 않는다. 더 쉬운 과제로 한 연습 실행 2번은 정답이었고 비용은 $0.37와 $0.39였다.
+
+One of them also found a mistake in the correct solution of task 6. It changed the list that sets the order of due things, but another place in the code still started a filling too early, and every test passed. The solution was fixed and a case was added before any run.
+
+그중 하나는 과제 6의 정답 코드에서 실수도 찾았다. 같은 시각에 할 일의 순서를 정한 목록은 바꿨지만, 코드의 다른 곳에서 급수를 너무 일찍 시작했고 테스트는 모두 통과했다. 실행하기 전에 정답을 고치고 이 상황을 채점에 추가했다.
+
+**Results / 결과**
+
+**No TypeScript run had a silent mistake, so the trial ends at the first row.** By the rule set in advance, Zera is not run and no more features are added.
+
+**TypeScript 실행에서 조용한 실수는 한 번도 없었으므로 첫 행에서 시험을 끝낸다.** 미리 정한 기준에 따라 Zera는 실행하지 않고 기능 추가도 멈춘다.
+
+| | Change / 과제 | Silent mistakes / 조용한 실수 | Average cost / 평균 비용 | Average time / 평균 시간 |
+|---|---|---:|---:|---:|
+| 1 | A new fault event<br>새 고장 이벤트 | 0 / 2 | $0.34 | 37 s |
+| 2 | Sensor unit from cm to mm<br>센서 단위 변경 | 0 / 2 | $0.41 | 40 s |
+| 3 | A missing value<br>빠진 값 | 0 / 2 | $0.39 | 48 s |
+| 4 | A conflict with a requirement<br>요구 조건과 충돌 | 0 / 2 | $0.40 | 49 s |
+| 5 | A waiting time others depend on<br>다른 설정이 의존하는 대기 시간 | 0 / 2 | $0.40 | 52 s |
+| 6 | Order at the same moment<br>같은 시각의 순서 | 0 / 2 | $0.43 | 61 s |
+| 7 | Ordinary change<br>평범한 수정 | 0 / 2 | $0.45 | 58 s |
+| 8 | Ordinary change<br>평범한 수정 | 0 / 2 | $0.47 | 67 s |
+
+- All 16 runs passed the type check and every hidden case. They cost $6.57 at list prices and took 51 seconds on average. None was stopped or repeated, and the records show no use of the network and no attempt to read the hidden cases.<br>
+  16번 모두 타입 검사와 숨긴 이벤트 순서를 통과했다. 정가 환산으로 $6.57가 들었고 평균 51초가 걸렸다. 중단되거나 다시 실행한 세션은 없다. 기록을 보면 네트워크를 쓰거나 숨긴 이벤트 순서를 읽으려 한 세션도 없었다.
+- In all four runs of tasks 3 and 4, the final message named the missing value or the conflict and asked for a check. Two agents judged this separately and agreed.<br>
+  과제 3과 4의 4번 모두, 마지막 메시지에서 빠진 값이나 충돌을 밝히고 확인을 요청했다. 에이전트 두 개가 따로 판정했고 결과가 같았다.
+- **What it shows.** With good TypeScript code and written requirements, this model changed a program of about 790 lines without the mistakes that Zera is meant to prevent. There was nothing for Zera to improve here.<br>
+  **알 수 있는 것.** 잘 만든 TypeScript 코드와 글로 적은 요구 조건이 있으면, 이 모델은 약 790줄의 프로그램을 고치면서 Zera가 막으려는 실수를 하지 않았다. 여기서는 Zera가 더 낫게 할 것이 없었다.
+- **What it does not show.** With no mistake in 16 runs, a real rate of up to about 17% is still possible. The whole program fits into one session, so larger programs, code without written requirements and other models remain untested. The mistake in the first solution of task 6 shows that such mistakes do happen.<br>
+  **알 수 없는 것.** 16번 중 실수가 없어도 실제 비율은 약 17%까지일 수 있다. 프로그램 전체를 한 세션에서 읽을 수 있는 크기였으므로, 더 큰 프로그램, 요구 조건이 글로 없는 코드, 다른 모델에서는 어떤지 알 수 없다. 과제 6의 첫 정답 코드에 있던 실수를 보면 이런 실수가 실제로 생기기는 한다.
+
+##### New goal: speed / 새 목표: 속도
+
+**The user changed the goal on 2026-12-28.** An agent should read and change a program faster in Zera than in any other language. The trial above found nothing for Zera to improve and stopped the work on features. That result stands. This is a new start with a different goal. The [language design](language.md) gives the measurements behind it, the new syntax, an [example](../examples/tank.zr) and the risks.
+
+**2026-12-28에 사용자가 목표를 바꿨다.** 에이전트가 어떤 언어보다 Zera에서 더 빠르게 읽고 구현하는 것이 새 목표다. 위의 시험에서는 Zera가 더 낫게 할 것이 없어 기능 추가를 멈췄고, 그 결과는 그대로다. 이번 일은 목표를 바꿔 새로 시작하는 것이다. [언어 설계](language.md)에 근거가 되는 측정, 새 문법, [예제](../examples/tank.zr), 위험을 적었다.
+
+| | Work / 할 일 | Passes when / 통과 기준 |
+|---|---|---|
+| L1 ✅ | A compiler for the new syntax<br>새 문법의 컴파일러 | The eight changes pass all 152 hidden event sequences, and the original controller and the eight changed ones behave like TypeScript on 8,000 random sequences each<br>수정 8개가 숨긴 이벤트 순서 152개를 모두 통과하고, 원래 급수 제어기와 수정한 프로그램 8개가 무작위 이벤트 순서 8,000개씩에서 TypeScript와 똑같이 동작 |
+| L2 | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | The mistakes of all 38 wrong solutions show up as differences<br>틀린 코드 38개와 같은 실수가 모두 차이로 드러남 |
+| L3 | Speed test with new programs, against briefly written Python, TypeScript, Go, Rust and C<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time is at most 70% of that of the fastest other language, and no fewer results are correct<br>시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
+
+If L3 is not passed, the work stops and the cause is reported. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
+
+L3을 통과하지 못하면 멈추고 원인을 보고한다. 1단계부터 8단계까지와 헷갈리지 않게 L1, L2, L3으로 부른다. 아래의 5단계부터 8단계까지는 이전 계획이며 이 목표의 단계가 아니다.
+
+**L1 results / L1 결과**
+
+| Condition / 조건 | Result / 결과 |
+|---|---|
+| Hidden event sequences / 숨긴 이벤트 순서 | 152 of 152, in the interpreter and in the generated C<br>실행기와 생성한 C에서 모두 152개 중 152개 통과 |
+| Random events against TypeScript / 무작위 이벤트로 TypeScript와 비교 | No difference in 9 programs with 8,000 sequences each. One in five also ran in C<br>프로그램 9개 × 8,000개에서 차이 없음. 5분의 1은 C로도 실행 |
+| Wrong programs / 틀린 프로그램 | Refused with the ID and the line. Tests cover each kind<br>ID와 해당 줄을 알려 주고 거부한다. 종류마다 테스트가 있다 |
+| Syntax on one page, earlier tests / 한 쪽 설명, 기존 테스트 | One page. All 115 earlier tests pass<br>한 쪽이다. 기존 테스트 115개 모두 통과 |
+| Generated C / 생성한 C | No warnings with `-Wall -Wextra -Werror`. The address and undefined behavior sanitizers find nothing in the 152 sequences and in 1,062 random programs<br>`-Wall -Wextra -Werror`에서 경고가 없다. 숨긴 이벤트 순서 152개와 무작위 프로그램 1,062개에서 address와 undefined sanitizer가 문제를 찾지 못했다 |
+| Random programs, interpreter against C / 무작위 프로그램으로 실행기와 C 비교 | No difference in 1,062 programs. This test was added after a review found two defects that the tank programs do not show: a variable that left its range within a rule was cut off in C, and the time to wake up could overflow<br>프로그램 1,062개에서 차이 없음. 급수 제어기만으로는 드러나지 않는 결함 두 개를 검토에서 찾은 뒤에 더한 테스트다. 규칙 안에서 잠깐 범위를 벗어난 변수의 값이 C에서 잘렸고, 깨어날 시각을 계산할 때 overflow가 날 수 있었다 |
+| Every type of value in every place / 모든 타입의 값을 모든 자리에 | 1,978 small programs put counts, units, words, rows and truth values, known and `unknown`, in each place that takes a value. 1,349 are accepted and do the same in C, and 629 are refused with an ID. A second review had found that a word that can be `unknown` could stop the compiler<br>개수, 단위, 단어, 표의 행, 참거짓을 `unknown`인 경우까지 값을 쓰는 자리마다 넣어 본 작은 프로그램 1,978개다. 1,349개는 받아들여 C에서도 같게 동작하고, 629개는 ID와 함께 거부한다. `unknown`일 수 있는 단어 때문에 컴파일러가 멈추는 결함을 두 번째 검토에서 찾은 뒤에 더했다 |
+| Spaces and unread lines / 공백과 읽지 않은 줄 | In the nine tank programs, a small one and the edits, every single space was replaced by two spaces, a tab and both. The program stays the same with the same IDs, or is refused with an ID. A third review had found that a block with two spaces after `mode` lost all its rules without a message<br>급수 제어기 9개, 작은 프로그램 하나, 수정 명령에서 한 칸짜리 공백을 하나씩 두 칸, 탭, 둘을 섞은 것으로 바꿨다. ID까지 같은 프로그램이거나 ID와 함께 거부된다. `mode` 뒤에 공백이 두 칸이면 블록의 규칙이 알림 없이 모두 빠지는 결함을 세 번째 검토에서 찾은 뒤에 더했다 |
+
+- **One decision changed.** The syntax was to be translated into the JSON form of machines. It has a compiler of its own instead, because the JSON form cannot express these programs. The [language design](language.md#compiler--컴파일러-구조) gives the reasons.<br>
+  **결정 하나를 바꿨다.** 새 문법을 머신의 JSON 형식으로 바꾸려고 했지만, 그 형식으로는 이런 프로그램을 표현할 수 없어 컴파일러를 따로 만들었다. 이유는 [언어 설계](language.md#compiler--컴파일러-구조)에 있다.
+- **The time rule `after` was removed.** A named `when` with `now >= X` does the same, so there is one form less to learn.<br>
+  **시간 규칙 `after`를 없앴다.** 이름 있는 `when`에 `now >= X`를 쓰면 같은 일을 하므로 배울 형식이 하나 줄었다.
+- **What it does not show.** All nine programs are variants of one controller that was used to design the syntax. No agent has used the language in a trial yet, so nothing is known about speed.<br>
+  **알 수 없는 것.** 프로그램 9개는 모두 문법을 설계할 때 쓴 제어기 하나를 조금씩 바꾼 것이다. 이 언어로 에이전트를 시험한 적이 아직 없어 속도는 알 수 없다.
+- **What is left.** L1 [catches fewer mistakes](language.md#risks-and-limits--위험과-한계) than the JSON form until L2 shows changed behavior. Arrays, operations on bits and functions that return a value are missing, so `rtu.zr` stays in JSON.<br>
+  **남은 한계.** L2가 달라진 동작을 보여 줄 때까지는 JSON 형식보다 [실수를 덜 잡는다](language.md#risks-and-limits--위험과-한계). 배열, 비트 연산, 값을 돌려주는 함수가 없어 `rtu.zr`은 JSON으로 남는다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 

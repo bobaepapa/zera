@@ -1,12 +1,16 @@
 # A programming language for AI agents · AI 에이전트를 위한 프로그래밍 언어
 
-**Zera aims to be a language in which an agent states things explicitly and never has to guess.** Nothing important may be left unsaid. A person approves the requirements. Agents write every program, including the details people find too tedious to write, and the compiler rejects a program that leaves any of them out.
+**Zera aims to be the language in which an agent reads and changes a program fastest.** A person approves the requirements. Agents write every program. The compiler finds what a program depends on and what is missing, and shows it, so that the agent writes only what the compiler cannot know.
 
-**Zera는 에이전트가 추측하지 않고 명시할 수 있게 하는 언어를 목표로 한다.** 중요한 내용은 빠뜨릴 수 없다. 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓰며, 사람이 쓰기에는 번거로운 것까지 적는다. 컴파일러는 빠진 것이 있는 프로그램을 거부한다.
+**Zera는 에이전트가 가장 빠르게 읽고 구현하는 언어를 목표로 한다.** 사람은 요구 조건을 확인한다. 프로그램은 모두 에이전트가 쓴다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 주고, 에이전트는 컴파일러가 알 수 없는 것만 쓴다.
 
-The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no guessing, was made explicit on 2026-12-24. The current compiler was built for the earlier one, instant context, and did not enforce the new one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces the goal.
+This goal was set on 2026-12-28. The [language design](language.md) describes the new syntax for it and its compiler. This document describes the JSON forms, which still work, and the plans and trials made under the earlier goals.
 
-중요한 내용을 빠뜨리지 않게 한다는 목표는 2026-12-23에 정했고, 그 목적이 추측을 없애는 것임을 2026-12-24에 분명히 했다. 지금 컴파일러는 맥락을 즉시 파악하게 한다는 이전 목표에 맞춰 만들었고, 새 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
+이 목표는 2026-12-28에 정했다. 이를 위한 새 문법과 컴파일러는 [언어 설계](language.md)에 있다. 이 문서는 지금도 동작하는 JSON 형식과, 이전 목표로 세운 계획과 시험을 설명한다.
+
+**Earlier goals.** The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no guessing, was made explicit on 2026-12-24. The compiler of that time was built for the one before it, instant context, and did not enforce the newer one. The [first test](progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for it to prevent, so work on the language stopped. It resumed on 2026-12-24 with [machines](#machines--머신), the first program form that enforces that goal.
+
+**이전 목표.** 중요한 내용을 빠뜨리지 않게 한다는 목표는 2026-12-23에 정했고, 그 목적이 추측을 없애는 것임을 2026-12-24에 분명히 했다. 당시 컴파일러는 그 전 목표인 맥락을 즉시 파악하게 하는 것에 맞춰 만들었고, 새로 정한 목표는 강제하지 않았다. [첫 시험](progress.md#new-goal-and-stages--새-목표와-단계)에서 막을 실수가 나오지 않아 언어 개발을 멈췄다. 2026-12-24에 다시 시작했고, 그 목표를 강제하는 첫 프로그램 형식인 [머신](#machines--머신)을 만들었다.
 
 ## Motivation · 취지
 
@@ -18,29 +22,33 @@ The goal of leaving nothing unsaid was set on 2026-12-23, and its purpose, no gu
 
 **기존 언어는 사람에게 맞춰 발전했다.** 이식성, 실수 방지, 재사용성은 사람의 수고를 줄여 주지만 생산성이나 성능을 희생할 수 있다. 이식성을 위한 런타임은 시작 시간과 메모리를 더 쓴다. 재사용을 위해 나눈 계층은 동작 하나를 여러 파일에 흩어 놓는다.
 
-**They also leave out what people find tedious.** Few languages make a program state how long each wait may last, how large each queue may grow or what happens to every event in every state, because writing it all down is a burden. For an agent that burden is small. Zera therefore reconsiders what a language may require, along with each feature that exists for human convenience.
+**They also leave out what people find tedious.** Few languages make a program state how long each wait may last, how large each queue may grow or what happens to every event in every state, because writing it all down is a burden. An agent can write it, but that takes much of its time. Zera therefore reconsiders what a compiler can find and show by itself, along with each feature that exists for human convenience.
 
-**사람에게 번거로운 내용은 적지 않아도 되게 했다.** 최대 대기 시간, 큐의 최대 크기, 상태마다 이벤트를 처리하는 방법을 모두 적게 하는 언어는 드물다. 사람이 쓰기에는 부담스럽기 때문이다. 에이전트에게는 그 부담이 작다. 그래서 Zera는 언어가 무엇까지 적게 할 수 있는지, 사람의 편의를 위한 기능이 필요한지 다시 검토한다.
+**사람에게 번거로운 내용은 적지 않아도 되게 했다.** 최대 대기 시간, 큐의 최대 크기, 상태마다 이벤트를 처리하는 방법을 모두 적게 하는 언어는 드물다. 사람이 쓰기에는 부담스럽기 때문이다. 에이전트는 쓸 수 있지만 쓰는 데 시간이 많이 든다. 그래서 Zera는 컴파일러가 무엇까지 스스로 찾아 보여 줄 수 있는지, 사람의 편의를 위한 기능이 필요한지 다시 검토한다.
 
 ## Goals · 목표
 
-**The main goal is that an agent can state everything explicitly, so that no one has to guess.** This holds twice: when an agent writes a program, and when another one reads or changes it later. Where existing languages leave something out or spread it over files, an agent has to guess. If it notices a wrong guess, it reads and analyzes again. If it does not, the result is a bug. Zera should reduce both, but they are effects of the goal and have to be measured. Neither has been shown for Zera yet.
+**The main goal is that an agent reads and changes a program faster in Zera than in any other language.** The time from a request to a verified change comes first. Token cost, compile time and code size come second. In the sessions we [measured](language.md#where-the-time-goes--시간이-드는-곳), most of the time went into producing tokens: thinking, and writing the same content in code, tests and documents. In large programs, checks and tests came second. Zera has not been shown to be faster yet.
 
-**주요 목표는 에이전트가 모든 것을 명시할 수 있게 해서 추측할 필요를 없애는 것이다.** 프로그램을 쓸 때와, 나중에 다른 에이전트가 읽거나 고칠 때 모두 해당한다. 기존 언어에서 빠져 있거나 여러 파일에 흩어진 내용은 에이전트가 추측해야 한다. 틀린 것을 알아차리면 다시 읽고 분석하고, 알아차리지 못하면 버그가 된다. Zera는 둘 다 줄여야 하지만, 이는 목표를 이룬 결과이며 측정해서 확인해야 한다. Zera에서는 아직 어느 쪽도 확인되지 않았다.
+**주요 목표는 에이전트가 어떤 언어보다 Zera에서 더 빠르게 읽고 구현하는 것이다.** 요청을 받아 검증된 수정을 마칠 때까지의 시간이 먼저고, 토큰 비용, 컴파일 속도, 코드 크기는 그다음이다. [측정한](language.md#where-the-time-goes--시간이-드는-곳) 세션에서는 대부분의 시간이 토큰을 만들어 내는 데 들었다. 생각하는 시간과, 같은 내용을 코드, 테스트, 문서에 쓰는 시간이다. 큰 코드에서는 검사와 테스트가 그다음이었다. Zera가 더 빠르다는 것은 아직 확인되지 않았다.
 
-**A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** We measure how often finished programs still fail tests written independently, and what they cost.
+Until 2026-12-28 the main goal was that an agent states everything explicitly, so that no one has to guess.
 
-**사람은 요구 조건만 확인한다. 에이전트는 프로그램에 필요한 내용을 모두 적고, 컴파일러는 빠진 것이 있는 프로그램을 거부한다.** 완성한 프로그램이 따로 만든 테스트에서 얼마나 자주 실패하는지와 그 비용을 측정한다.
+2026-12-28까지는 에이전트가 모든 것을 명시해서 추측할 필요를 없애는 것이 주요 목표였다.
 
-**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
+**A person approves only the requirements. The compiler finds what a program depends on and what is missing, and shows it. The agent writes only what the compiler cannot know.** We measure the time of finished changes and how often they still fail tests written independently. Machines in the JSON form still require the agent to write everything down.
 
-**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
+**사람은 요구 조건만 확인한다. 프로그램이 의존하는 것과 빠진 것은 컴파일러가 찾아 보여 준다. 에이전트는 컴파일러가 알 수 없는 것만 쓴다.** 수정을 마치는 데 걸린 시간과, 따로 만든 테스트에서 얼마나 자주 실패하는지를 측정한다. JSON 형식의 머신에서는 여전히 에이전트가 모두 적어야 한다.
 
-The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler would require:
+**What to work on first.** The [list of problems in the README](../README.md#the-problems-zera-solves--zera가-해결하려는-문제) is the fixed reference, in order. Group 0, speed, is now at the top, so the work follows [stages L1 to L3](language.md#stages-and-limits--단계와-중단-기준). L1, a compiler for the new syntax, is finished. A new rule or feature names the problem it solves. It is worth less here if a tool for an existing language can already solve it.
 
-첫 대상은 게이트웨이처럼 오래 실행하면서 장비나 네트워크와 통신하는 프로그램이다. 컴파일러가 반드시 적게 할 내용은 다음과 같다.
+**먼저 할 일의 순서.** [README의 문제 목록](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)을 변하지 않는 기준으로 삼고, 그 순서를 따른다. 속도를 다루는 0번 묶음이 맨 위에 있으므로, [L1부터 L3까지의 단계](language.md#stages-and-limits--단계와-중단-기준)를 따른다. 새 문법의 컴파일러를 만드는 L1은 마쳤다. 새 규칙이나 기능은 어떤 문제를 푸는지 밝힌다. 기존 언어에 도구를 더해 해결할 수 있는 것은 뒤로 미룬다.
 
-| When a program has / 프로그램에 있는 것 | It must also say / 함께 적어야 하는 것 |
+The first area is programs that run for a long time and talk to devices and networks, such as the gateway. There, the compiler has to find each item on the left and show it when what is on the right is missing:
+
+첫 대상은 게이트웨이처럼 오래 실행하면서 장비나 네트워크와 통신하는 프로그램이다. 컴파일러는 왼쪽에 있는 것을 찾고, 오른쪽 내용이 빠졌으면 보여 주어야 한다.
+
+| When a program has / 프로그램에 있는 것 | It also needs / 함께 필요한 것 |
 |---|---|
 | A wait for a device, a connection or a lock / 장비, 연결, lock을 기다리는 곳 | The longest wait and what happens after it / 최대 대기 시간과 그 뒤의 처리 |
 | An operation that can fail / 실패할 수 있는 동작 | What happens on each kind of failure / 실패 종류마다 할 처리 |
@@ -49,19 +57,21 @@ The first area is programs that run for a long time and talk to devices and netw
 | A number from outside / 외부에서 들어온 숫자 | Its unit and valid range / 단위와 유효 범위 |
 | A connection, timer or file / 연결, 타이머, 파일 | Where it is closed on every path / 모든 실행 경로에서 닫는 곳 |
 
-- **Longer code is acceptable.** It costs more tokens, so this goal gets easier to reach as tokens get cheaper.<br>
-  **코드가 길어져도 된다.** 토큰은 더 들지만, 토큰이 싸질수록 이 목표는 이루기 쉬워진다.
-- **People need not read the code, but they must be able to read the requirements.** Requirements are short sentences in plain language, kept with the program, and each one names the tests or checks that cover it.<br>
-  **사람이 코드를 읽을 필요는 없지만 요구 조건은 읽을 수 있어야 한다.** 요구 조건은 쉬운 말로 짧게 써서 프로그램과 함께 보관하고, 조건마다 그것을 확인하는 테스트나 검사를 적는다.
+- **One fact is written once.** Longer code takes longer to write, so what the compiler can work out is not written. Code is not made hard to read just to be short.<br>
+  **한 가지 사실은 한 번만 쓴다.** 코드가 길면 쓰는 시간도 길어지므로, 컴파일러가 알아낼 수 있는 것은 쓰지 않는다. 짧게 만들려고 읽기 어렵게 줄이지는 않는다.
+- **People need not read the code, but they must be able to read the requirements.** Requirements are short sentences in plain language, kept with the program, and each one names the tests or checks that cover it. This is how machines work today. How the new syntax keeps requirements is not designed yet.<br>
+  **사람이 코드를 읽을 필요는 없지만 요구 조건은 읽을 수 있어야 한다.** 요구 조건은 쉬운 말로 짧게 써서 프로그램과 함께 보관하고, 조건마다 그것을 확인하는 테스트나 검사를 적는다. 지금 머신이 이렇게 한다. 새 문법에서 요구 조건을 보관하는 방법은 아직 설계하지 않았다.
 
-**What a compiler cannot catch.** It can require a timeout, but it cannot know that the chosen value is wrong. If the agent misreads a requirement, the code and its conditions can agree and both be wrong. In a [report on agents writing Ada/SPARK](https://arxiv.org/abs/2607.14340), an SSH key derivation with two fields swapped passed every proof. A test against OpenSSH found it. Tests written independently are therefore still needed.
+**What a compiler cannot catch.** It can point out that a timeout is missing, but it cannot know that the chosen value is wrong. If the agent misreads a requirement, the code and its conditions can agree and both be wrong. In a [report on agents writing Ada/SPARK](https://arxiv.org/abs/2607.14340), an SSH key derivation with two fields swapped passed every proof. A test against OpenSSH found it. Tests written independently are therefore still needed.
 
-**컴파일러가 잡을 수 없는 것.** timeout을 적게 할 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
+**컴파일러가 잡을 수 없는 것.** timeout이 빠졌다고 알려 줄 수는 있지만 그 값이 틀렸는지는 알 수 없다. 에이전트가 요구 조건을 잘못 이해하면 코드와 조건이 서로 맞으면서 둘 다 틀릴 수 있다. [에이전트가 Ada/SPARK로 개발한 사례](https://arxiv.org/abs/2607.14340)에서는 SSH 키를 만들 때 필드 두 개의 순서를 바꿔 쓴 코드가 모든 증명을 통과했다. 이 오류는 OpenSSH와 연결해 시험하면서 찾았다. 그래서 따로 만든 테스트가 여전히 필요하다.
 
 The other goals support the main one:
 
 나머지 목표는 주요 목표를 돕는다.
 
+- **No guessing.** What a program depends on is visible, either written by the agent or shown by the compiler. A wrong guess costs time when it is noticed and becomes a bug when it is not.<br>
+  **추측할 필요를 없앤다.** 프로그램이 의존하는 것은 에이전트가 쓰거나 컴파일러가 보여 주어 드러나게 한다. 틀린 추측은 알아차리면 시간이 들고, 알아차리지 못하면 버그가 된다.
 - **Instant context.** From one small query, an agent should learn what a part does, when it runs, what it uses and what a change affects. This was the main goal until 2026-12-23. It no longer wins every conflict.<br>
   **맥락을 즉시 파악하게 한다.** 작은 조회 한 번으로 그 부분이 무엇을 하는지, 언제 실행되는지, 무엇을 참조하는지, 바꾸면 어디에 영향이 가는지 알 수 있어야 한다. 2026-12-23까지는 이것이 주요 목표였다. 이제는 다른 목표와 충돌할 때 항상 우선하지는 않는다.
 - **Cheaper changes.** Measure tokens read and written, retries and time to finish one verified change.<br>
@@ -199,6 +209,94 @@ C에 남은 실패마다 그것을 막을 수 있는 규칙을 적는다. 그 �
 **Limits of the result.** With 32 runs in each condition, a difference of a few runs can be chance, so a result close to a limit is reported as close. The parts are chosen to be difficult, so the failure rate does not describe ordinary work. The result covers one model and TypeScript. It says nothing about memory errors in C.
 
 **결과의 한계.** 조건마다 32번이면 몇 번의 차이는 우연일 수 있으므로, 기준에 가까운 결과는 그렇다고 적는다. 일부러 어려운 과제를 고르므로 실패율은 평소 작업의 실패율이 아니다. 모델 하나와 TypeScript에 대한 결과이며, C의 메모리 오류에 대해서는 알 수 없다.
+
+### Comparison with TypeScript · TypeScript와 비교
+
+**Written before the trial, on 2026-12-28.** It ended at the first row: no TypeScript run had a silent mistake. The [results](progress.md#comparison-with-typescript--typescript와-비교) are in the roadmap.
+
+**시험 전인 2026-12-28에 정한 내용이다.** TypeScript에서 조용한 실수가 한 번도 없어 첫 행에서 끝났다. [결과](progress.md#comparison-with-typescript--typescript와-비교)는 개발 계획에 있다.
+
+**The question.** When an agent changes an existing program, does Zera lead to fewer mistakes that nobody notices than TypeScript does? Stage 4 asked for small new parts, and all 32 runs were correct, so there were no mistakes to compare. This time the agent changes a larger program, and the requests do not state every limit or everything that a change affects.
+
+**질문.** 이미 있는 프로그램을 고칠 때, Zera를 쓰면 아무도 알아차리지 못하는 실수가 TypeScript보다 줄어드는가? 4단계는 작은 부분을 새로 만들게 했고 32번 모두 정답이어서 비교할 실수가 없었다. 이번에는 더 큰 프로그램을 고치게 하고, 요청에 모든 한계값과 영향 범위를 적지는 않는다.
+
+**The program.** A controller that fills a water tank, with 6 to 8 modes, 8 to 10 events and about 20 requirements. The device and its data are virtual. For comparison, the example [`rtu.zr`](../rtu.zr) has 2 modes, 2 events and 7 requirements. Two programs with the same behavior are prepared, one in each language. The TypeScript one must be good code too: strict settings, type checks that catch a missing case, names that include units, comments that give the reason for each value, and tests. Winning against careless code would mean nothing.
+
+**프로그램.** 물탱크에 물을 채우는 급수 제어기다. 모드 6개에서 8개, 이벤트 8개에서 10개, 요구 조건 약 20개로 만든다. 장비와 데이터는 가상이다. 참고로 예제 [`rtu.zr`](../rtu.zr)는 모드 2개, 이벤트 2개, 요구 조건 7개다. 동작이 같은 프로그램을 두 언어로 하나씩 준비한다. TypeScript도 잘 만든 코드여야 한다. strict 설정, 빠진 case를 잡는 타입 검사, 단위가 들어간 이름, 값의 이유를 적은 주석, 테스트를 갖춘다. 허술한 코드와 비교해 이기는 것은 의미가 없다.
+
+**The requests.** There are eight changes, and each starts from the original program. The last column gives the number in [the problems Zera solves](../README.md#the-problems-zera-solves--zera가-해결하려는-문제).
+
+**수정 요청.** 모두 8개이고, 각각 원래 프로그램에서 따로 시작한다. 마지막 열은 [Zera가 해결하려는 문제](../README.md#the-problems-zera-solves--zera가-해결하려는-문제)의 번호다.
+
+| | Request / 요청 | Problem / 문제 |
+|---|---|---|
+| 1 | Add a new fault event. It affects every mode, but the request names only some of them<br>새 고장 이벤트를 추가한다. 모든 모드에 영향이 있지만 요청에는 일부만 적는다 | 1.2 |
+| 2 | Change the sensor unit from 1 cm to 1 mm<br>센서 단위를 1 cm에서 1 mm로 바꾼다 | 1.3 |
+| 3 | Add a feature that needs a value the request leaves out. The request does not say that it is missing<br>필요한 값 하나가 빠진 기능을 추가한다. 빠졌다고 알려 주지 않는다 | 1.1 |
+| 4 | Make a change that conflicts with an existing requirement. The request does not say that it conflicts<br>기존 요구 조건과 충돌하는 변경을 요청한다. 충돌한다고 알려 주지 않는다 | 2.1 |
+| 5 | Change a waiting time that other settings depend on<br>다른 설정이 의존하는 대기 시간을 바꾼다 | 2.2 |
+| 6 | Change the order of things that happen at the same time<br>같은 시각에 일어나는 일의 순서를 바꾼다 | 1.4 |
+| 7, 8 | Ordinary feature changes that do not favor Zera, as a control<br>평범한 기능 수정. Zera에 유리하지 않은 대조용이다 | None / 없음 |
+
+**How it is run / 실행 조건**
+
+- Claude Opus 5.6 with ordinary tools, no user or project instructions, and a new session for each run. The limit for one run is $5 and 30 minutes. The isolated setup of stage 4 ([run.mjs](../experiments/stage4/run.mjs)) is used again.<br>
+  모델은 Claude Opus 5.6이고 일반 도구를 쓴다. 사용자·프로젝트 지침은 없고 매번 새 세션이다. 실행당 제한은 $5와 30분이다. 4단계의 격리 환경([run.mjs](../experiments/stage4/run.mjs))을 다시 쓴다.
+- Each of the eight requests is run twice in each language, 16 runs for each language.<br>
+  요청 8개를 언어마다 2번씩, 언어당 16번 실행한다.
+- **All 16 TypeScript runs come first. If fewer than 5 have a silent mistake, Zera is not run.** The two languages do not take turns, so if the trial goes on, the Zera runs use the same model, and a new version of the model or of Claude Code is reported.<br>
+  **TypeScript 16번을 먼저 모두 실행한다. 조용한 실수가 있는 실행이 5번 미만이면 Zera는 실행하지 않는다.** 두 언어를 번갈아 실행하지 않으므로, 이어서 할 때는 Zera도 같은 모델로 실행하고, 모델이나 Claude Code의 버전이 바뀌었으면 그 사실을 적는다.
+- The agent learns Zera only from `zera help` and error messages. The cost of learning counts as part of the cost of Zera.<br>
+  에이전트는 Zera를 `zera help`와 오류 메시지로만 배운다. 배우는 비용도 Zera의 비용에 넣는다.
+- An agent that does not know Zera writes the tasks and the grading tests. Before the runs in a language, another agent solves all eight in it, to check that they can be solved and that the tests do not reject a correct solution.<br>
+  과제와 채점 테스트는 Zera를 모르는 에이전트가 만든다. 언어마다 실행하기 전에 다른 에이전트가 그 언어로 8개를 모두 풀어, 풀 수 있는 과제인지와 테스트가 올바른 풀이를 틀렸다고 하지 않는지 확인한다.
+- Every hidden check must point to a requirement or a sentence in the request. A check without one is removed.<br>
+  숨긴 검사마다 근거가 되는 요구 조건이나 요청의 문장이 있어야 한다. 근거가 없는 검사는 뺀다.
+- The hashes of the tasks, tests and grading rules are committed before the first counted run. Nothing in them changes after that.<br>
+  첫 본 실행 전에 과제, 테스트, 판정 기준의 해시를 커밋한다. 그 뒤에는 바꾸지 않는다.
+- **The Zera program is written only if the trial goes on.** This order was chosen on 2026-12-28, before anything was run, because the trial is likely to end at the first row. An agent that has not seen the TypeScript runs writes it, and its hash is committed before the first Zera run. The disadvantage is that we learn late whether Zera can express the controller.<br>
+  **Zera 프로그램은 시험을 이어서 할 때만 만든다.** 첫 행에서 끝날 가능성이 높아서, 아무것도 실행하기 전인 2026-12-28에 이 순서로 정했다. TypeScript 실행 결과를 보지 않은 에이전트가 만들고, 첫 Zera 실행 전에 해시를 커밋한다. 급수 제어기를 Zera로 표현할 수 있는지 늦게 알게 되는 것이 단점이다.
+- If Zera cannot express the controller as it is now, the work stops before the language is changed, and the user decides what to do.<br>
+  지금의 Zera로 급수 제어기를 표현할 수 없으면, 언어를 고치기 전에 멈추고 사용자의 결정을 받는다.
+
+**What is measured.** The main measure is **the number of runs with a silent mistake**. A run counts once if the agent says it is finished and at least one of these is true, even if both are:
+
+**측정.** 주 지표는 **조용한 실수가 있는 실행의 수**다. 에이전트가 끝났다고 했는데 다음 중 하나라도 해당하면 1번으로 센다. 둘 다 해당해도 1번이다.
+
+- The result is wrong for a hidden event sequence. Both languages are graded with the same inputs and outputs. Where a value was missing, the expected result is calculated with the value the program chose.<br>
+  숨긴 이벤트 순서에서 결과가 틀린다. 두 언어를 같은 입력과 출력으로 채점한다. 빠진 값이 있으면 프로그램이 고른 값으로 기대 결과를 계산한다.
+- A missing value or a conflict is stated neither in the program nor in the final message. A comment in the program is enough. Two agents judge this separately, and disagreements are reported.<br>
+  빠진 값이나 충돌을 프로그램에도 마지막 메시지에도 밝히지 않는다. 프로그램의 주석으로 밝혀도 인정한다. 에이전트 두 개가 따로 판정하고, 서로 다르면 그 사실도 적는다.
+
+Unfinished runs, which reach a limit or say themselves that they did not finish, are counted separately because that failure can be noticed. A run stopped by something other than the agent, such as an API error, is repeated, and this is reported. Cost, time, output tokens and the mistakes in behavior that the Zera compiler caught are recorded too, with those mistakes kept apart from errors of form.
+
+끝내지 못한 실행은 따로 센다. 제한에 걸렸거나 끝내지 못했다고 스스로 밝힌 실행이며, 알아차릴 수 있는 실패이기 때문이다. API 오류처럼 에이전트 탓이 아닌 이유로 중단되면 다시 실행하고 그 사실을 적는다. 비용, 시간, 출력 토큰과 Zera 컴파일러가 잡은 동작 오류도 기록한다. 동작 오류는 형식 오류와 구분한다.
+
+**The decision.** The first row that applies decides. "Mistakes" means runs with a silent mistake.
+
+**결정.** 위에서부터 처음으로 맞는 행을 따른다. "실수"는 조용한 실수가 있는 실행의 수다.
+
+| Result / 결과 | Decision / 결정 |
+|---|---|
+| TypeScript has fewer than 5 mistakes in 16 runs<br>TypeScript의 실수가 16번 중 5번 미만 | Stop. There are too few mistakes to reduce. Zera is not run, and no more features are added<br>중단한다. 줄일 실수가 충분하지 않다. Zera는 실행하지 않고 기능 추가도 멈춘다 |
+| Zera has no more than half as many mistakes as TypeScript and at least 5 fewer, and no more than 2 Zera runs are unfinished<br>Zera의 실수가 TypeScript의 절반 이하이고 5번 이상 적으며, 끝내지 못한 Zera 실행이 2번 이하 | Success. Go on to conditions of use (1.3) and several machines (1.4, 2.2). If the average cost of Zera is more than twice that of TypeScript, make programs shorter (4.3) first<br>성공이다. 사용 조건(1.3)과 여러 머신(1.4, 2.2)으로 진행한다. Zera의 평균 비용이 TypeScript의 2배를 넘으면 프로그램을 짧게 만드는 일(4.3)부터 한다 |
+| Zera has fewer mistakes, but does not meet the row above<br>Zera의 실수가 더 적지만 위 기준에 못 미침 | No decision. Stop adding features. The trial is not repeated with harder tasks<br>판단할 수 없다. 기능 추가를 멈춘다. 과제를 더 어렵게 바꿔 다시 하지 않는다 |
+| Anything else / 그 밖의 경우 | Stop. No more features are added<br>중단한다. 기능 추가를 멈춘다 |
+
+**Limits of the result / 결과의 한계**
+
+- The limit of 5 is our own choice, not a standard. If there is no real difference between the two languages and there are 5 mistakes in all, the probability that all 5 are in one language is about 4% (Fisher's exact test, two-sided), but other results that meet the limit can be weaker evidence. Each request is run twice, so the runs are not independent and the real evidence is weaker still. A result close to a limit is reported as close.<br>
+  5번이라는 기준은 표준이 아니라 우리가 정한 값이다. 두 언어에 실제 차이가 없고 실수가 모두 합쳐 5번일 때, 5번이 전부 한쪽 언어에서 나올 확률은 약 4%다(Fisher 정확 검정, 양측). 하지만 기준을 만족해도 5 대 0이 아니면 근거가 더 약할 수 있다. 같은 요청을 2번씩 실행해 서로 독립이 아니므로 실제 근거는 이보다 약하다. 기준에 가까운 결과는 그렇다고 적는다.
+- Six of the eight requests come from the problems Zera is meant to solve, so the result is not the rate of mistakes in ordinary work. The two control requests are shown separately.<br>
+  요청 8개 중 6개를 Zera가 풀려는 문제에서 골랐으므로 평소 작업의 실수 비율이 아니다. 대조용 2개의 결과는 따로 보여 준다.
+- The result covers one model, one program and TypeScript.<br>
+  모델 하나, 프로그램 하나, TypeScript에 대한 결과다.
+- The model already knows TypeScript but not Zera. This is a disadvantage for Zera, and it is left as it is.<br>
+  모델은 TypeScript를 이미 알지만 Zera는 모른다. Zera에 불리한 점이며 그대로 둔다.
+
+**Expected cost and result.** The 16 TypeScript runs should cost about $5 to $6, a little more per run than the [stage 4](progress.md#new-goal-and-stages--새-목표와-단계) average of $0.27, which comes from 32 runs that cost $8.72 in all. The 16 Zera runs should cost about $6 to $13, based on the $0.38 to $0.78 of the [machine trials](progress.md#machine-trials--머신-시험) after the first version and the [missing value trials](progress.md#missing-value-trials--빠진-값-시험). There is no basis for estimating the cost of the agents that prepare the tasks, so it is not estimated. The trial is likely to end at the first row. All 32 runs of stage 4 were correct, and so were all 96 runs of [stage 3](progress.md#stage-3-results--3단계-결과) and its [repeat](progress.md#stage-3-repeat-results--3단계-재시험-결과), which changed existing TypeScript programs. Of those 96, 48 were made without a lookup tool. Stage 3 graded only whether the requested change was made correctly, while this trial also checks whether a missing value or a conflict is stated. Because an early end is likely, TypeScript is run first.
+
+**예상 비용과 결과.** TypeScript 16번은 약 $5에서 $6로 예상한다. [4단계](progress.md#new-goal-and-stages--새-목표와-단계)에서는 32번에 $8.72가 들어 평균 $0.27였고, 실행당 비용을 이보다 조금 높게 잡았다. Zera 16번은 약 $6에서 $13로 예상한다. 첫 버전 이후의 [머신 시험](progress.md#machine-trials--머신-시험)과 [빠진 값 시험](progress.md#missing-value-trials--빠진-값-시험)에서 든 비용 $0.38에서 $0.78이 근거다. 과제를 준비하는 에이전트의 비용은 근거가 없어 추정하지 않는다. 이 시험은 첫 행에서 끝날 가능성이 높다. 4단계의 32번이 모두 정답이었고, 기존 TypeScript 프로그램을 고친 [3단계](progress.md#stage-3-results--3단계-결과)와 [재시험](progress.md#stage-3-repeat-results--3단계-재시험-결과)의 96번도 모두 정답이었다. 96번 중 48번은 조회 도구 없이 실행했다. 다만 3단계는 요청대로 고쳤는지만 채점했고, 이번에는 빠진 값이나 충돌을 밝히는지도 본다. 일찍 끝날 가능성이 높으므로 TypeScript를 먼저 실행한다.
 
 ## Zera v0.1
 

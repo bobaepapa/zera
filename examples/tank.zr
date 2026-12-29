@@ -1,0 +1,183 @@
+# Keeps a water tank filled, and stops with an alarm when something is wrong.
+
+travel_limit   = 20s                     # chosen: the valve needs about 8s
+rest_time      = 3 * travel_limit        # lets the valve drive cool down
+open_limit     = 4h                      # chosen: the longest filling takes less than 3h 40min
+level_timeout  = 90s                     # chosen: the sensor sends every 25s, two may be lost
+jump_limit     = 50cm                    # chosen: more than can change within level_timeout
+overflow_level = 380cm                   # chosen: 20cm below the rim
+low_level      = 120cm                   # chosen: worth a movement of the valve
+start_target   = 300cm                   # chosen: three quarters of the tank
+lowest_target  = low_level + 30cm        # a filling is never very short
+fastest_inflow = 2cm/min
+highest_target = overflow_level - fastest_inflow * level_timeout  # no overflow while the sensor is silent
+lowest_flow    = 50dL/min                # chosen: less is a dripping supply
+flow_check     = 15s                     # chosen: the pipe needs up to 10s to fill
+retry_wait     = 2 * rest_time           # lets the supply recover
+attempt_limit  = 3                       # chosen: more attempts only wear the valve
+rise_check     = 5 * level_timeout       # several measurements lie within it
+least_rise     = 2cm                     # chosen: more than the waves
+report_every   = 1h                      # chosen: enough to follow the use of water
+
+event level(0..400cm)
+event flow(0..2000dL/min)
+event valve_opened
+event valve_closed
+event leak(wet|dry)
+event switch(auto|manual)
+event button(open|close)
+event target(0..400cm)
+event ack
+
+output valve(open|close)
+output target(cm)
+output report(cm, L)
+signal alarm[Alarm]: on|off = off
+signal horn: on|off = off
+signal mode
+
+table Alarm:     stops  cause            # cause: is it still there?
+  overflow       true   overflowing
+  leak           true   leaking
+  no_level       true   level == unknown
+  valve_stuck    true   false
+  open_too_long  true   false
+  no_flow        true   false
+  no_rise        true   false
+  level_jump     false  false
+
+var level: cm or unknown = unknown       # last accepted measurement
+var measured = now                       # when it was accepted
+var overflowing = false                  # what it showed, also after the level is unknown
+var leaking = false
+var rate = 0dL/min
+var reported = 0L                        # total(rate) at the last report
+var goal = start_target
+var position: auto|manual = auto
+var last: open|close = close             # last valve command
+var sent = now                           # when it was sent
+var done = false                         # the valve has confirmed it
+var attempt = 0
+var level_then: cm or unknown = unknown  # level at the last rise check
+
+closed = last == close and done
+rested = last == close and now >= sent + rest_time
+
+def send(command):
+  valve(command)
+  last = command
+  sent = now
+  done = false
+
+def shut():
+  if last == open: send(close)
+
+def alert(a):
+  if alarm[a] == on: return
+  alarm[a] = on
+  horn = on
+  if a.stops:
+    shut()
+    go fault
+
+def begin(n):
+  attempt = n
+  send(open)
+  go opening
+
+def fail(a):
+  if attempt == attempt_limit: alert(a)
+  else:
+    shut()
+    go waiting
+
+def finish():
+  shut()
+  if closed: go idle
+  else: go closing
+
+def resume():                            # leaves fault or manual
+  if not closed: send(close)
+  if position == manual: go manual
+  elif closed and level != unknown: go idle
+  else: go starting
+
+order: silent, stuck, too_long, dry, flat, retry, refill, reporting
+
+on start:
+  send(close)
+  go starting
+
+every mode:
+  on level(new):
+    if level != unknown and abs(new - level) > jump_limit:
+      alert(level_jump)
+      return
+    level = new
+    measured = now
+    overflowing = level >= overflow_level
+    if overflowing: alert(overflow)
+  on flow(new): rate = new
+  on valve_opened:
+    if last == open: done = true
+  on valve_closed:
+    if last == close: done = true
+  on leak(new):
+    leaking = new == wet
+    if leaking: alert(leak)
+  on switch(new):
+    position = new
+    if mode == fault: return
+    if new == manual: go manual
+    elif mode == manual: resume()
+  on target(new):
+    goal = clamp(new, lowest_target, highest_target)
+    target(goal)
+  on ack:
+    for a in Alarm:
+      if alarm[a] == on and not a.cause: alarm[a] = off
+    horn = off
+    if mode == fault and not any(alarm[a] == on and a.stops for a in Alarm): resume()
+  silent: when now >= measured + level_timeout:
+    level = unknown
+    alert(no_level)
+  stuck: when not done and now >= sent + travel_limit:
+    if mode == opening: fail(valve_stuck)
+    else: alert(valve_stuck)
+  too_long: when last == open and now >= sent + open_limit: alert(open_too_long)
+  reporting: every report_every:
+    report(-1cm if level == unknown else level, total(rate) - reported)
+    reported = total(rate)
+
+mode starting:
+  when closed and level != unknown: go idle
+
+mode idle:
+  refill: when level <= low_level and rested: begin(1)
+
+mode opening, filling, waiting:
+  when level >= goal: finish()
+
+mode opening:
+  when done:
+    level_then = level
+    go filling
+
+mode filling:
+  dry: when rate < lowest_flow for flow_check: fail(no_flow)
+  flat: every rise_check:
+    if level < level_then + least_rise: alert(no_rise)
+    level_then = level
+
+mode waiting:
+  retry: when now >= entered + retry_wait: begin(attempt + 1)
+
+mode closing:
+  when closed: go idle
+
+mode manual:
+  on button(action):
+    if action == close: shut()
+    elif rested: send(open)
+
+mode fault                               # only the rules of every mode

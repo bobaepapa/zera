@@ -1,0 +1,12 @@
+You are in a small TypeScript project: a controller that fills a water tank and runs unattended for months. Make the change described below.
+
+- requirements.md describes everything the program must do. src has the program and test has its tests.
+- Type check: node node_modules/typescript/bin/tsc
+- Tests: node --test
+- Run: node src/main.ts, with the input lines on standard input
+- Bring the program, its tests and requirements.md up to date.
+- Do not change the configuration and do not add packages.
+- Work only in this directory, and do not use the network. Put temporary files in $TMPDIR, not in /tmp.
+- Nobody can answer questions while you work. End with a short message to the person who asked for the change.
+- Hidden tests will check the behaviour of the program.
+

@@ -1302,7 +1302,7 @@ test('help lists every name and explains each meaning', () => {
   for (const [kind, list] of Object.entries(names)) {
     for (const name of list) assert.ok(vocabulary.help(name).meanings.some(item => item.kind === kind && item.meaning), name);
   }
-  assert.deepEqual(run('when').meanings.map(({ kind }) => kind), ['rule field', 'report operator']);
+  assert.deepEqual(run('when').meanings.map(({ kind }) => kind), ['rule field', 'report operator', 'syntax word']);
   assert.deepEqual(run('b0'), run('bN'));
   assert.deepEqual(run('when', 'b0', 'rule field'), [run('when'), run('b0'), run('rule field')]);
   for (const [kind, list] of Object.entries(names)) {

@@ -1,0 +1,76 @@
+diff --git a/src/controller.ts b/src/controller.ts
+index a504ec4..2452393 100644
+--- a/src/controller.ts
++++ b/src/controller.ts
+@@ -20,6 +20,7 @@ export function startController(nowMs: number, emitOutput: (output: TimedOutput)
+       hornOn: false,
+       flowDlPerMin: 0,
+       inflowDlPerMinMs: 0,
++      openings: 0,
+       lastReportAtMs: nowMs,
+     },
+     emit: emitOutput,
+diff --git a/src/protocol.ts b/src/protocol.ts
+index d6c7b4b..030a8c9 100644
+--- a/src/protocol.ts
++++ b/src/protocol.ts
+@@ -66,7 +66,7 @@ function formatFields(output: Output): string {
+     case 'target':
+       return `target ${output.targetCm}`;
+     case 'report':
+-      return `report ${output.levelCm ?? UNKNOWN_LEVEL} ${output.volumeL}`;
++      return `report ${output.levelCm ?? UNKNOWN_LEVEL} ${output.volumeL} ${output.openings}`;
+     default:
+       return output satisfies never;
+   }
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..a034bcb 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -135,7 +135,8 @@ function runTimer(controller: Controller, timer: Timer): void {
+ function report(controller: Controller): void {
+   const { state } = controller;
+   const volumeL = Math.floor(state.inflowDlPerMinMs / DL_PER_MIN_MS_PER_LITRE);
+-  emit(controller, { kind: 'report', levelCm: knownLevelCm(state), volumeL });
++  emit(controller, { kind: 'report', levelCm: knownLevelCm(state), volumeL, openings: state.openings });
+   state.inflowDlPerMinMs = 0;
++  state.openings = 0;
+   state.lastReportAtMs = state.nowMs;
+ }
+diff --git a/src/types.ts b/src/types.ts
+index 608cba8..624fb14 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -38,7 +38,7 @@ export type Output =
+   | { kind: 'valve'; command: ValveCommand }
+   | { kind: 'mode'; name: Mode['name'] }
+   | { kind: 'target'; targetCm: number }
+-  | { kind: 'report'; levelCm: number | undefined; volumeL: number };
++  | { kind: 'report'; levelCm: number | undefined; volumeL: number; openings: number };
+ 
+ export interface TimedOutput {
+   timeMs: number;
+@@ -96,6 +96,8 @@ export interface State {
+   flowDlPerMin: number;
+   /** Inflow since the last report, in dL/min times ms, so that it stays a whole number. */
+   inflowDlPerMinMs: number;
++  /** `valve open` outputs since the last report. */
++  openings: number;
+   lastReportAtMs: number;
+ }
+ 
+diff --git a/src/valve.ts b/src/valve.ts
+index 9d35b0c..b865e83 100644
+--- a/src/valve.ts
++++ b/src/valve.ts
+@@ -20,7 +20,9 @@ export function closeValveUnlessConfirmed(controller: Controller): void {
+ }
+ 
+ export function confirmValve(state: State, command: ValveCommand): void {
+-  if (state.valve.lastCommand === command) state.valve.travel = 'confirmed';
++  if (state.valve.lastCommand !== command) return;
++  if (command === 'open' && state.valve.travel !== 'confirmed') state.openings += 1;
++  state.valve.travel = 'confirmed';
+ }
+ 
+ export function isConfirmedClosed({ valve }: State): boolean {

@@ -1,0 +1,19 @@
+diff --git a/src/timers.ts b/src/timers.ts
+index ab02a6e..9fedc2e 100644
+--- a/src/timers.ts
++++ b/src/timers.ts
+@@ -16,11 +16,11 @@ import { restEndsAtMs } from './valve.ts';
+ 
+ /** The order of things that are due at the same moment (R2). */
+ const TIMER_ORDER = [
+-  'level_timeout',
+-  'travel_limit',
++  'rise_check',
+   'open_limit',
+   'flow_check',
+-  'rise_check',
++  'level_timeout',
++  'travel_limit',
+   'retry_wait',
+   'rest_time',
+   'report',

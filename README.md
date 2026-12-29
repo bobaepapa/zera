@@ -1,12 +1,14 @@
 # Zera
 
-**A programming language in which AI agents state things explicitly instead of guessing.**
-(AI 에이전트가 추측하지 않고 명시할 수 있게 하는 프로그래밍 언어)
+**A programming language that aims to let AI agents read and change programs faster than any other.**
+(AI 에이전트가 어떤 언어보다 빠르게 읽고 구현하는 것을 목표로 하는 프로그래밍 언어)
 
 [![Linux](https://github.com/bobaepapa/zera/actions/workflows/linux.yml/badge.svg)](https://github.com/bobaepapa/zera/actions/workflows/linux.yml) · Alpha · [MIT](LICENSE)
 
-A Zera program is a typed graph stored as JSON. An agent looks up any part by ID together with the definitions it uses, changes it, and gets the edit checked before the file is saved. The same program compiles to a native binary.
+An agent looks up any part of a Zera program by ID together with the definitions it uses, changes it, and gets the edit checked before the file is saved. The same program compiles to a native binary. There are two forms: a [new syntax](docs/language.md) close to Python, and the older one, a typed graph stored as JSON.
 
+> **The goal changed on 2026-12-28.** Speed now comes first, and a [new syntax](docs/language.md) is made for it. Its compiler works since stage L1. Whether it makes agents faster is not measured yet.
+>
 > **Zera is now an intermediate language.** It checks a program far more strictly than a person would put up with, then generates C for clang. [Machines](#machines) are the first program form built this way. In a [first trial](docs/progress.md#machine-trials--머신-시험), an agent learned it from the built-in help and wrote a correct program at a cost close to TypeScript. Whether it prevents mistakes that agents make is not yet known. An [earlier test](docs/progress.md#new-goal-and-stages--새-목표와-단계) found no mistakes for a stricter language to prevent in small, fully specified parts.
 
 ## Background
@@ -17,12 +19,18 @@ Programming languages today are like the first AlphaGo: built on human experienc
 
 ## The problems Zera solves · Zera가 해결하려는 문제
 
-Existing languages evolved for people. This is what makes them hard for an agent, most important first. **This list is the fixed reference of the project.** Plans, program forms and features may change, but each must solve a problem on this list. The order is our judgment, not a measurement: a mistake that nobody notices comes before one that costs a retry.
+Existing languages evolved for people. This is what makes them hard for an agent, most important first. **This list is the fixed reference of the project.** Plans, program forms and features may change, but each must solve a problem on this list. The user added group 0 at the top on 2026-12-28, together with the new goal. The order is our judgment, not a measurement: speed comes first, and in groups 1 to 4 a mistake that nobody notices comes before one that costs a retry.
 
-기존 언어는 사람에게 맞춰 발전했다. 아래는 그 때문에 에이전트가 겪는 문제를 중요한 순서로 정리한 것이다. **이 목록은 프로젝트의 변하지 않는 기준이다.** 계획, 프로그램 형식, 기능은 바뀔 수 있지만 모두 이 목록의 문제를 풀어야 한다. 순서는 측정한 결과가 아니라 판단이다. 아무도 알아차리지 못하는 실수를 다시 하면 되는 실수보다 앞에 두었다.
+기존 언어는 사람에게 맞춰 발전했다. 아래는 그 때문에 에이전트가 겪는 문제를 중요한 순서로 정리한 것이다. **이 목록은 프로젝트의 변하지 않는 기준이다.** 계획, 프로그램 형식, 기능은 바뀔 수 있지만 모두 이 목록의 문제를 풀어야 한다. 2026-12-28에 사용자가 목표를 바꾸면서 맨 위에 0번 묶음을 추가했다. 순서는 측정한 결과가 아니라 판단이다. 속도를 가장 앞에 두었고, 1번부터 4번 묶음에서는 아무도 알아차리지 못하는 실수를 다시 하면 되는 실수보다 앞에 두었다.
 
 | | Problem / 문제 | What happens to an agent / 에이전트가 겪는 일 | Zera today / 지금 Zera |
 |---|---|---|---|
+| | **0. It is slow / 느리다** | | |
+| 0.1 | The same content is written several times<br>같은 내용을 여러 번 쓴다 | Writes one fact in the code, the tests and the documents<br>한 가지 사실을 코드, 테스트, 문서에 각각 쓴다 | 🔶 In the new syntax, dependent values follow by themselves and a rule for all modes is written once. Tests are still written by hand<br>새 문법에서는 의존하는 값이 저절로 따라 바뀌고, 모든 모드의 규칙을 한 번만 쓴다. 테스트는 아직 직접 쓴다 |
+| 0.2 | Effects are worked out by thought<br>영향을 생각으로 추론한다 | Follows timers, order and dependent values in its head before each edit<br>고치기 전에 타이머, 순서, 의존하는 값을 머릿속으로 따라간다 | 🔶 In the new syntax, the compiler makes the timers, and an edit lists the parts it affects. What changes in behavior is not shown yet<br>새 문법에서는 컴파일러가 타이머를 만들고, 수정하면 영향받는 부분을 알려 준다. 동작이 어떻게 달라지는지는 아직 보여 주지 않는다 |
+| 0.3 | Reading takes several rounds<br>여러 번 나눠 읽는다 | Searches, reads, and searches again before the first edit<br>첫 수정 전에 찾고 읽는 일을 되풀이한다 | 🔶 `context` shows one part with what it uses, but not yet everything a change needs at once<br>`context`가 부분 하나와 그것이 쓰는 것을 보여 준다. 수정에 필요한 것을 한 번에 모두 주지는 못한다 |
+| 0.4 | It waits for checks<br>검사를 기다린다 | Runs type checks and tests one after another, and again after each fix<br>타입 검사와 테스트를 차례로 실행하고, 고칠 때마다 다시 실행한다 | 🔶 One `edit` checks the program and runs its examples before saving. Separate tests are still needed<br>`edit` 한 번으로 저장하기 전에 프로그램을 검사하고 `example`을 실행한다. 별도의 테스트는 아직 필요하다 |
+| 0.5 | Work is done only in sequence<br>차례로만 작업한다 | Cannot tell which parts several agents could change at once<br>여러 에이전트가 동시에 고쳐도 되는 부분을 알 수 없다 | ❌ Design only<br>설계만 있다 |
 | | **1. It has to guess / 추측해야 한다** | | |
 | 1.1 | Reasons are not written down<br>값과 결정의 이유가 없다 | Cannot tell whether `timeout = 200` was required or made up<br>`timeout = 200`이 요구 조건인지 임의로 정한 값인지 모른다 | ✅ Every number except 0 and 1 has an origin<br>0과 1을 뺀 모든 숫자에 출처를 적는다 |
 | 1.2 | Missing cases are not reported<br>빠뜨린 처리를 알려 주지 않는다 | An event, timeout or failure nobody handled still compiles<br>이벤트, timeout, 실패 처리가 빠져도 컴파일된다 | ✅ Every mode handles every event and has a longest wait<br>모드마다 모든 이벤트와 최대 대기 시간을 적는다 |
@@ -38,27 +46,28 @@ Existing languages evolved for people. This is what makes them hard for an agent
 | 3.2 | Context is limited<br>컨텍스트에 한계가 있다 | Reads the same code again, in every new session<br>이미 읽은 코드를 새 세션마다 다시 읽는다 | 🔶 `find` and `context` return only the related parts. Large programs are not measured<br>`find`와 `context`가 관련된 부분만 보여 준다. 큰 프로그램에서는 측정하지 않았다 |
 | 3.3 | Compiler errors need interpretation<br>컴파일 오류를 해석해야 한다 | One cause gives many errors, or a new one after each fix<br>원인 하나에 오류가 여러 개 나거나, 고칠 때마다 새 오류가 나온다 | 🔶 Problems are listed together with their IDs. Some appear only after others are fixed<br>문제를 ID와 함께 한꺼번에 알린다. 일부는 다른 문제를 고친 뒤에 나온다 |
 | | **4. The form gets in the way / 표현 방식이 방해된다** | | |
-| 4.1 | Source code is text<br>소스 코드가 텍스트다 | Works out syntax and structure again each time<br>문법과 구조를 반복해서 해석한다 | ✅ The program is structured data (JSON)<br>프로그램이 구조화된 데이터(JSON)다 |
+| 4.1 | Source code is text<br>소스 코드가 텍스트다 | Works out syntax and structure again each time<br>문법과 구조를 반복해서 해석한다 | ✅ The program is structured data (JSON)<br>프로그램이 구조화된 데이터(JSON)다<br>🔶 The new syntax is text again, but every part has an ID<br>새 문법은 다시 텍스트지만 부분마다 ID가 있다 |
 | 4.2 | Edits match strings<br>문자열을 찾아 수정한다 | Searches for the place and writes nearby code again<br>위치를 찾고 주변 코드를 다시 쓴다 | ✅ Edits name an ID and are checked before saving<br>ID로 수정하고 저장하기 전에 검사한다 |
-| 4.3 | Syntax is made for people<br>문법이 사람 중심이다 | Spends tokens on readability<br>가독성을 위한 표현에 토큰을 쓴다 | ❌ Not solved. The strict rules make programs longer<br>해결하지 못했다. 엄격한 규칙 때문에 오히려 길어진다 |
+| 4.3 | Syntax is made for people<br>문법이 사람 중심이다 | Spends tokens on readability<br>가독성을 위한 표현에 토큰을 쓴다 | 🔶 The JSON form is longer because of its strict rules. The new syntax is short and close to one the model knows<br>JSON 형식은 엄격한 규칙 때문에 오히려 길어진다. 새 문법은 짧고 모델이 아는 형태에 가깝다 |
 
-✅ enforced or available · 🔶 partly · ❌ not solved. The marks for groups 1 and 2 are about [machines](#machines). They describe what the compiler does, **not a measured benefit**: no trial has yet shown that agents make fewer mistakes with Zera.
+✅ enforced or available · 🔶 partly · ❌ not solved. The marks for group 0 are about the [new syntax](docs/language.md), and those for groups 1 and 2 about [machines](#machines) in JSON. The new syntax does not have all rules of machines, and [catches fewer mistakes](docs/language.md#risks-and-limits--위험과-한계) until L2. The marks describe what the compiler does, **not a measured benefit**: no trial has yet shown that agents make fewer mistakes with Zera.
 
-✅ 적용됨 · 🔶 일부 · ❌ 미해결. 1번과 2번 묶음의 표시는 [머신](#machines)이 기준이다. 컴파일러가 하는 일을 나타낸 것이며 **효과를 측정한 결과가 아니다.** 에이전트의 실수가 실제로 줄었다고 확인한 시험은 아직 없다.
+✅ 적용됨 · 🔶 일부 · ❌ 미해결. 0번 묶음의 표시는 [새 문법](docs/language.md)이, 1번과 2번 묶음은 JSON 형식의 [머신](#machines)이 기준이다. 새 문법에는 머신의 규칙이 모두 있지는 않아서 L2 전까지는 [실수를 덜 잡는다](docs/language.md#risks-and-limits--위험과-한계). 표시는 컴파일러가 하는 일을 나타낸 것이며 **효과를 측정한 결과가 아니다.** 에이전트의 실수가 실제로 줄었다고 확인한 시험은 아직 없다.
 
-Stricter languages and better tools solve part of this list too. They also have to suit people, who leave out what is tedious to write. For an agent, writing it down is a small burden. **Zera asks how much a language can require when no person has to write it.**
+Stricter languages and better tools solve part of this list too. They also have to suit people, who leave out what is tedious to write. An agent can write it down, but writing is where much of its time goes. **Zera asks how much a compiler can find and show, so that the agent writes only what the compiler cannot know.**
 
 ## Goals
 
-**The main goal answers the first group of [problems](#the-problems-zera-solves--zera가-해결하려는-문제): an agent can state everything explicitly, so that no one has to guess**, neither the agent that writes a program nor the one that changes it later. Fewer bugs and less repeated analysis should follow, and both have to be measured.
+**The main goal is that an agent reads and changes a program faster in Zera than in any other language.** It answers group 0 of the [problems](#the-problems-zera-solves--zera가-해결하려는-문제) and was set on 2026-12-28. Token cost, compile time and code size come second. In the sessions we measured, most of the time went into producing tokens. In large programs, checks and tests came second. The [language design](docs/language.md) gives the measurements, the new syntax and the limits. No result shows yet that Zera is faster.
 
-**A person approves only the requirements. The agent writes down everything the program depends on, and the compiler rejects a program that leaves any of it out.** That includes the longest wait and what follows it, how each failure is handled, the largest size of every queue, and what each event does in each state. The [design](docs/design.md#goals--목표) has the full list and explains what a compiler cannot catch.
+**A person approves only the requirements. The compiler finds what a program depends on and what is missing, and shows it. The agent writes only what the compiler cannot know.** If a program does not say how long a wait may last and what follows it, how a failure is handled, how large a queue may grow, or what an event does in some state, the compiler has to find that and show it. The [design](docs/design.md#goals--목표) has the full list and explains what a compiler cannot catch. Machines in the present JSON form still require the agent to write all of this down.
 
 The first adoption goal is to replace existing languages with Zera in two areas: **systems programming** and **backend development**.
 
 | Goal | How we measure it |
 |---|---|
-| **Nothing left to guess** | How often finished programs still fail tests written independently |
+| **Fastest to read and change** | Median time from a request to a verified change, compared with the fastest other language, and the share of correct results |
+| Nothing left to guess | How often finished programs still fail tests written independently |
 | Instant context | Tokens and lookups needed before the first correct edit, including documentation |
 | Cheaper edits | Tokens, retries and time to finish one verified change |
 | Cheaper fixes | Whether an error gives the location and, where possible, a failing input |
@@ -68,6 +77,8 @@ The first adoption goal is to replace existing languages with Zera in two areas:
 The aim is practical: replace existing languages early, one real workload at a time. Zera starts with a single workload, compares it with an existing language, and expands only when the results justify it. The [roadmap](#roadmap) breaks this into milestones, each with a condition for moving on.
 
 ## Machines
+
+This section describes the older JSON form. The [new syntax](docs/language.md) also describes programs that react to events, with other rules. Its example is [examples/tank.zr](examples/tank.zr).
 
 A machine reacts to events, changes its state and emits outputs. [rtu.zr](rtu.zr) reads a register over Modbus RTU, with a CRC check, a timeout and retries. The compiler refuses a machine unless:
 
@@ -102,6 +113,7 @@ $ ./zera assumptions rtu.zr        # what no requirement says, for a person to a
 | Finding parts | `find` prints the parts that match every given word, such as a name, an event or a value they read or change. More than 20 matches print only IDs. |
 | Context by ID | `context` returns one part, the definitions it uses, the rules that run before and after it, the meaning of its built-in names and what a change affects, including across files. For a machine it includes the range and unit of every value the part uses. |
 | Built-in help | `help` explains every built-in name, how to write each part and how to write a list of changes. |
+| New syntax | [examples/tank.zr](examples/tank.zr) is checked (names, units, ranges, `unknown`, order), edited by ID, run and compiled through C. An edit changes only the lines of its parts and prints what it affects. The native program must repeat every example before the build succeeds. |
 | Machines | Checked, simulated and compiled through C. The native program must repeat every scenario before the build succeeds. |
 | CRC-16 program | [crc16.zr](crc16.zr) runs in the interpreter or as a native binary built through LLVM IR. |
 | Log analyzer | [analyzer.zr](analyzer.zr) matches Modbus RTU requests with responses and reports errors and latency. |
@@ -109,6 +121,7 @@ $ ./zera assumptions rtu.zr        # what no requirement says, for a person to a
 
 **Current limits**
 
+- The [new syntax](docs/language.md#risks-and-limits--위험과-한계) has no arrays, no operations on bytes and bits and no functions that return a value, so it cannot replace [rtu.zr](rtu.zr) yet. It does not show what an edit changes in behavior.
 - The [edit commands](docs/design.md#edit-commands--수정-명령) cannot rename a part together with its references.
 - [`context`](docs/design.md#context--맥락-조회) shows what a part does, but not why it was written that way. Only machines record where their numbers and scenarios come from.
 - A program is [one file](docs/design.md#one-program-one-file--프로그램-하나는-파일-하나). Only the `checksum` graph is separate. Two versions of a program cannot be merged by ID yet.
@@ -140,8 +153,17 @@ cp crc16.zr demo.zr
 ./zera set demo.zr main.seed '["u16",0]'
 ./zera edit demo.zr '[["add","main.zero",["u16",0]],["set","main.result",["fold","input","zero","update"]],["remove","main.seed"]]'
 
+# The new syntax
+./zera help syntax                           # all of it, on one page
+cp examples/tank.zr tank-demo.zr
+./zera context tank-demo.zr refill           # the rule, what it uses with ranges, and what uses it
+./zera edit tank-demo.zr 'set: level_timeout = 10min'   # prints what changed and what it affects
+printf '0\n1000 valve_closed\n2000 level 120\n60000\n' > events.txt
+./zera run tank-demo.zr events.txt
+./zera build tank-demo.zr -o tank-demo.c     # C to include in another program
+
 # Test
-node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs
+node --test test.mjs analyze.test.mjs zera.test.mjs machine.test.mjs language.test.mjs
 ```
 
 A rejected edit leaves the file unchanged and exits with code 2:
@@ -159,12 +181,22 @@ crc16.zr ───── check ──┬── interpreter
                                      ├── clang ── native binary
 analyzer.zr ── check ───── C rules ──┤
 watch.h (log parser and runtime) ────┤
-rtu.zr ─────── check ───── C ────────┘
+rtu.zr ─────── check ───── C ────────┤
+tank.zr ────── check ──┬── C ────────┘
+                       └── interpreter
 ```
 
 ## Roadmap
 
-**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. The next step is to compare agents writing the same event-driven programs as machines and in TypeScript.
+**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. On 2026-12-28, agents changed an existing TypeScript program 16 times [without a mistake that would go unnoticed](docs/progress.md#comparison-with-typescript--typescript와-비교). By the [limits set in advance](docs/design.md#comparison-with-typescript--typescript와-비교), no more features are added. On the same day the user changed the [goal](#goals) to speed, and work started again from L1. This is a new decision, not a result of the trial. L1 is [finished](docs/progress.md#new-goal-speed--새-목표-속도), and L2 is next.
+
+| Stage | Build | Done when |
+|---|---|---|
+| **L1. New syntax** ✅ | A compiler for the [new syntax](docs/language.md) | The eight changes of the tank controller pass all 152 hidden event sequences of the comparison trial, and all nine programs behave like TypeScript on 8,000 random sequences each |
+| **L2. Differences in behavior** | Show what an edit changes in behavior, and give everything needed in one read | The mistakes of all 38 wrong solutions of the trial show up as differences |
+| **L3. Speed test** | New programs, compared with Python, TypeScript, Go, Rust and C written briefly | The median time to a verified change is at most 70% of that of the fastest other language, and no fewer results are correct |
+
+If L3 is not passed, the work stops and the cause is reported. The stages below are the earlier plan.
 
 Each stage has an exit condition. The next stage starts only when it is met.
 
@@ -200,6 +232,7 @@ Each stage has an exit condition. The next stage starts only when it is met.
 
 ## Learn more
 
+- [Language design](docs/language.md): the goal of speed, the measurements behind it, the new syntax, its compiler and stages L1 to L3
 - [Design](docs/design.md): motivation, graph format, instructions and native compilation
 - [Alpha review guide](docs/progress.md): how to reproduce the alpha results and review the plan
 - [Log analyzer](docs/analyzer.md): exact behavior, acceptance criteria and benchmark method
