@@ -695,8 +695,10 @@ mode done:
   test('a place in order next to a rule that the search leaves out is named', () => {
     const lamp = 'event go_on\noutput led(on|off)\noutput beep(on|off)\noutput horn(on|off)\nvar lit = false\norder: blink, late, slow\non start: go a\nevery mode:\n  blink: every 10min:\n    lit = not lit\n    led(on if lit else off)\nmode a:\n  late: when now >= entered + 10min: beep(on)\n  slow: when now >= entered + 10min:\n    horn(on)\n    go b\n  on go_on: go b\nmode b:\n  on go_on: go a\n';
     const { report } = compared(lamp, 'set: order: blink, slow, late');
-    const [line] = report.unchecked.filter(line => line.startsWith('order: '));
-    assert.ok(line?.includes('blink in every mode before slow in a (not tried)'), JSON.stringify(report));
+    assert.ok(report.unchecked?.some(line => line.startsWith('order: ') && line.includes('blink in every mode before slow in a (not tried)')), JSON.stringify(report));
+    // Rules without a common mode never run at the same moment, so their order is not named.
+    const apart = compared(lamp.replace('late, slow', 'late, slow, back') + '  back: when now >= entered + 10min: go a\n', 'set: order: blink, back, late, slow').report;
+    assert.deepEqual(apart.unchecked, ['order: order: blink, back, late, slow | blink in every mode before back in b (not tried)']);
   });
 
   test('every field of the answer is explained', () => {
