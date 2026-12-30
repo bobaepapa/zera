@@ -587,6 +587,49 @@ After an edit, the compiler compares the program before and after it and [shows 
 - **What it does not show.** The search was tuned on these 36 mistakes, so other programs are the better measure. That a mistake is printed does not mean that an agent notices it. No agent has used it yet, so whether changes really get faster is still unknown.<br>
   **알 수 없는 것.** 이 실수 36개를 보면서 탐색을 다듬었으므로 다른 프로그램의 결과가 더 믿을 만하다. 실수가 출력된다고 에이전트가 알아차린다는 뜻은 아니다. 이 기능을 쓴 에이전트가 아직 없어 수정이 정말 빨라지는지는 아직 모른다.
 
+**L3 rehearsal / L3 예행**
+
+Run on 2026-12-30 by the [plan](design.md#speed-test--속도-시험): the eight changes of the tank controller, once each in Zera and TypeScript. It does not count for L3. The [data](../experiments/speed/rehearsal.jsonl) has every run.
+
+2026-12-30에 [계획](design.md#speed-test--속도-시험)대로 급수 제어기 수정 8개를 Zera와 TypeScript로 1번씩 실행했다. L3 결과로 세지 않는다. 실행마다의 값은 [데이터](../experiments/speed/rehearsal.jsonl)에 있다.
+
+**Zera was not faster in a way that matters.** Its median time was 103% of that of TypeScript. The goal is 70% of the fastest language.
+
+**Zera가 의미 있게 빠르지 않았다.** 시간의 중앙값이 TypeScript의 103%였다. 목표는 가장 빠른 언어의 70%다.
+
+| | Zera | TypeScript |
+|---|---:|---:|
+| Correct / 정답 | 8 / 8 | 8 / 8 |
+| Median time / 시간 중앙값 | 37.4 s | 36.1 s |
+| The same without the wait of 120 s / 120초 대기를 뺀 값 | 34.4 s | 36.1 s |
+| Output tokens, median / 출력 토큰 중앙값 | 2,887 | 3,757 |
+| Cost of all 8 / 8번 비용 | $1.63 | $2.70 |
+
+- **The wait of 120 s.** In task 5 the agent ran `cat > FILE` without any input in the same command as the edit, and the command waited until its time limit. That is a slip of the agent, not of Zera. Even without it, the median is 95%.<br>
+  **120초 대기.** 과제 5에서 에이전트가 수정 명령과 함께 입력 없는 `cat > FILE`을 실행해, 시간 제한까지 기다렸다. Zera가 아니라 에이전트의 실수다. 이것을 빼도 중앙값은 95%다.
+
+Average time per run, from the session records, in seconds. The wait is left out.
+
+세션 기록에서 잰 실행당 평균 시간(초)이다. 120초 대기는 뺐다.
+
+| | Zera | TypeScript |
+|---|---:|---:|
+| Thinking / 생각 | 13.7 | 14.1 |
+| Writing commands and code / 명령과 코드 작성 | 9.3 | 17.3 |
+| Messages / 메시지 | 3.4 | 3.6 |
+| Tools / 도구 | 6.1 | 1.8 |
+
+- **Writing took about half as long, but thinking took the same time,** and half of what was gained in writing was lost again in the tools. More than half of the time in tools went into commands with `edit`, which compares the behavior.<br>
+  **작성 시간은 절반쯤으로 줄었지만 생각하는 시간은 같았다.** 작성에서 줄인 시간의 절반은 도구에서 다시 썼다. 도구 시간의 절반 이상은 동작을 비교하는 `edit`이 들어 있는 명령에서 썼다.
+- **The comparison of behavior did not replace the agent's own checks.** In 7 of 8 runs the agent still wrote its own inputs and ran the program with them.<br>
+  **동작 비교가 에이전트의 확인을 대신하지 못했다.** 8번 중 7번은 에이전트가 직접 입력을 만들어 프로그램을 또 실행했다.
+- **In 3 of 8 runs the first edit was refused because of its form,** such as `set order: ...` instead of `set: order: ...`, and the agent wrote it again.<br>
+  **8번 중 3번은 첫 수정이 형식 때문에 거부됐다.** `set: order: ...` 대신 `set order: ...`라고 쓰는 식이었고, 에이전트가 다시 써야 했다.
+- **TypeScript was faster than in the last trial,** where the same changes took 51 s on average, against 38 s now. This time tests and documents were not demanded.<br>
+  **TypeScript가 지난 시험보다 빨라졌다.** 같은 수정이 평균 51초에서 38초로 줄었다. 이번에는 테스트와 문서를 요구하지 않았다.
+- **What it does not show.** Each change ran once, so single differences can be chance.<br>
+  **알 수 없는 것.** 과제마다 1번씩만 실행했으므로 과제 하나하나의 차이는 우연일 수 있다.
+
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
 일반 TypeScript, 글로 적은 점검 목록, 빠진 내용이 있는 코드를 거부하는 규칙을 비교한다.
