@@ -461,7 +461,6 @@ function explore(before: Side, after: Side, gone: Event[], alikeOld: (old: Live,
     root.other = undefined;
   }
   arrive(root);
-  let inputs = 0;
   for (let i = 0; i < options.steps && work - start < mostToExplore; i++) {
     const from = choose.next();
     if (from.size >= longest || from.state.stopped) continue;
@@ -472,7 +471,6 @@ function explore(before: Side, after: Side, gone: Event[], alikeOld: (old: Live,
     const states = search.both(found, [after, from.state], [before, from.other]);
     stepper.watch(undefined);
     if (!states) continue;
-    inputs++;
     const [state, other] = states;
     const { far, ...input } = found;
     const node: Node = { state, other, from, input, size: from.size + 1, last: search.lastAfter(from.last, input), sites, parted: from.parted };
@@ -484,7 +482,7 @@ function explore(before: Side, after: Side, gone: Event[], alikeOld: (old: Live,
     } else if (other && !node.parted && !alikeOld(other, state)) node.parted = placeOf(stepper, from.state, input);
     arrive(node);
   }
-  return { nodes, differences, search, gaps, inputs };
+  return { nodes, differences, search, gaps };
 
   function groupOf(node: Node, other: Live): string {
     return kindOfParting(parting(stepper.modes[node.from!.state.mode], other.outputs, node.state.outputs), node.from!.parted);
@@ -1188,7 +1186,7 @@ function shrink(path: Input[], tick: number, holds: (path: Input[]) => boolean):
   return path;
 }
 
-type Comparison = { ran: { inputs: number; modes: number }; situations: Situation[]; more: number; open: Place[]; old: Side; now: Side };
+type Comparison = { situations: Situation[]; more: number; open: Place[]; old: Side; now: Side };
 
 function compareSides(before: Program, after: Program, change: Change, variants: Slip[], background: Set<string>, origins: Map<string, string | undefined>, options: { tick: number; seed: number; explore: number; hunt: number }): Comparison {
   const has = new Map(before.stepper.events.map(event => [event.name, event]));
@@ -1457,7 +1455,7 @@ function compareSides(before: Program, after: Program, change: Change, variants:
   }
   const named = new Set([...slips, ...open].map(({ id }) => id));
   open.push(...declared(before, after, change, origins, named, translate, situations.map(({ path }) => ({ path, was: runOn(old, path)!, is: runOn(side, path)! })).filter(({ was, is }) => was && is)));
-  return { ran: { inputs: explored.inputs, modes: new Set(nodes.map(({ state }) => state.mode)).size }, situations, more: rest.length, open, old, now: side };
+  return { situations, more: rest.length, open, old, now: side };
 }
 
 // What a declaration says, whatever the order of its words.
@@ -1676,12 +1674,7 @@ function shortened(list: string[], place = 0): string {
   }).join(', ');
 }
 
-// How far the comparison went, so that nobody has to repeat it.
-function comparedOf(inputs: number, modes: number, all: number, differs: boolean): string {
-  return 'the program was run before and after the edit on ' + inputs + ' inputs in ' + modes + ' of ' + all + ' modes, also around each changed limit. ' + (differs ? 'Every kind of difference found is in differs or counted in notShown' : 'No difference was found') + '. If the lines are what was asked, the edit is checked. Run it yourself only for what unchecked names or a requested case that no line shows';
-}
-
-type Report = { compared?: string; values?: string[]; differs?: string[]; does?: string[]; differsNotShown?: number; unchecked?: string[]; notShown?: number };
+type Report = { values?: string[]; differs?: string[]; does?: string[]; differsNotShown?: number; unchecked?: string[]; notShown?: number };
 export const usual = { seed: 1, explore: 40_000, hunt: 170_000 };
 
 // What an edit changed in the values and the behavior of a program. `room` is the number of bytes that the answer can take.
@@ -1703,7 +1696,7 @@ export function compareBehavior(before: Program, after: Program, text: string, f
     const quiet = [...silencing(before, apart.values()), ...silencing(after, apart.keys())];
     swap(quiet);
     const { variants, untried } = variantsOf(after, text, file, change, [...apart.keys()]);
-    const { ran, situations, open, more, old, now } = compareSides(before, after, change, variants, new Set(apart.keys()), origins, { ...options, tick: tickOf(after) });
+    const { situations, open, more, old, now } = compareSides(before, after, change, variants, new Set(apart.keys()), origins, { ...options, tick: tickOf(after) });
     const found = situations.flatMap(({ path }) => describe(old, now, path) ?? []);
     // First one for every rule at which only the new program stops. More of the same come last, so that they take no room from other differences.
     const firsts = [...new Map(found.filter(({ endless }) => endless !== undefined).reverse().map(one => [one.endless, one])).values()].reverse();
@@ -1733,13 +1726,12 @@ export function compareBehavior(before: Program, after: Program, text: string, f
       lines.unshift(...lineOf(one, work + mostForLines));
     }
     swap(quiet);
-    return { ran, lines, open: [...open, ...untried], hidden: more + situations.length - lines.length, differing: differing.length };
+    return { lines, open: [...open, ...untried], hidden: more + situations.length - lines.length, differing: differing.length };
   }));
   const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
   const groups = Map.groupBy(result.open, ({ id, source }) => id + ': ' + source.split('\n')[0]);
   const unchecked = [...groups].map(([line, slips]) => line + ' | ' + slips.slice(0, 2).map(({ what, tried }) => what + (tried ? '' : ' (not tried)')).join('; ') + (slips.length > 2 ? '; ' + (slips.length - 2) + ' more' : ''));
   if (unchecked.length) report.unchecked = unchecked;
-  report.compared = comparedOf(result.ran.inputs, result.ran.modes, after.stepper.modes.length, result.differing > 0);
   while (bytes(unchecked) > mostUnchecked) unchecked.pop();
   if (unchecked.length < groups.size) unchecked.push(groups.size - unchecked.length + ' more');
   let left = room - bytes(report) - 80;
@@ -1762,8 +1754,8 @@ export function compareBehavior(before: Program, after: Program, text: string, f
       hidden--;
     }
   }
-  const { compared, unchecked: open, ...rest } = report;
-  return { compared, ...rest, ...(result.differing && !report.differs ? { differsNotShown: result.differing } : {}), ...(open ? { unchecked: open } : {}), ...(hidden ? { notShown: hidden } : {}) };
+  const { unchecked: open, ...rest } = report;
+  return { ...rest, ...(result.differing && !report.differs ? { differsNotShown: result.differing } : {}), ...(open ? { unchecked: open } : {}), ...(hidden ? { notShown: hidden } : {}) };
 }
 
 // A step in time that is shorter than every time in the program.

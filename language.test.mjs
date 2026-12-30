@@ -1670,7 +1670,7 @@ mode a:
 `;
   const edit = changes => {
     writeFileSync(file, source);
-    const { affects, compared, values, differs, does, unchecked, notShown, ...rest } = json('edit', file, changes);
+    const { affects, values, differs, does, unchecked, notShown, ...rest } = json('edit', file, changes);
     return rest;
   };
   assert.deepEqual(edit('remove when 1 in a'), { changed: [], removed: ['when 1 in a'], renumbered: { 'when 2 in a': 'when 1 in a', 'when 3 in a': 'when 2 in a' } });

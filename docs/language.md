@@ -409,7 +409,6 @@ After it saves an edit, `zera edit` runs the program from before the edit and th
  "changed": ["level_timeout"],
  "affects": ["highest_target", "rise_check", "silent in every mode", "on target in every mode", "flat in filling"],
  "chosenRemoved": ["level_timeout"],
- "compared": "the program was run before and after the edit on 35432 inputs in 8 of 8 modes, also around each changed limit. Every kind of difference found is in differs or counted in notShown. If the lines are what was asked, the edit is checked. Run it yourself only for what unchecked names or a requested case that no line shows",
  "values": ["level_timeout 90s -> 10min", "highest_target 377cm -> 360cm", "rise_check 450s -> 3000s"],
  "differs": [
   "fault 90s (20s [fault]): alarm no_level on -> nothing",
@@ -422,9 +421,9 @@ After it saves an edit, `zera edit` runs the program from before the edit and th
 }
 ```
 
-It goes on with 30 more lines in `differs` and `"notShown":20`. The agent asked for one value and sees at once that the highest target has changed too. In TypeScript it had to find both dependent settings itself and correct the tests that used the old times.
+It goes on with 33 more lines in `differs` and `"notShown":17`. The agent asked for one value and sees at once that the highest target has changed too. In TypeScript it had to find both dependent settings itself and correct the tests that used the old times.
 
-이 뒤에 `differs`가 33줄 더 있고 `"notShown":20`이 있다. 에이전트는 값 하나만 바꿨지만 최고 목표 수위도 달라졌다는 것을 바로 안다. TypeScript에서는 의존하는 설정 두 개를 직접 찾고, 이전 시간을 쓴 테스트도 고쳐야 했다.
+이 뒤에 `differs`가 33줄 더 있고 `"notShown":17`이 있다. 에이전트는 값 하나만 바꿨지만 최고 목표 수위도 달라졌다는 것을 바로 안다. TypeScript에서는 의존하는 설정 두 개를 직접 찾고, 이전 시간을 쓴 테스트도 고쳐야 했다.
 
 **How to read a line.** `starting 90s (1s valve_closed, 90s leak wet): OLD -> NEW` means: just before 90s the mode is `starting`. Since the start at 0s, the events in the parentheses came at these times. At 90s the old program sends OLD and the new one NEW. `[idle]` in the parentheses says that the mode changed to `idle` then, and `level 120 every 60s from 6812s until 7200s` is an event that comes again and again. A time after NEW is a later moment and what the new program sends then. The line is enough to repeat the situation, or to write an `example`, which also needs the outputs at the other moments.
 
@@ -438,7 +437,6 @@ This is the whole answer to change 6, which moves the rules in `order`:
 {
  "changed": ["order"],
  "affects": [],
- "compared": "the program was run before and after the edit on 35366 inputs in 8 of 8 modes, also around each changed limit. Every kind of difference found is in differs or counted in notShown. If the lines are what was asked, the edit is checked. Run it yourself only for what unchecked names or a requested case that no line shows",
  "differs": [
   "filling 7200s (1s valve_closed, 6s switch manual [manual], level 1 every 60s from 66s until 6744s, 6749s switch auto [opening], 6750s valve_opened [filling], 6751s flow 50, level 1 every 20s from 6771s until 7200s): alarm no_rise on, horn on, valve close, mode fault, report 1 37 -> report 1 37, alarm no_rise on, horn on, valve close, mode fault",
   "filling 91s (1s level 0, 2s valve_closed [idle], 60s [opening], 76s valve_opened [filling]): alarm no_level on, horn on, valve close, mode fault -> valve close, mode waiting, alarm no_level on, horn on, mode fault"
@@ -452,8 +450,6 @@ This is the whole answer to change 6, which moves the rules in `order`:
 }
 ```
 
-- **`compared`** says on how many inputs both programs were run, and in how many modes. An agent that knows this does not have to run the program again on inputs of its own, except for what `unchecked` names and for a requested case that no line shows.<br>
-  **`compared`**는 두 프로그램을 입력 몇 개로, 모드 몇 개에서 실행해 비교했는지 알려 준다. 이것을 아는 에이전트는 입력을 직접 만들어 다시 실행하지 않아도 된다. `unchecked`에 나온 것과, 요청에 있는데 어느 줄에도 나오지 않은 경우만 확인하면 된다.
 - **`does`** shows other situations in which the changed code matters. To find them, the compiler makes each changed condition, statement, value, cell of a table and place in `order` wrong on purpose, one at a time, and looks for inputs on which the wrong program sends something else. A new event is shown in every mode. A mistake can be seen here too, because the line says what the code does and not what was meant.<br>
   **`does`**는 바뀐 코드가 영향을 주는 다른 상황이다. 컴파일러가 바뀐 조건, 문장, 값, 표의 칸, `order`의 순서를 하나씩 일부러 틀리게 바꾸고, 그때 출력이 달라지는 입력을 찾는다. 새 이벤트는 모드마다 보여 준다. 이 줄은 의도가 아니라 코드가 실제로 하는 일을 보여 주므로 실수도 여기서 드러날 수 있다.
 - **`unchecked`** names the changed lines for which no such input was found. What stands after `|` was made wrong without a visible difference. Either it can never matter, or the search did not get there. An event, an output, a signal or a variable is named too if its declaration changed and no situation shows a difference that comes from it. `(not tried)` means that the work ran out before: the edit is big, a rule runs again after a short time, or the program is slow to compile. Three things are never tried and always have this mark: values that an event no longer takes, another value of a constant that is not a number, and a place in `order` next to an independent rule, such as a lamp that always blinks.<br>

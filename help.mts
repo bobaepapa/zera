@@ -388,7 +388,6 @@ const editResult = table({
   affects: { meaning: 'IDs of the other parts whose behavior can follow from the change' },
   chosenRemoved: { meaning: 'the parts that lost a # chosen mark' },
   values: { meaning: 'the old and the new value of every formula that never changes while the program runs' },
-  compared: { meaning: 'how many inputs both programs were run on after the edit, and in how many modes' },
   differs: { meaning: 'situations in which the program before the edit sends something else than the new one, one for each kind of difference' },
   does: { meaning: 'other situations that show what the changed code does. Both programs send the same there' },
   situation: {
