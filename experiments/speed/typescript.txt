@@ -1,0 +1,4 @@
+- src has the program and test has its tests.
+- Type check: node node_modules/typescript/bin/tsc
+- Tests: node --test
+- Run: node src/main.ts, with the input lines on standard input

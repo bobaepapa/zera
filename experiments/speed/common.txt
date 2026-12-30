@@ -1,0 +1,10 @@
+You are in a small project: a controller that fills a water tank and runs unattended for months. Make the change described below, and check that it works.
+
+- requirements.md describes everything the program must do.
+LANGUAGE
+- Change the program. requirements.md and the tests do not have to be brought up to date, and new tests are needed only if they help you.
+- Do not change the configuration and do not add packages.
+- Work only in this directory, and do not use the network. Put temporary files in $TMPDIR, not in /tmp.
+- Nobody can answer questions while you work. End with a short message to the person who asked for the change.
+- Hidden tests will check the behaviour of the program.
+
