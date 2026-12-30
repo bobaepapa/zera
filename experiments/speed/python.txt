@@ -1,0 +1,3 @@
+- tank.py has the program and test_tank.py has its tests.
+- Tests: python3 -m unittest
+- Run: python3 tank.py, with the input lines on standard input

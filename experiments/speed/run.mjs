@@ -12,7 +12,8 @@ if (language === 'zera') {
   copyFileSync(`${d}/compare/base/requirements.md`, `${repo}/requirements.md`);
   copyFileSync(`${d}/tank.zr`, `${repo}/tank.zr`);
   execFileSync('cp', ['-cR', `${d}/zera`, `${dir}/tool`]);
-} else execFileSync('cp', ['-cR', `${d}/compare/base`, repo]);
+} else if (language === 'python') execFileSync('cp', ['-cR', `${d}/python`, repo]);
+else execFileSync('cp', ['-cR', `${d}/compare/base`, repo]);
 const request = readFileSync(`${d}/compare/tasks/${task}/request.md`, 'utf8').replace(' Please bring the program, its tests and `requirements.md` up to date before that.', '');
 const prompt = readFileSync(`${d}/common.txt`, 'utf8').replace('LANGUAGE\n', () => readFileSync(`${d}/${language}.txt`, 'utf8')) + request;
 writeFileSync(`${dir}/prompt.txt`, prompt);
