@@ -624,8 +624,8 @@ mode done:
       assert.ok(stopped[0] && stopped.includes(false), JSON.stringify(report.differs));
       const again = stopped.indexOf(true, 1);
       assert.ok(again < 0 || stopped.lastIndexOf(false) < again, JSON.stringify(report.differs));
-      // Without room for more, it is the one that is left.
-      assert.match(compared(source, edit, usual, 500).report.differs[0], /stops with an error$/);
+      // Without room for more, it is the one that is left. `compared` takes about 350 bytes.
+      assert.match(compared(source, edit, usual, 850).report.differs[0], /stops with an error$/);
     }
   });
 
@@ -642,7 +642,7 @@ mode done:
     const source = limit => `h = 5cm # chosen: x\noutput said(cm)\nevent tick\nevent level(0..100cm)\nevent way(up|down)\nvar n: count = 0\non start: go run\nmode run:\n  on tick:\n    n = clamp(n + 1, 0, 60)\n    if n == ${limit}: said(h)\n  on level(new):\n    if new > 50cm: said(new)\n  on way(new):\n    if new == up: said(2cm)\n`;
     // A situation has at most 40 inputs, so 50 are never counted.
     const bare = source(50).replace(/event level.*\nevent way.*\n/, '').replace(/  on level[^]*/, '');
-    assert.deepEqual(compared(bare, 'set: output said(mm)').report, { unchecked: ['output said: output said(mm) | another type'] });
+    assert.deepEqual(compared(bare, 'set: output said(mm)').report.unchecked, ['output said: output said(mm) | another type']);
     assert.deepEqual(compared(bare, 'set: h = 5cm # chosen: y').report, {});
     const { report } = compared(source(2), 'set: output said(mm)');
     assert.ok(report.differs && !report.unchecked, JSON.stringify(report));
@@ -701,8 +701,16 @@ mode done:
     assert.deepEqual(apart.unchecked, ['order: order: blink, back, late, slow | blink in every mode before back in b (not tried)']);
   });
 
+  test('the answer says how far the comparison went', () => {
+    const { report } = compared(tank, r5);
+    const [, inputs, modes, all] = /on (\d+) inputs in (\d+) of (\d+) modes/.exec(report.compared);
+    assert.ok(inputs > 1000 && modes === '8' && all === '8', report.compared);
+    assert.match(report.compared, /Every kind of difference found is in differs/);
+    assert.match(compared(tank, 'set: low_level = 120cm + 0cm # chosen: x').report.compared ?? 'No difference was found', /No difference was found/);
+  });
+
   test('every field of the answer is explained', () => {
     const { names } = help('edit result');
-    for (const name of ['changed', 'removed', 'renumbered', 'affects', 'chosenRemoved', 'values', 'differs', 'does', 'differsNotShown', 'unchecked', 'notShown', 'notCompared']) assert.ok(names[name]?.meaning, name);
+    for (const name of ['changed', 'removed', 'renumbered', 'affects', 'chosenRemoved', 'compared', 'values', 'differs', 'does', 'differsNotShown', 'unchecked', 'notShown', 'notCompared']) assert.ok(names[name]?.meaning, name);
   });
 }

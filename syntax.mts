@@ -776,7 +776,7 @@ function readEdit(text: string): Edit | undefined {
   }
   let complete = false;
   if (verb === 'add') complete = where() && (!accept('after') || id());
-  else if (verb === 'set') complete = (!isName(list[at], 'when') || (id() && edit.id!.startsWith('when '))) && where();
+  else if (verb === 'set') complete = (isName(list[at], 'in') || list[at]?.text === ':' || id()) && where();
   else if (verb === 'append') complete = accept('to') && id() && where();
   else if (verb === 'remove') return id() && where() && at === list.length && !rest ? edit : undefined;
   if (!complete || !accept(':')) return;
@@ -842,6 +842,14 @@ export function editSource(source: string, changes: string, origins = new Map<st
     const raw = ' '.repeat(indent) + line.trimStart();
     return [finish({ raw, text: first.text, indent, kids: node.kids.map(kid => shifted(kid, indent - node.indent)) })];
   }
+  // The name of a named rule or of `order` can stand only before the colon of an edit, as in `set order: late, soon`.
+  function whole(node: Node, end: number, { head }: Node, list: Node): Node {
+    const { kind, own } = head!;
+    const at = node.indent + end;
+    const rest = node.raw.slice(at).trimStart();
+    if ((kind !== 'order' && kind !== 'rule') || !readNode(rest).text || headingOf(rest, placeIn(list)).own === own) return node;
+    return { ...node, raw: node.raw.slice(0, at) + ' ' + own + ': ' + rest };
+  }
   // As `given`. A comment after the last part goes below it, or it would belong to whatever follows in the file.
   function givenParts(node: Node, end: number, list: Node): Node[] {
     const nodes = given(node, end, indentOf(list));
@@ -884,12 +892,15 @@ export function editSource(source: string, changes: string, origins = new Map<st
       }
       insert(list, id ? written(list).indexOf(select(list, id, note)) + 1 : written(list).length, nodes);
     } else if (verb === 'set') {
-      const nodes = givenParts(node, end, list);
+      const byNumber = id?.startsWith('when ');
+      const target = id && !byNumber ? select(list, id, note) : undefined;
+      const nodes = givenParts(target ? whole(node, end, target, list) : node, end, list);
       const parts = named(nodes, list);
-      if (id && (parts.length !== 1 || parts[0].head!.kind !== 'when')) fail('expected one unnamed when rule after set ' + id + note + ':');
+      if (byNumber && (parts.length !== 1 || parts[0].head!.kind !== 'when')) fail('expected one unnamed when rule after set ' + id + note + ':');
+      if (target && (parts.length !== 1 || parts[0].head!.own !== target.head!.own)) fail('expected all of ' + target.head!.own + ' after set ' + id + note + ':, and nothing else');
       const old = parts.map(({ head }) => {
-        if (!id && head!.kind === 'when') fail('an unnamed rule needs its number: set when 1 in WHERE: when ...');
-        return select(list, id ?? head!.own, note);
+        if (!byNumber && head!.kind === 'when') fail('an unnamed rule needs its number: set when 1 in WHERE: when ...');
+        return select(list, byNumber ? id! : head!.own, note);
       });
       let from = 0;
       for (const [i, part] of parts.entries()) {
