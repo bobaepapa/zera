@@ -1,0 +1,3 @@
+- tank.zr has the program, in the language Zera. `zera help syntax` explains the language.
+- Read parts with what they depend on: zera context tank.zr ID [ID ...]
+- Change, check and compare the behaviour before and after: zera edit tank.zr - , with the edits on standard input

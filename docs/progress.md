@@ -542,9 +542,9 @@ One of them also found a mistake in the correct solution of task 6. It changed t
 | L2 ✅ | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | The mistakes of the 38 wrong solutions show up, as far as Zera can express them (36)<br>틀린 코드 38개와 같은 실수가 Zera로 쓸 수 있는 한 모두 드러남(36개) |
 | L3 | Speed test with new programs, against briefly written Python, TypeScript, Go, Rust and C<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time is at most 70% of that of the fastest other language, and no fewer results are correct<br>시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
 
-If L3 is not passed, the work stops and the cause is reported. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
+**L3 was not started.** In the second [rehearsal](#new-goal-speed--새-목표-속도) on 2026-12-30, Zera took 114% of the time of Python, so the work on the language stopped by the limit set before. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
 
-L3을 통과하지 못하면 멈추고 원인을 보고한다. 1단계부터 8단계까지와 헷갈리지 않게 L1, L2, L3으로 부른다. 아래의 5단계부터 8단계까지는 이전 계획이며 이 목표의 단계가 아니다.
+**L3은 시작하지 않았다.** 2026-12-30의 두 번째 [예행](#new-goal-speed--새-목표-속도)에서 Zera가 Python 시간의 114%였고, 미리 정한 기준에 따라 언어 개발을 멈췄다. 1단계부터 8단계까지와 헷갈리지 않게 L1, L2, L3으로 부른다. 아래의 5단계부터 8단계까지는 이전 계획이며 이 목표의 단계가 아니다.
 
 **L1 results / L1 결과**
 
@@ -577,7 +577,7 @@ After an edit, the compiler compares the program before and after it and [shows 
 | Condition / 조건 | Result / 결과 |
 |---|---|
 | Mistakes of the trial / 비교 시험의 실수 | 36 of 36 with the fixed seed. A mistake counts if the right program sends something else at the times that a printed line shows<br>고정한 난수로 36개 중 36개. 출력된 줄에 적힌 시각에 정답 프로그램의 출력이 다르면 드러난 것으로 센다 |
-| Five other seeds / 다른 난수 5개 | 36, 36, 36, 35 and 36. The one missed, `volume-since-the-report`, has the line with the mistake in `unchecked`. A test compares both the ID and the line<br>36, 36, 36, 35, 36개. 놓친 `volume-since-the-report`는 실수가 있는 줄이 `unchecked`에 나온다. ID와 줄을 모두 테스트로 비교한다 |
+| Five other seeds / 다른 난수 5개 | 36, 36, 36, 35 and 36. The one missed, `volume-since-the-report`, has the line with the mistake in `unchecked`. A test compares both the ID and the line<br>36, 36, 36, 35, 36개. 놓친 `volume-since-the-report`는 실수가 있는 줄이 `unchecked`에 나온다. ID와 줄을 모두 테스트로 비교한다<br>With the search made half as long on 2026-12-30: 35, 36, 36, 35 and 36<br>2026-12-30에 탐색을 절반으로 줄인 뒤에는 35, 36, 36, 35, 36개 |
 | Another program / 다른 프로그램 | 18 of 22 mistakes in a car park barrier. Three need a count of 40 cars or more, and one leaves out a statement<br>주차장 차단기 프로그램에서 22개 중 18개. 셋은 자동차를 40대 이상 세어야 하고, 하나는 문장을 빠뜨린 것이다 |
 | Time and size / 시간과 양 | 44 edits, one at a time on one computer: 2.2 s in the middle, 3.5 s at most, at most 5,950 bytes<br>컴퓨터 한 대에서 수정 44개를 하나씩 실행: 중앙값 2.2초, 최대 3.5초, 최대 5,950바이트 |
 | Printed outputs / 출력한 내용 | A test reads every printed line and runs it again in both programs. All agree, and two runs give the same bytes<br>출력한 줄을 테스트가 모두 읽어 두 프로그램에서 다시 실행한다. 모두 맞고, 두 번 실행한 결과가 바이트까지 같다 |
@@ -586,6 +586,91 @@ After an edit, the compiler compares the program before and after it and [shows 
   **38개 중 2개는 Zera로 쓸 수 없다.** `order-before-time`은 나중에 할 일을 먼저 실행하는 실수인데, 언어가 항상 가장 이른 시각부터 처리한다. `measurement-rounded-first`는 측정값을 쓰기 전에 내림하는 실수인데, 값을 내림하는 함수가 없고 출력할 때만 내림한다.
 - **What it does not show.** The search was tuned on these 36 mistakes, so other programs are the better measure. That a mistake is printed does not mean that an agent notices it. No agent has used it yet, so whether changes really get faster is still unknown.<br>
   **알 수 없는 것.** 이 실수 36개를 보면서 탐색을 다듬었으므로 다른 프로그램의 결과가 더 믿을 만하다. 실수가 출력된다고 에이전트가 알아차린다는 뜻은 아니다. 이 기능을 쓴 에이전트가 아직 없어 수정이 정말 빨라지는지는 아직 모른다.
+
+**L3 rehearsal / L3 예행**
+
+Run on 2026-12-30 by the [plan](design.md#speed-test--속도-시험): the eight changes of the tank controller, once each in Zera and TypeScript. It does not count for L3. The [data](../experiments/speed/rehearsal.jsonl) has every run.
+
+2026-12-30에 [계획](design.md#speed-test--속도-시험)대로 급수 제어기 수정 8개를 Zera와 TypeScript로 1번씩 실행했다. L3 결과로 세지 않는다. 실행마다의 값은 [데이터](../experiments/speed/rehearsal.jsonl)에 있다.
+
+**Zera was not faster in a way that matters.** Its median time was 103% of that of TypeScript. The goal is 70% of the fastest language.
+
+**Zera가 의미 있게 빠르지 않았다.** 시간의 중앙값이 TypeScript의 103%였다. 목표는 가장 빠른 언어의 70%다.
+
+| | Zera | TypeScript |
+|---|---:|---:|
+| Correct / 정답 | 8 / 8 | 8 / 8 |
+| Median time / 시간 중앙값 | 37.4 s | 36.1 s |
+| The same without the wait of 120 s / 120초 대기를 뺀 값 | 34.4 s | 36.1 s |
+| Output tokens, median / 출력 토큰 중앙값 | 2,887 | 3,757 |
+| Cost of all 8 / 8번 비용 | $1.63 | $2.70 |
+
+- **The wait of 120 s.** In task 5 the agent ran `cat > FILE` without any input in the same command as the edit, and the command waited until its time limit. That is a slip of the agent, not of Zera. Even without it, the median is 95%.<br>
+  **120초 대기.** 과제 5에서 에이전트가 수정 명령과 함께 입력 없는 `cat > FILE`을 실행해, 시간 제한까지 기다렸다. Zera가 아니라 에이전트의 실수다. 이것을 빼도 중앙값은 95%다.
+
+Average time per run, from the session records, in seconds. The wait is left out.
+
+세션 기록에서 잰 실행당 평균 시간(초)이다. 120초 대기는 뺐다.
+
+| | Zera | TypeScript |
+|---|---:|---:|
+| Thinking / 생각 | 13.7 | 14.1 |
+| Writing commands and code / 명령과 코드 작성 | 9.3 | 17.3 |
+| Messages / 메시지 | 3.4 | 3.6 |
+| Tools / 도구 | 6.1 | 1.8 |
+
+- **Writing took about half as long, but thinking took the same time,** and half of what was gained in writing was lost again in the tools. More than half of the time in tools went into commands with `edit`, which compares the behavior.<br>
+  **작성 시간은 절반쯤으로 줄었지만 생각하는 시간은 같았다.** 작성에서 줄인 시간의 절반은 도구에서 다시 썼다. 도구 시간의 절반 이상은 동작을 비교하는 `edit`이 들어 있는 명령에서 썼다.
+- **The comparison of behavior did not replace the agent's own checks.** In 7 of 8 runs the agent still wrote its own inputs and ran the program with them.<br>
+  **동작 비교가 에이전트의 확인을 대신하지 못했다.** 8번 중 7번은 에이전트가 직접 입력을 만들어 프로그램을 또 실행했다.
+- **In 3 of 8 runs the first edit was refused because of its form,** such as `set order: ...` instead of `set: order: ...`, and the agent wrote it again.<br>
+  **8번 중 3번은 첫 수정이 형식 때문에 거부됐다.** `set: order: ...` 대신 `set order: ...`라고 쓰는 식이었고, 에이전트가 다시 써야 했다.
+- **TypeScript was faster than in the last trial,** where the same changes took 51 s on average, against 38 s now. This time tests and documents were not demanded.<br>
+  **TypeScript가 지난 시험보다 빨라졌다.** 같은 수정이 평균 51초에서 38초로 줄었다. 이번에는 테스트와 문서를 요구하지 않았다.
+- **What it does not show.** Each change ran once, so single differences can be chance.<br>
+  **알 수 없는 것.** 과제마다 1번씩만 실행했으므로 과제 하나하나의 차이는 우연일 수 있다.
+
+**Second rehearsal, and the end of L3 / 두 번째 예행과 L3의 끝**
+
+Run on 2026-12-30, after three changes to Zera: `set` accepts more forms, the comparison is shorter, and the answer had a field `compared` with the number of inputs. The other language was Python this time, in a [program of 294 lines](../experiments/speed/python/tank.py) that an agent wrote to be read and changed quickly. The limit was set before the run: above 70% of the time of Python, L3 is not started and the work on the language stops. The [data](../experiments/speed/rehearsal-2.jsonl) has every run.
+
+2026-12-30에 Zera의 세 가지를 고친 뒤 실행했다. `set`이 더 많은 형식을 받아들이고, 비교 시간이 줄었고, 비교한 입력의 수를 알려 주는 `compared` 필드를 결과에 넣었다. 상대는 Python이다. 에이전트가 빨리 읽고 고칠 수 있게 쓴 [294줄 프로그램](../experiments/speed/python/tank.py)이다. 기준은 실행 전에 정했다. Python 시간의 70%를 넘으면 L3을 시작하지 않고 언어 개발을 멈춘다. 실행마다의 값은 [데이터](../experiments/speed/rehearsal-2.jsonl)에 있다.
+
+**Zera took 114% of the median time of Python, so L3 is not started and the work on the language stops.**
+
+**Zera의 시간 중앙값이 Python의 114%였다. 그래서 L3을 시작하지 않고 언어 개발을 멈춘다.**
+
+| | Zera | Python |
+|---|---:|---:|
+| Correct / 정답 | 8 / 8 | 8 / 8 |
+| Median time / 시간 중앙값 | 31.9 s | 27.9 s |
+| Average time / 평균 시간 | 31.7 s | 33.4 s |
+| Output tokens, median / 출력 토큰 중앙값 | 2,536 | 2,769 |
+| Cost of all 8 / 8번 비용 | $1.46 | $1.64 |
+
+Average time per run, from the session records, in seconds.
+
+세션 기록에서 잰 실행당 평균 시간(초)이다.
+
+| | Zera | Python |
+|---|---:|---:|
+| Thinking / 생각 | 13.1 | 13.3 |
+| Writing commands and code / 명령과 코드 작성 | 8.5 | 13.4 |
+| Messages / 메시지 | 4.0 | 4.1 |
+| Tools / 도구 | 5.3 | 1.8 |
+
+- **Why it cannot reach 70%.** Thinking and the message take about 17 s in both languages. 70% of the time of Python is 19.5 s. That would leave Zera about 2 s for reading, writing and all checks. A shorter program does not shorten the thinking about what the request means and which cases matter.<br>
+  **70%에 이를 수 없는 이유.** 생각과 메시지에 두 언어 모두 약 17초가 든다. Python 시간의 70%는 19.5초다. 그러면 Zera가 읽고, 쓰고, 확인하는 데 쓸 수 있는 시간은 약 2초뿐이다. 프로그램이 짧아도 요청의 뜻과 중요한 상황을 생각하는 시간은 줄지 않는다.
+- **Agents with Python did everything at once.** In 6 of 8 runs one command changed the program and ran it, and in 3 of these it also added test cases. With Zera, the agent read the answer to the edit and still ran the program on its own inputs in 7 of 8 runs.<br>
+  **Python에서는 한 번에 끝냈다.** 8번 중 6번은 명령 하나로 프로그램을 고치고 실행까지 했고, 그중 3번은 테스트도 더했다. Zera에서는 8번 중 7번이 수정 결과를 읽고도 직접 만든 입력으로 프로그램을 또 실행했다.
+- **`compared` was removed after the runs.** Agents ran the program again all the same, and a check before the push found that the number was wrong: it also counted inputs that only the new program was run on.<br>
+  **`compared`는 실행 뒤에 없앴다.** 에이전트가 프로그램을 다시 실행하는 일은 줄지 않았고, push 전 검증에서 숫자가 틀린 것도 드러났다. 새 프로그램만 실행한 입력까지 세고 있었다.
+- **Thinking and messages cannot be separated exactly.** About half of the messages have the same time in the records as the thinking before them, so the time for writing them counts as thinking. The sum is right. The same holds for the first rehearsal.<br>
+  **생각과 메시지는 정확히 나눌 수 없다.** 메시지의 절반쯤은 기록된 시각이 바로 앞의 생각과 같아서, 그 작성 시간이 생각에 들어갔다. 합은 맞다. 첫 번째 예행도 마찬가지다.
+- **The largest difference in favor of Zera** was change 8, 34 s against 66 s. It makes the average of Python higher than that of Zera. In the other seven changes, Zera took between 91% and 121%.<br>
+  **Zera가 가장 앞선 것**은 수정 8로, 66초 대 34초였다. 평균에서 Python이 더 느린 것은 이 때문이다. 나머지 7개에서 Zera는 Python의 91%에서 121%였다.
+- **What it does not show.** Each change ran once, on one small program that fits into one reading, with one model. Programs that are too large to read at once were not tested.<br>
+  **알 수 없는 것.** 모델 하나로, 한 번에 다 읽을 수 있는 작은 프로그램 하나를 과제마다 1번씩 실행했다. 한 번에 읽을 수 없는 큰 프로그램은 시험하지 않았다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 

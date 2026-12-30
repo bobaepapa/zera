@@ -1,8 +1,8 @@
 # A language for speed · 속도를 위한 언어
 
-**The syntax on this page compiles since stage L1.** `zera` checks, edits, runs and builds programs written in it. Since stage L2, an edit also shows what it changes in behavior. Whether the language is faster is not measured; that is stage L3. The older JSON form is described in the [design](design.md).
+**The syntax on this page compiles since stage L1.** `zera` checks, edits, runs and builds programs written in it. Since stage L2, an edit also shows what it changes in behavior. It is not faster: in the [rehearsal of stage L3](progress.md#new-goal-speed--새-목표-속도), agents took 114% of the time they took with Python, and the work on the language stopped. The older JSON form is described in the [design](design.md).
 
-**이 문서의 문법은 L1 단계부터 컴파일된다.** `zera`로 검사, 수정, 실행, 빌드를 할 수 있다. L2 단계부터는 수정하면 달라진 동작도 보여 준다. 이 언어가 더 빠른지는 측정하지 않았고, L3 단계에서 확인한다. 이전의 JSON 형식은 [설계 문서](design.md)에 있다.
+**이 문서의 문법은 L1 단계부터 컴파일된다.** `zera`로 검사, 수정, 실행, 빌드를 할 수 있다. L2 단계부터는 수정하면 달라진 동작도 보여 준다. 이 언어가 더 빠르지는 않다. [L3 단계의 예행](progress.md#new-goal-speed--새-목표-속도)에서 에이전트가 Python을 쓸 때의 114%가 걸렸고, 언어 개발을 멈췄다. 이전의 JSON 형식은 [설계 문서](design.md)에 있다.
 
 ## Goal · 목표
 
@@ -102,7 +102,7 @@ As in Python: indentation, `if elif else`, `x if c else y`, `for a in Alarm`, `a
 **Edits name parts by ID**: the words a part begins with, up to its name, such as `var level`, `on level` or `example "name"`. Formulas, rows, named rules and `order` have only a name, and unnamed `when` rules a number that one edit keeps, `when 1`. The name alone is enough where it is the only one. WHERE is a table, `every mode` or a list of modes as written; leave out `in WHERE` at the top level. Several edits can go in one text; all or none are saved.
 
 - `add in WHERE after ID: PART`: Adds one or more parts, at the end without `after`. A new list of modes makes a new block
-- `set in WHERE: PART`, `set when 1 in WHERE: PART`: Replaces the part with that ID
+- `set in WHERE: PART`, `set when 1 in WHERE: PART`: Replaces the part with that ID, which can also stand after `set`
 - `append to ID in WHERE: ...`: Adds statements to a function or an `on` rule
 - `remove ID in WHERE`: Removes a part
 
@@ -415,15 +415,15 @@ After it saves an edit, `zera edit` runs the program from before the edit and th
   "starting 1s (1s target 400): target 377 -> target 360",
   "fault 90s (20s [fault], 90s ack): alarm no_level on, alarm valve_stuck off, horn off -> alarm valve_stuck off, horn off, valve close, mode starting",
   "fault 90s (20s [fault], 90s target 400): alarm no_level on, target 377 -> target 360",
-  "starting 90s (1s valve_closed, 90s leak wet): alarm no_level on, horn on, mode fault, alarm leak on -> alarm leak on, horn on, mode fault",
-  "starting 90s (20s [fault], 89s ack [starting], 90s switch manual): alarm no_level on, horn on, mode fault -> mode manual"
+  "idle 92s (1s valve_closed, 2s level 300 [idle], 92s switch manual): alarm no_level on, horn on, mode fault -> mode manual",
+  "waiting 91s (1s valve_closed, 1s level 49 [idle], 60s [opening], 80s [waiting], 91s level 100): alarm no_level on, horn on, mode fault -> alarm level_jump on, horn on"
  ]
 }
 ```
 
-It goes on with 33 more lines in `differs` and `"notShown":20`. The agent asked for one value and sees at once that the highest target has changed too. In TypeScript it had to find both dependent settings itself and correct the tests that used the old times.
+It goes on with 33 more lines in `differs` and `"notShown":17`. The agent asked for one value and sees at once that the highest target has changed too. In TypeScript it had to find both dependent settings itself and correct the tests that used the old times.
 
-이 뒤에 `differs`가 33줄 더 있고 `"notShown":20`이 있다. 에이전트는 값 하나만 바꿨지만 최고 목표 수위도 달라졌다는 것을 바로 안다. TypeScript에서는 의존하는 설정 두 개를 직접 찾고, 이전 시간을 쓴 테스트도 고쳐야 했다.
+이 뒤에 `differs`가 33줄 더 있고 `"notShown":17`이 있다. 에이전트는 값 하나만 바꿨지만 최고 목표 수위도 달라졌다는 것을 바로 안다. TypeScript에서는 의존하는 설정 두 개를 직접 찾고, 이전 시간을 쓴 테스트도 고쳐야 했다.
 
 **How to read a line.** `starting 90s (1s valve_closed, 90s leak wet): OLD -> NEW` means: just before 90s the mode is `starting`. Since the start at 0s, the events in the parentheses came at these times. At 90s the old program sends OLD and the new one NEW. `[idle]` in the parentheses says that the mode changed to `idle` then, and `level 120 every 60s from 6812s until 7200s` is an event that comes again and again. A time after NEW is a later moment and what the new program sends then. The line is enough to repeat the situation, or to write an `example`, which also needs the outputs at the other moments.
 
@@ -438,8 +438,8 @@ This is the whole answer to change 6, which moves the rules in `order`:
  "changed": ["order"],
  "affects": [],
  "differs": [
-  "filling 7200s (1s valve_closed, level 121 every 30s from 31s until 6743s, 31s [idle], 6745s level 120 [opening], 6750s valve_opened [filling], 6752s flow 2000, level 120 every 60s from 6812s until 7200s): alarm no_rise on, horn on, valve close, mode fault, report 120 1493 -> report 120 1493, alarm no_rise on, horn on, valve close, mode fault",
-  "filling 92s (1s valve_closed, 2s level 71 [idle], 60s [opening], 77s valve_opened [filling]): alarm no_level on, horn on, valve close, mode fault -> valve close, mode waiting, alarm no_level on, horn on, mode fault"
+  "filling 7200s (1s valve_closed, 6s switch manual [manual], level 1 every 60s from 66s until 6744s, 6749s switch auto [opening], 6750s valve_opened [filling], 6751s flow 50, level 1 every 20s from 6771s until 7200s): alarm no_rise on, horn on, valve close, mode fault, report 1 37 -> report 1 37, alarm no_rise on, horn on, valve close, mode fault",
+  "filling 91s (1s level 0, 2s valve_closed [idle], 60s [opening], 76s valve_opened [filling]): alarm no_level on, horn on, valve close, mode fault -> valve close, mode waiting, alarm no_level on, horn on, mode fault"
  ],
  "does": [
   "manual 91s (1s level 0, 7s valve_closed [idle], 60s [opening], 70s switch manual [manual], 71s button close, 91s valve_opened): alarm no_level on, horn on, mode fault, alarm valve_stuck on"
@@ -501,9 +501,9 @@ They are called L1 to L3 to keep them apart from stages 1 to 8 in the [roadmap](
 | **L2** ✅ | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | When the mistakes of the 38 wrong solutions of tasks 1 to 8 are made in Zera, every one that can be written shows up in a printed situation. 36 can<br>과제 1부터 8까지의 틀린 코드 38개 가운데 Zera로 쓸 수 있는 실수가 모두 출력된 상황에서 드러남. 쓸 수 있는 것은 36개 |
 | **L3** | Test the speed with new programs, against Python, TypeScript, Go, Rust and C written briefly<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time from a request to a verified change is at most 70% of that of the fastest other language, and no fewer results are correct<br>요청을 받아 검증된 수정을 마칠 때까지 시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
 
-L1 and L2 are finished. The [roadmap](progress.md#new-goal-speed--새-목표-속도) has their results.
+L1 and L2 are finished. The [roadmap](progress.md#new-goal-speed--새-목표-속도) has their results. The [design](design.md#speed-test--속도-시험) has the plan of L3, which was not started.
 
-L1과 L2는 마쳤다. 결과는 [개발 계획](progress.md#new-goal-speed--새-목표-속도)에 있다.
+L1과 L2는 마쳤다. 결과는 [개발 계획](progress.md#new-goal-speed--새-목표-속도)에 있다. L3의 계획은 [설계 문서](design.md#speed-test--속도-시험)에 있고, 시작하지 않았다.
 
 **If L3 is not passed, the work stops and the cause is reported.** The 70% is our own choice, not a standard. The tank controller was used for this design, so L3 does not use it.
 
@@ -535,8 +535,8 @@ L1과 L2는 마쳤다. 결과는 [개발 계획](progress.md#new-goal-speed--새
     **다른 것과 함께 고친 선언.** `true`나 단어처럼 숫자가 아닌 상수는 수정 전체에서 달라진 상황이 하나도 없을 때만 `unchecked`에 나온다. 변수의 첫 값을 0, `unknown`, 단어로 바꾼 것은, 다른 변경을 보여 주는 상황에서 그 변수의 값이 다르기만 하면 나오지 않는다. 이런 상수나 첫 값은 그것만 따로 수정하면 확인할 수 있다.
   - **What there is no work left for.** The work runs out for a very large edit, next to a rule with a short time, and if the program is slow to compile. `unchecked` marks what was not tried.<br>
     **작업량이 모자라 시험하지 못한 것.** 수정이 아주 크거나, 짧은 주기 규칙이 있거나, 컴파일이 느린 프로그램이면 작업량이 한도에 이른다. 시험하지 못한 것은 `unchecked`에 표시한다.
-- **It costs time and tokens.** The 44 edits of the tank controller that we tried took about 2 s in the middle and 3.5 s at most, and printed up to 6 KB. A larger edit can take longer. With the slow program above it is up to 4.5 s. An edit compiles twice, so it takes more than 5 s if compiling once takes more than about 2 s: up to 6.0 s at 2.5 s, and up to 10.0 s at 4.3 s, the slowest program we found that still compiles. Whether that saves more than it costs is not known.<br>
-  **시간과 토큰이 든다.** 급수 제어기로 시험한 수정 44개는 중앙값 약 2초, 최대 약 3.5초가 걸렸고 6 KB까지 출력했다. 더 큰 수정은 더 걸릴 수 있다. 위의 컴파일이 느린 프로그램에서는 최대 4.5초다. 수정할 때 두 번 컴파일하므로, 컴파일 한 번에 약 2초가 넘으면 전체가 5초를 넘는다. 한 번에 2.5초면 최대 6.0초였고, 컴파일되는 프로그램 가운데 우리가 찾은 가장 느린 것은 한 번에 4.3초, 수정에 최대 10.0초가 걸렸다. 드는 것보다 더 많이 줄여 주는지는 아직 모른다.
+- **It costs time and tokens.** The 44 edits of the tank controller that we tried took about 2 s in the middle and 3.5 s at most, and printed up to 6 KB. A larger edit can take longer. With the slow program above it is up to 4.5 s. An edit compiles twice, so it takes more than 5 s if compiling once takes more than about 2 s: up to 6.0 s at 2.5 s, and up to 10.0 s at 4.3 s, the slowest program we found that still compiles. These times, and the numbers of mistakes above, were measured before the first search was made half as long on 2026-12-30.<br>
+  **시간과 토큰이 든다.** 급수 제어기로 시험한 수정 44개는 중앙값 약 2초, 최대 약 3.5초가 걸렸고 6 KB까지 출력했다. 더 큰 수정은 더 걸릴 수 있다. 위의 컴파일이 느린 프로그램에서는 최대 4.5초다. 수정할 때 두 번 컴파일하므로, 컴파일 한 번에 약 2초가 넘으면 전체가 5초를 넘는다. 한 번에 2.5초면 최대 6.0초였고, 컴파일되는 프로그램 가운데 우리가 찾은 가장 느린 것은 한 번에 4.3초, 수정에 최대 10.0초가 걸렸다. 이 시간들과 위에 적은 실수의 개수는 2026-12-30에 첫 탐색을 절반으로 줄이기 전에 잰 값이다.
 - **It cannot replace `rtu.zr` yet.** There are no arrays, no operations on bytes and bits, and no functions that return a value, so a protocol such as Modbus RTU cannot be written.<br>
   **아직 `rtu.zr`을 대신할 수 없다.** 배열, 바이트·비트 연산, 값을 돌려주는 함수가 없어서 Modbus RTU 같은 통신 프로그램은 쓸 수 없다.
 - **The model has never seen this syntax.** Learning it takes time.<br>

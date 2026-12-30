@@ -1675,7 +1675,7 @@ function shortened(list: string[], place = 0): string {
 }
 
 type Report = { values?: string[]; differs?: string[]; does?: string[]; differsNotShown?: number; unchecked?: string[]; notShown?: number };
-export const usual = { seed: 1, explore: 80_000, hunt: 170_000 };
+export const usual = { seed: 1, explore: 40_000, hunt: 170_000 };
 
 // What an edit changed in the values and the behavior of a program. `room` is the number of bytes that the answer can take.
 export function compareBehavior(before: Program, after: Program, text: string, file: string, origins: Map<string, string | undefined>, room: number, options = usual): Report {

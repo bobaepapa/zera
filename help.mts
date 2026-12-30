@@ -302,7 +302,7 @@ const syntaxNames = table({
 
 const syntaxEdits = table<Entry & { form: string }>({
   'add part': { form: 'add in WHERE after ID: PART', meaning: 'Adds one or more parts, at the end without `after`. A new list of modes makes a new block' },
-  'set part': { form: 'set in WHERE: PART`, `set when 1 in WHERE: PART', meaning: 'Replaces the part with that ID' },
+  'set part': { form: 'set in WHERE: PART`, `set when 1 in WHERE: PART', meaning: 'Replaces the part with that ID, which can also stand after `set`' },
   'append to': { form: 'append to ID in WHERE: ...', meaning: 'Adds statements to a function or an `on` rule' },
   'remove part': { form: 'remove ID in WHERE', meaning: 'Removes a part' },
 });

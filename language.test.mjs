@@ -1467,6 +1467,26 @@ def f(x): out(x)     # sends
   assert.throws(() => editSource(source, '# nothing'), /at least one change/);
 });
 
+test('set takes the ID of the part before the colon too', () => {
+  const same = (edit, plain) => assert.equal(editSource(tank, edit), editSource(tank, plain), edit);
+  const order = 'reporting, flat, too_long, dry, silent, stuck, retry, refill';
+  for (const edit of ['set order: ' + order, 'set order: order: ' + order, 'set order:\n  order: ' + order]) same(edit, 'set: order: ' + order);
+  const refill = 'when level <= low_level: begin(2)';
+  for (const edit of ['set refill in mode idle:\n  refill: ' + refill, 'set refill in idle: ' + refill, 'set refill in idle: refill: ' + refill]) same(edit, 'set in idle: refill: ' + refill);
+  same('set flat in filling: every 9s:\n  go idle', 'set in filling:\n  flat: every 9s:\n    go idle');
+  same('set def shut: def shut():\n  send(close)', 'set: def shut():\n  send(close)');
+  same('set shut: def shut(): send(close)', 'set: def shut(): send(close)');
+  same('set leak in Alarm: leak  false  leaking', 'set in Alarm: leak  false  leaking');
+  same('set when 1 in starting: when closed: go idle', 'set in starting when 1: when closed: go idle'.replace('in starting when 1', 'when 1 in starting'));
+  const refused = (edit, reason) => assert.throws(() => editSource(tank, edit), error => reason.test(error.problems[0].problem), edit);
+  refused('set travel_limit: 30s', /expected all of travel_limit/);
+  refused('set def shut: send(close)', /expected all of def shut/);
+  refused('set def shut:\n  def shut(): send(close)\n  def send(command): valve(command)', /and nothing else/);
+  refused('set travel_limit: low_level = 30cm', /expected all of travel_limit/);
+  refused('set refill: ' + refill, /does not exist at the top level; it is in idle/);
+  refused('set nothing in idle: ' + refill, /nothing does not exist in idle/);
+});
+
 test('no comment of an edit is lost, and each stays with the part it was written for', t => {
   const file = join(directory(t), 'tank.zr');
   const marks = (changes, source = tank) => {

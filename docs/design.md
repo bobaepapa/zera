@@ -298,6 +298,59 @@ Unfinished runs, which reach a limit or say themselves that they did not finish,
 
 **예상 비용과 결과.** TypeScript 16번은 약 $5에서 $6로 예상한다. [4단계](progress.md#new-goal-and-stages--새-목표와-단계)에서는 32번에 $8.72가 들어 평균 $0.27였고, 실행당 비용을 이보다 조금 높게 잡았다. Zera 16번은 약 $6에서 $13로 예상한다. 첫 버전 이후의 [머신 시험](progress.md#machine-trials--머신-시험)과 [빠진 값 시험](progress.md#missing-value-trials--빠진-값-시험)에서 든 비용 $0.38에서 $0.78이 근거다. 과제를 준비하는 에이전트의 비용은 근거가 없어 추정하지 않는다. 이 시험은 첫 행에서 끝날 가능성이 높다. 4단계의 32번이 모두 정답이었고, 기존 TypeScript 프로그램을 고친 [3단계](progress.md#stage-3-results--3단계-결과)와 [재시험](progress.md#stage-3-repeat-results--3단계-재시험-결과)의 96번도 모두 정답이었다. 96번 중 48번은 조회 도구 없이 실행했다. 다만 3단계는 요청대로 고쳤는지만 채점했고, 이번에는 빠진 값이나 충돌을 밝히는지도 본다. 일찍 끝날 가능성이 높으므로 TypeScript를 먼저 실행한다.
 
+### Speed test · 속도 시험
+
+**Written on 2026-12-30, before any run.** This is the plan of [stage L3](language.md#stages-and-limits--단계와-중단-기준). It ended with a second rehearsal, against Python: the [results](progress.md#new-goal-speed--새-목표-속도) are in the roadmap.
+
+**2026-12-30, 실행하기 전에 정한 내용이다.** [L3 단계](language.md#stages-and-limits--단계와-중단-기준)의 계획이다. Python을 상대로 한 두 번째 예행에서 끝났다. [결과](progress.md#new-goal-speed--새-목표-속도)는 개발 계획에 있다.
+
+**The question.** Does an agent get from a request to a verified change faster with Zera than with any other language? Zera passes if its median time is at most 70% of that of the fastest other language, and no fewer of its results are correct.
+
+**질문.** 요청을 받아 검증된 수정을 마칠 때까지, 에이전트가 다른 모든 언어보다 Zera에서 더 빠른가? Zera의 시간 중앙값이 가장 빠른 상대의 70% 이하이고 정답 수가 더 적지 않으면 통과다.
+
+**The steps.** Zera has to beat every language, so losing to one of them already decides the result. The test therefore runs in steps and ends as early as it can.
+
+**단계.** 모든 언어보다 빨라야 하므로 한 언어에만 져도 결과가 정해진다. 그래서 단계를 나누고, 되도록 일찍 끝낸다.
+
+| Step / 단계 | Runs / 실행 | Expected cost / 예상 비용 | Goes on when / 다음으로 가는 조건 |
+|---|---|---:|---|
+| 0. Rehearsal<br>예행 | The eight changes of the tank controller, once each in Zera and TypeScript: 16<br>급수 제어기 수정 8개를 Zera와 TypeScript로 1번씩, 16번 | $6 to $10 | The user decides. It does not count for L3<br>사용자가 정한다. L3 결과로 세지 않는다 |
+| 1. Python | New programs, 16 runs in Zera and 16 in Python<br>새 프로그램으로 Zera 16번, Python 16번 | $13 to $19 | The median of Zera is at most 70% of that of Python, and no fewer results are correct. Otherwise L3 is not passed<br>Zera의 중앙값이 Python의 70% 이하이고 정답 수가 더 적지 않다. 아니면 L3은 통과하지 못한 것이다 |
+| 2. The others<br>나머지 언어 | TypeScript, Go, Rust and C, 16 runs each: 64<br>TypeScript, Go, Rust, C를 16번씩, 64번 | About $26<br>약 $26 | The same holds against each of the four. Then L3 is passed<br>네 언어 모두에 같은 조건을 만족하면 L3 통과다 |
+
+- **Why a rehearsal.** No agent has used the new syntax in a trial yet. The tank controller was used to design the syntax, so it favors Zera more than any new program will. If Zera is slow even there, L3 is unlikely to be passed.<br>
+  **예행을 하는 이유.** 새 문법으로 에이전트를 시험한 적이 없다. 급수 제어기는 문법을 설계할 때 썼으므로 어떤 새 프로그램보다 Zera에 유리하다. 여기서도 느리면 L3을 통과하기 어렵다.
+- **Why Python is first.** Of the five other languages it was the fastest in the [outside measurement](language.md#where-the-time-goes--시간이-드는-곳).<br>
+  **Python이 먼저인 이유.** [외부 측정](language.md#where-the-time-goes--시간이-드는-곳)에서 비교할 다섯 언어 중 가장 빨랐다.
+- **Where the costs come from.** A TypeScript run of the [last trial](progress.md#comparison-with-typescript--typescript와-비교) cost $0.41 on average, and earlier Zera runs cost $0.38 to $0.78. There is no basis for the cost of preparing the tasks, so it is not included.<br>
+  **비용의 근거.** [지난 시험](progress.md#comparison-with-typescript--typescript와-비교)의 TypeScript 실행은 평균 $0.41, 예전 Zera 실행은 $0.38에서 $0.78이 들었다. 과제를 준비하는 비용은 근거가 없어 넣지 않았다.
+
+**How it is run / 실행 조건**
+
+- **Programs for steps 1 and 2.** An elevator and a greenhouse controller, both virtual, with four changes each. Every change is run twice in each language.<br>
+  **1, 2단계의 프로그램.** 가상의 엘리베이터와 온실 제어기를 만들고, 수정 요청을 4개씩 둔다. 요청마다 언어별로 2번 실행한다.
+- An agent that does not know Zera writes the requirements, the requests and the hidden cases. It is told only which kinds of program are possible: events, time, numbers with units, words and fixed tables, but no arrays, bytes or text. If Zera cannot express a program, the work stops before the first run, and the user decides.<br>
+  요구 조건, 수정 요청, 숨긴 채점은 Zera를 모르는 에이전트가 만든다. 만들 수 있는 프로그램의 종류만 알려 준다. 이벤트, 시간, 단위가 있는 숫자, 단어, 고정된 표는 되고 배열, 바이트, 문자열은 안 된다. Zera로 표현할 수 없는 프로그램이 나오면 첫 실행 전에 멈추고 사용자가 정한다.
+- **The other programs are short.** Each is written briefly in the usual style of its language, and a small helper for timers is allowed. Random events check that the programs in all languages behave the same. Whoever writes a program does not see the requests.<br>
+  **상대 프로그램도 짧게 쓴다.** 각 언어에서 흔히 쓰는 방식으로 짧게 쓰고, 타이머용 작은 도우미 코드도 허용한다. 모든 언어의 프로그램이 똑같이 동작하는지 무작위 이벤트로 확인한다. 프로그램을 쓰는 에이전트는 수정 요청을 보지 않는다.
+- **The instructions are the same for all languages:** make the change and check that it works. Tests and documents are not demanded, because that would favor Zera, which needs fewer of them.<br>
+  **지시문은 모든 언어에 같다.** 고치고, 맞게 동작하는지 확인하라고만 한다. 테스트와 문서를 꼭 쓰라고 하면, 그것이 덜 필요한 Zera에 유리해지기 때문이다.
+- **The time** runs from the request to the end of the session. For Zera it includes reading `zera help`. The speed of the model service changes during the day, so the same change runs in the compared languages at the same time or in turn.<br>
+  **시간**은 요청을 받은 때부터 세션이 끝날 때까지다. Zera는 `zera help`를 읽는 시간도 들어간다. 모델 서비스의 속도가 시간대마다 다르므로, 같은 수정을 비교할 언어로 동시에 또는 번갈아 실행한다.
+- Claude Opus 5.6 with ordinary tools, no user or project instructions, and a new session for each run, in the isolated setup of the last trial. The limit for one run is $5 and 30 minutes. A run that reaches it counts as not correct, with its time. A run stopped by something other than the agent, such as an API error, is repeated, and this is reported.<br>
+  모델은 Claude Opus 5.6이고 일반 도구를 쓴다. 사용자·프로젝트 지침은 없고, 지난 시험의 격리 환경에서 매번 새 세션으로 실행한다. 실행당 제한은 $5와 30분이다. 제한에 걸린 실행은 오답으로 세고 시간은 그대로 넣는다. API 오류처럼 에이전트 탓이 아닌 이유로 중단되면 다시 실행하고 그 사실을 적는다.
+- Before step 1, the hashes of the programs, requests, hidden cases and scripts are committed. Nothing in them changes after that, and neither does Zera. After the rehearsal, Zera may still be changed.<br>
+  1단계 전에 프로그램, 요청, 숨긴 채점, 스크립트의 해시를 커밋하고, 그 뒤에는 바꾸지 않는다. Zera도 바꾸지 않는다. 예행 뒤에는 Zera를 고칠 수 있다.
+
+**Limits of the result / 결과의 한계**
+
+- It covers one model and programs that react to events. Zera cannot express others yet.<br>
+  모델 하나와 이벤트로 동작하는 프로그램에 대한 결과다. 다른 프로그램은 아직 Zera로 쓸 수 없다.
+- With 16 runs in each language, a result close to 70% can be chance, and it is reported as close.<br>
+  언어마다 16번이므로 70%에 가까운 결과는 우연일 수 있다. 그런 결과는 가깝다고 적는다.
+- In the rehearsal, the TypeScript program is the one of the last trial. It was written carefully, not briefly, so it says little about how fast TypeScript can be.<br>
+  예행의 TypeScript 프로그램은 지난 시험에 쓴 것이다. 짧게가 아니라 꼼꼼하게 썼으므로, TypeScript가 얼마나 빠를 수 있는지는 거의 알려 주지 않는다.
+
 ## Zera v0.1
 
 The first target is a Linux CLI. We have a TypeScript reference and synthetic inputs for the [log analyzer](analyzer.md). Field captures and Linux benchmarks are still pending.
