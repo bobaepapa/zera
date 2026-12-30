@@ -300,9 +300,9 @@ Unfinished runs, which reach a limit or say themselves that they did not finish,
 
 ### Speed test · 속도 시험
 
-**Written on 2026-12-30, before any run.** This is the plan of [stage L3](language.md#stages-and-limits--단계와-중단-기준).
+**Written on 2026-12-30, before any run.** This is the plan of [stage L3](language.md#stages-and-limits--단계와-중단-기준). It ended with a second rehearsal, against Python: the [results](progress.md#new-goal-speed--새-목표-속도) are in the roadmap.
 
-**2026-12-30, 실행하기 전에 정한 내용이다.** [L3 단계](language.md#stages-and-limits--단계와-중단-기준)의 계획이다.
+**2026-12-30, 실행하기 전에 정한 내용이다.** [L3 단계](language.md#stages-and-limits--단계와-중단-기준)의 계획이다. Python을 상대로 한 두 번째 예행에서 끝났다. [결과](progress.md#new-goal-speed--새-목표-속도)는 개발 계획에 있다.
 
 **The question.** Does an agent get from a request to a verified change faster with Zera than with any other language? Zera passes if its median time is at most 70% of that of the fastest other language, and no fewer of its results are correct.
 

@@ -189,7 +189,7 @@ tank.zr ────── check ──┬── C ────────┘
 
 ## Roadmap
 
-**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. On 2026-12-28, agents changed an existing TypeScript program 16 times [without a mistake that would go unnoticed](docs/progress.md#comparison-with-typescript--typescript와-비교). By the [limits set in advance](docs/design.md#comparison-with-typescript--typescript와-비교), no more features are added. On the same day the user changed the [goal](#goals) to speed, and work started again from L1. This is a new decision, not a result of the trial. L1 and L2 are [finished](docs/progress.md#new-goal-speed--새-목표-속도), and L3 is next.
+**Work on the language resumed on 2026-12-24** with [machines](#machines). The gateway in stages 7 and 8 is on hold. On 2026-12-28, agents changed an existing TypeScript program 16 times [without a mistake that would go unnoticed](docs/progress.md#comparison-with-typescript--typescript와-비교). By the [limits set in advance](docs/design.md#comparison-with-typescript--typescript와-비교), no more features are added. On the same day the user changed the [goal](#goals) to speed, and work started again from L1. This is a new decision, not a result of the trial. L1 and L2 are [finished](docs/progress.md#new-goal-speed--새-목표-속도), and L3 was not started: in a [rehearsal](docs/progress.md#new-goal-speed--새-목표-속도) on 2026-12-30, agents took 114% of the time they took with a short Python program, so by the limit set before it the work on the language stopped.
 
 | Stage | Build | Done when |
 |---|---|---|
@@ -197,7 +197,7 @@ tank.zr ────── check ──┬── C ────────┘
 | **L2. Differences in behavior** ✅ | Show what an edit changes in behavior, and give everything needed in one read | The mistakes of the 38 wrong solutions of the trial show up, as far as Zera can express them (36) |
 | **L3. Speed test** | New programs, compared with Python, TypeScript, Go, Rust and C written briefly | The median time to a verified change is at most 70% of that of the fastest other language, and no fewer results are correct |
 
-If L3 is not passed, the work stops and the cause is reported. The stages below are the earlier plan.
+L3 was not started, as the rehearsal showed no chance of passing it. The stages below are the earlier plan.
 
 Each stage has an exit condition. The next stage starts only when it is met.
 

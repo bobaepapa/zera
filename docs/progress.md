@@ -542,9 +542,9 @@ One of them also found a mistake in the correct solution of task 6. It changed t
 | L2 ✅ | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | The mistakes of the 38 wrong solutions show up, as far as Zera can express them (36)<br>틀린 코드 38개와 같은 실수가 Zera로 쓸 수 있는 한 모두 드러남(36개) |
 | L3 | Speed test with new programs, against briefly written Python, TypeScript, Go, Rust and C<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time is at most 70% of that of the fastest other language, and no fewer results are correct<br>시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
 
-If L3 is not passed, the work stops and the cause is reported. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
+**L3 was not started.** In the second [rehearsal](#new-goal-speed--새-목표-속도) on 2026-12-30, Zera took 114% of the time of Python, so the work on the language stopped by the limit set before. The names L1 to L3 keep these stages apart from stages 1 to 8. Stages 5 to 8 below belong to the earlier plan, not to this goal.
 
-L3을 통과하지 못하면 멈추고 원인을 보고한다. 1단계부터 8단계까지와 헷갈리지 않게 L1, L2, L3으로 부른다. 아래의 5단계부터 8단계까지는 이전 계획이며 이 목표의 단계가 아니다.
+**L3은 시작하지 않았다.** 2026-12-30의 두 번째 [예행](#new-goal-speed--새-목표-속도)에서 Zera가 Python 시간의 114%였고, 미리 정한 기준에 따라 언어 개발을 멈췄다. 1단계부터 8단계까지와 헷갈리지 않게 L1, L2, L3으로 부른다. 아래의 5단계부터 8단계까지는 이전 계획이며 이 목표의 단계가 아니다.
 
 **L1 results / L1 결과**
 
@@ -629,6 +629,44 @@ Average time per run, from the session records, in seconds. The wait is left out
   **TypeScript가 지난 시험보다 빨라졌다.** 같은 수정이 평균 51초에서 38초로 줄었다. 이번에는 테스트와 문서를 요구하지 않았다.
 - **What it does not show.** Each change ran once, so single differences can be chance.<br>
   **알 수 없는 것.** 과제마다 1번씩만 실행했으므로 과제 하나하나의 차이는 우연일 수 있다.
+
+**Second rehearsal, and the end of L3 / 두 번째 예행과 L3의 끝**
+
+Run on 2026-12-30, after three changes to Zera: `set` accepts more forms, the comparison is shorter, and the answer says how far it went. The other language was Python this time, in a [program of 294 lines](../experiments/speed/python/tank.py) that an agent wrote to be read and changed quickly. The limit was set before the run: above 70% of the time of Python, L3 is not started and the work on the language stops. The [data](../experiments/speed/rehearsal-2.jsonl) has every run.
+
+2026-12-30에 Zera의 세 가지를 고친 뒤 실행했다. `set`이 더 많은 형식을 받아들이고, 비교 시간이 줄었고, 어디까지 비교했는지 결과에 나온다. 상대는 Python이다. 에이전트가 빨리 읽고 고칠 수 있게 쓴 [294줄 프로그램](../experiments/speed/python/tank.py)이다. 기준은 실행 전에 정했다. Python 시간의 70%를 넘으면 L3을 시작하지 않고 언어 개발을 멈춘다. 실행마다의 값은 [데이터](../experiments/speed/rehearsal-2.jsonl)에 있다.
+
+**Zera took 114% of the median time of Python, so L3 is not started and the work on the language stops.**
+
+**Zera의 시간 중앙값이 Python의 114%였다. 그래서 L3을 시작하지 않고 언어 개발을 멈춘다.**
+
+| | Zera | Python |
+|---|---:|---:|
+| Correct / 정답 | 8 / 8 | 8 / 8 |
+| Median time / 시간 중앙값 | 31.9 s | 27.9 s |
+| Average time / 평균 시간 | 31.7 s | 33.4 s |
+| Output tokens, median / 출력 토큰 중앙값 | 2,536 | 2,769 |
+| Cost of all 8 / 8번 비용 | $1.46 | $1.64 |
+
+Average time per run, from the session records, in seconds.
+
+세션 기록에서 잰 실행당 평균 시간(초)이다.
+
+| | Zera | Python |
+|---|---:|---:|
+| Thinking / 생각 | 13.1 | 13.3 |
+| Writing commands and code / 명령과 코드 작성 | 8.5 | 13.4 |
+| Messages / 메시지 | 4.0 | 4.1 |
+| Tools / 도구 | 5.3 | 1.8 |
+
+- **Why it cannot reach 70%.** Thinking and the message take about 17 s in both languages. 70% of the time of Python is 19.5 s. That would leave Zera about 2 s for reading, writing and all checks. A shorter program does not shorten the thinking about what the request means and which cases matter.<br>
+  **70%에 이를 수 없는 이유.** 생각과 메시지에 두 언어 모두 약 17초가 든다. Python 시간의 70%는 19.5초다. 그러면 Zera가 읽고, 쓰고, 확인하는 데 쓸 수 있는 시간은 약 2초뿐이다. 프로그램이 짧아도 요청의 뜻과 중요한 상황을 생각하는 시간은 줄지 않는다.
+- **Agents with Python did everything at once.** In 5 of 8 runs one command changed the program, added test cases and ran them. With Zera, the agent read the answer to the edit and still ran the program on its own inputs in 7 of 8 runs.<br>
+  **Python에서는 한 번에 끝냈다.** 8번 중 5번은 명령 하나로 프로그램을 고치고, 테스트를 더하고, 실행까지 했다. Zera에서는 8번 중 7번이 수정 결과를 읽고도 직접 만든 입력으로 프로그램을 또 실행했다.
+- **The largest difference in favor of Zera** was change 8, 34 s against 66 s. It makes the average of Python higher than that of Zera. In the other seven changes, Zera took between 91% and 121%.<br>
+  **Zera가 가장 앞선 것**은 수정 8로, 66초 대 34초였다. 평균에서 Python이 더 느린 것은 이 때문이다. 나머지 7개에서 Zera는 Python의 91%에서 121%였다.
+- **What it does not show.** Each change ran once, on one small program that fits into one reading, with one model. Programs that are too large to read at once were not tested.<br>
+  **알 수 없는 것.** 모델 하나로, 한 번에 다 읽을 수 있는 작은 프로그램 하나를 과제마다 1번씩 실행했다. 한 번에 읽을 수 없는 큰 프로그램은 시험하지 않았다.
 
 **5. Strict rules in an existing language (not run) / 기존 언어에 엄격한 규칙 추가 (실행하지 않음)** — Compare ordinary TypeScript, a written checklist, and rules that reject incomplete code.
 
