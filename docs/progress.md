@@ -661,8 +661,8 @@ Average time per run, from the session records, in seconds.
 
 - **Why it cannot reach 70%.** Thinking and the message take about 17 s in both languages. 70% of the time of Python is 19.5 s. That would leave Zera about 2 s for reading, writing and all checks. A shorter program does not shorten the thinking about what the request means and which cases matter.<br>
   **70%에 이를 수 없는 이유.** 생각과 메시지에 두 언어 모두 약 17초가 든다. Python 시간의 70%는 19.5초다. 그러면 Zera가 읽고, 쓰고, 확인하는 데 쓸 수 있는 시간은 약 2초뿐이다. 프로그램이 짧아도 요청의 뜻과 중요한 상황을 생각하는 시간은 줄지 않는다.
-- **Agents with Python did everything at once.** In 5 of 8 runs one command changed the program, added test cases and ran them. With Zera, the agent read the answer to the edit and still ran the program on its own inputs in 7 of 8 runs.<br>
-  **Python에서는 한 번에 끝냈다.** 8번 중 5번은 명령 하나로 프로그램을 고치고, 테스트를 더하고, 실행까지 했다. Zera에서는 8번 중 7번이 수정 결과를 읽고도 직접 만든 입력으로 프로그램을 또 실행했다.
+- **Agents with Python did everything at once.** In 6 of 8 runs one command changed the program and ran it, and in 3 of these it also added test cases. With Zera, the agent read the answer to the edit and still ran the program on its own inputs in 7 of 8 runs.<br>
+  **Python에서는 한 번에 끝냈다.** 8번 중 6번은 명령 하나로 프로그램을 고치고 실행까지 했고, 그중 3번은 테스트도 더했다. Zera에서는 8번 중 7번이 수정 결과를 읽고도 직접 만든 입력으로 프로그램을 또 실행했다.
 - **The largest difference in favor of Zera** was change 8, 34 s against 66 s. It makes the average of Python higher than that of Zera. In the other seven changes, Zera took between 91% and 121%.<br>
   **Zera가 가장 앞선 것**은 수정 8로, 66초 대 34초였다. 평균에서 Python이 더 느린 것은 이 때문이다. 나머지 7개에서 Zera는 Python의 91%에서 121%였다.
 - **What it does not show.** Each change ran once, on one small program that fits into one reading, with one model. Programs that are too large to read at once were not tested.<br>
