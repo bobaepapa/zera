@@ -501,9 +501,9 @@ They are called L1 to L3 to keep them apart from stages 1 to 8 in the [roadmap](
 | **L2** ✅ | Show differences in behavior, and read everything at once<br>동작 차이 보기와 한 번에 읽기 | When the mistakes of the 38 wrong solutions of tasks 1 to 8 are made in Zera, every one that can be written shows up in a printed situation. 36 can<br>과제 1부터 8까지의 틀린 코드 38개 가운데 Zera로 쓸 수 있는 실수가 모두 출력된 상황에서 드러남. 쓸 수 있는 것은 36개 |
 | **L3** | Test the speed with new programs, against Python, TypeScript, Go, Rust and C written briefly<br>새 프로그램으로 속도 시험. 상대는 짧게 쓴 Python, TypeScript, Go, Rust, C | The median time from a request to a verified change is at most 70% of that of the fastest other language, and no fewer results are correct<br>요청을 받아 검증된 수정을 마칠 때까지 시간의 중앙값이 가장 빠른 상대의 70% 이하이고 정답률이 낮지 않음 |
 
-L1 and L2 are finished. The [roadmap](progress.md#new-goal-speed--새-목표-속도) has their results.
+L1 and L2 are finished. The [roadmap](progress.md#new-goal-speed--새-목표-속도) has their results. The [design](design.md#speed-test--속도-시험) has the plan of L3.
 
-L1과 L2는 마쳤다. 결과는 [개발 계획](progress.md#new-goal-speed--새-목표-속도)에 있다.
+L1과 L2는 마쳤다. 결과는 [개발 계획](progress.md#new-goal-speed--새-목표-속도)에 있다. L3의 계획은 [설계 문서](design.md#speed-test--속도-시험)에 있다.
 
 **If L3 is not passed, the work stops and the cause is reported.** The 70% is our own choice, not a standard. The tank controller was used for this design, so L3 does not use it.
 
