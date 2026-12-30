@@ -577,7 +577,7 @@ After an edit, the compiler compares the program before and after it and [shows 
 | Condition / 조건 | Result / 결과 |
 |---|---|
 | Mistakes of the trial / 비교 시험의 실수 | 36 of 36 with the fixed seed. A mistake counts if the right program sends something else at the times that a printed line shows<br>고정한 난수로 36개 중 36개. 출력된 줄에 적힌 시각에 정답 프로그램의 출력이 다르면 드러난 것으로 센다 |
-| Five other seeds / 다른 난수 5개 | 36, 36, 36, 35 and 36. The one missed, `volume-since-the-report`, has the line with the mistake in `unchecked`. A test compares both the ID and the line<br>36, 36, 36, 35, 36개. 놓친 `volume-since-the-report`는 실수가 있는 줄이 `unchecked`에 나온다. ID와 줄을 모두 테스트로 비교한다 |
+| Five other seeds / 다른 난수 5개 | 36, 36, 36, 35 and 36. The one missed, `volume-since-the-report`, has the line with the mistake in `unchecked`. A test compares both the ID and the line<br>36, 36, 36, 35, 36개. 놓친 `volume-since-the-report`는 실수가 있는 줄이 `unchecked`에 나온다. ID와 줄을 모두 테스트로 비교한다<br>With the search made half as long on 2026-12-30: 35, 36, 36, 35 and 36<br>2026-12-30에 탐색을 절반으로 줄인 뒤에는 35, 36, 36, 35, 36개 |
 | Another program / 다른 프로그램 | 18 of 22 mistakes in a car park barrier. Three need a count of 40 cars or more, and one leaves out a statement<br>주차장 차단기 프로그램에서 22개 중 18개. 셋은 자동차를 40대 이상 세어야 하고, 하나는 문장을 빠뜨린 것이다 |
 | Time and size / 시간과 양 | 44 edits, one at a time on one computer: 2.2 s in the middle, 3.5 s at most, at most 5,950 bytes<br>컴퓨터 한 대에서 수정 44개를 하나씩 실행: 중앙값 2.2초, 최대 3.5초, 최대 5,950바이트 |
 | Printed outputs / 출력한 내용 | A test reads every printed line and runs it again in both programs. All agree, and two runs give the same bytes<br>출력한 줄을 테스트가 모두 읽어 두 프로그램에서 다시 실행한다. 모두 맞고, 두 번 실행한 결과가 바이트까지 같다 |
@@ -632,9 +632,9 @@ Average time per run, from the session records, in seconds. The wait is left out
 
 **Second rehearsal, and the end of L3 / 두 번째 예행과 L3의 끝**
 
-Run on 2026-12-30, after three changes to Zera: `set` accepts more forms, the comparison is shorter, and the answer says how far it went. The other language was Python this time, in a [program of 294 lines](../experiments/speed/python/tank.py) that an agent wrote to be read and changed quickly. The limit was set before the run: above 70% of the time of Python, L3 is not started and the work on the language stops. The [data](../experiments/speed/rehearsal-2.jsonl) has every run.
+Run on 2026-12-30, after three changes to Zera: `set` accepts more forms, the comparison is shorter, and the answer had a field `compared` with the number of inputs. The other language was Python this time, in a [program of 294 lines](../experiments/speed/python/tank.py) that an agent wrote to be read and changed quickly. The limit was set before the run: above 70% of the time of Python, L3 is not started and the work on the language stops. The [data](../experiments/speed/rehearsal-2.jsonl) has every run.
 
-2026-12-30에 Zera의 세 가지를 고친 뒤 실행했다. `set`이 더 많은 형식을 받아들이고, 비교 시간이 줄었고, 어디까지 비교했는지 결과에 나온다. 상대는 Python이다. 에이전트가 빨리 읽고 고칠 수 있게 쓴 [294줄 프로그램](../experiments/speed/python/tank.py)이다. 기준은 실행 전에 정했다. Python 시간의 70%를 넘으면 L3을 시작하지 않고 언어 개발을 멈춘다. 실행마다의 값은 [데이터](../experiments/speed/rehearsal-2.jsonl)에 있다.
+2026-12-30에 Zera의 세 가지를 고친 뒤 실행했다. `set`이 더 많은 형식을 받아들이고, 비교 시간이 줄었고, 비교한 입력의 수를 알려 주는 `compared` 필드를 결과에 넣었다. 상대는 Python이다. 에이전트가 빨리 읽고 고칠 수 있게 쓴 [294줄 프로그램](../experiments/speed/python/tank.py)이다. 기준은 실행 전에 정했다. Python 시간의 70%를 넘으면 L3을 시작하지 않고 언어 개발을 멈춘다. 실행마다의 값은 [데이터](../experiments/speed/rehearsal-2.jsonl)에 있다.
 
 **Zera took 114% of the median time of Python, so L3 is not started and the work on the language stops.**
 
@@ -663,6 +663,10 @@ Average time per run, from the session records, in seconds.
   **70%에 이를 수 없는 이유.** 생각과 메시지에 두 언어 모두 약 17초가 든다. Python 시간의 70%는 19.5초다. 그러면 Zera가 읽고, 쓰고, 확인하는 데 쓸 수 있는 시간은 약 2초뿐이다. 프로그램이 짧아도 요청의 뜻과 중요한 상황을 생각하는 시간은 줄지 않는다.
 - **Agents with Python did everything at once.** In 6 of 8 runs one command changed the program and ran it, and in 3 of these it also added test cases. With Zera, the agent read the answer to the edit and still ran the program on its own inputs in 7 of 8 runs.<br>
   **Python에서는 한 번에 끝냈다.** 8번 중 6번은 명령 하나로 프로그램을 고치고 실행까지 했고, 그중 3번은 테스트도 더했다. Zera에서는 8번 중 7번이 수정 결과를 읽고도 직접 만든 입력으로 프로그램을 또 실행했다.
+- **`compared` was removed after the runs.** Agents ran the program again all the same, and a check before the push found that the number was wrong: it also counted inputs that only the new program was run on.<br>
+  **`compared`는 실행 뒤에 없앴다.** 에이전트가 프로그램을 다시 실행하는 일은 줄지 않았고, push 전 검증에서 숫자가 틀린 것도 드러났다. 새 프로그램만 실행한 입력까지 세고 있었다.
+- **Thinking and messages cannot be separated exactly.** About half of the messages have the same time in the records as the thinking before them, so the time for writing them counts as thinking. The sum is right. The same holds for the first rehearsal.<br>
+  **생각과 메시지는 정확히 나눌 수 없다.** 메시지의 절반쯤은 기록된 시각이 바로 앞의 생각과 같아서, 그 작성 시간이 생각에 들어갔다. 합은 맞다. 첫 번째 예행도 마찬가지다.
 - **The largest difference in favor of Zera** was change 8, 34 s against 66 s. It makes the average of Python higher than that of Zera. In the other seven changes, Zera took between 91% and 121%.<br>
   **Zera가 가장 앞선 것**은 수정 8로, 66초 대 34초였다. 평균에서 Python이 더 느린 것은 이 때문이다. 나머지 7개에서 Zera는 Python의 91%에서 121%였다.
 - **What it does not show.** Each change ran once, on one small program that fits into one reading, with one model. Programs that are too large to read at once were not tested.<br>
